@@ -16,8 +16,8 @@ use crate::{
     core::{
         auth,
         virtual_key::{
-            VirtualKeyCreateReqData, VirtualKeyListQuery, VirtualKeyRespData,
-            VirtualKeyUpdateReqData,
+            VirtualKeyBatchDeleteReqData, VirtualKeyCreateReqData, VirtualKeyListQuery,
+            VirtualKeyRespData, VirtualKeyUpdateReqData,
             service::{VirtualKeyService, VirtualKeyServiceError},
         },
     },
@@ -103,6 +103,24 @@ pub async fn update_virtual_key(
         "Update virtual key"
     );
     finish_data!(VirtualKeyRespData::from(vkey));
+}
+
+pub async fn batch_delete_virtual_keys(
+    data: Json<VirtualKeyBatchDeleteReqData>,
+    sauron: Data<Sauron>,
+    global: Data<GlobalState>,
+) -> RspResult<JsonResponse> {
+    let data = data.into_inner();
+    let vkeys = VirtualKeyService::new(&sauron.db.conn)
+        .delete_many(&data.ids)
+        .await?;
+    // Drop the cached tokens so deleted keys stop authenticating immediately;
+    // deleting an absent cache entry is a no-op.
+    for vkey in &vkeys {
+        auth::invalidate_vkey(&global.memorydb, &vkey.key).await?;
+    }
+    info!(count = vkeys.len(), "Batch delete virtual keys");
+    finish!(JsonResponse::no_content())
 }
 
 pub async fn delete_virtual_key(

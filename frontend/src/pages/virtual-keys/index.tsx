@@ -21,6 +21,7 @@ import {
 import { useEffect, useState, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   InputGroup,
   InputGroupAddon,
@@ -51,6 +52,7 @@ import {
   type VirtualKeyPageData,
   type VirtualKeySort,
 } from "./api.ts"
+import { BatchDeleteVirtualKeysDialog } from "./batch-delete-dialog.tsx"
 import { ConfirmDialog } from "./confirm-dialog.tsx"
 import { CopyButton } from "./copy-button.tsx"
 import { CreateVirtualKeyDialog } from "./create-dialog.tsx"
@@ -62,7 +64,7 @@ import { PaginationControl } from "./pagination.tsx"
 import { RowAction } from "./row-action.tsx"
 import { ViewVirtualKeyDialog } from "./view-dialog.tsx"
 
-const COLS = 5
+const COLS = 6
 
 export function VirtualKeysPage() {
   const { i18n } = useLingui()
@@ -72,6 +74,11 @@ export function VirtualKeysPage() {
   // Debounced search term actually sent to the backend.
   const [q, setQ] = useState("")
   const [sort, setSort] = useState<VirtualKeySort | null>(null)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  // Snapshot of the selection taken when the batch-delete dialog opens, so
+  // the confirmation keeps showing the count while it animates out.
+  const [batchIds, setBatchIds] = useState<string[]>([])
+  const [batchDeleteOpen, setBatchDeleteOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   // Bumped on every open so the dialog remounts with empty fields.
   const [createVersion, setCreateVersion] = useState(0)
@@ -100,6 +107,7 @@ export function VirtualKeysPage() {
     const timer = setTimeout(() => {
       setQ(next)
       setPage(1)
+      clearSelection()
     }, 300)
     return () => clearTimeout(timer)
   }, [search, q])
@@ -111,7 +119,23 @@ export function VirtualKeysPage() {
     placeholderData: keepPreviousData,
   })
 
+  const rows = query.data?.data ?? []
+  const total = query.data?.total ?? 0
+  const pageIds = rows.map((vk) => vk.id)
+  // Selection is page-scoped; deriving it from the rows also drops ids that
+  // disappeared after an individual delete or a refetch.
+  const selectedIds = pageIds.filter((id) => selected.has(id))
+  const selectedCount = selectedIds.length
+  const allSelected = rows.length > 0 && selectedCount === pageIds.length
+  const partiallySelected = !allSelected && selectedCount > 0
+
   const queryClient = useQueryClient()
+
+  /** A selection only applies to the current list query; drop it whenever
+   *  the page, page size, search term or sort order changes. */
+  function clearSelection() {
+    setSelected(new Set())
+  }
 
   /** Write one updated row into the caches; the PATCH response carries the
    *  full row, so neither the list page nor the detail view needs a refetch. */
@@ -134,21 +158,39 @@ export function VirtualKeysPage() {
 
   function handleCreated() {
     if (page === 1) {
-      queryClient.invalidateQueries({ queryKey: virtualKeysQueryRoot })
+      handleDeleted()
       return
     }
-    // New keys sort first (created_at DESC), so jump to page 1. Mark every
-    // cached page stale without refetching the page being left (its observer
-    // is still active); page 1 refetches on mount.
+    // New keys sort first (created_at DESC), so jump to page 1.
+    clearSelection()
+    leaveList(1)
+  }
+
+  /** Refresh every cached page after a create or delete. */
+  function handleDeleted() {
+    queryClient.invalidateQueries({ queryKey: virtualKeysQueryRoot })
+  }
+
+  /** Mark every cached page stale without refetching the page being left
+   *  (its observer is still active); the target page refetches on mount. */
+  function leaveList(nextPage: number) {
     queryClient.invalidateQueries({
       queryKey: virtualKeysQueryRoot,
       refetchType: "none",
     })
-    setPage(1)
+    setPage(nextPage)
   }
 
-  function handleDeleted() {
-    queryClient.invalidateQueries({ queryKey: virtualKeysQueryRoot })
+  function handleBatchDeleted(ids: string[]) {
+    clearSelection()
+    // Deleting the last rows of the final page: clamp back to the last page
+    // that still has data instead of showing a freshly emptied one.
+    const lastPage = Math.max(1, Math.ceil((total - ids.length) / size))
+    if (page > lastPage) {
+      leaveList(lastPage)
+    } else {
+      handleDeleted()
+    }
   }
 
   const toggleMutation = useMutation({
@@ -165,6 +207,19 @@ export function VirtualKeysPage() {
       updateRow(data)
     },
   })
+
+  /** Add or remove one row id from the selection. */
+  function toggleRow(id: string, checked: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (checked) {
+        next.add(id)
+      } else {
+        next.delete(id)
+      }
+      return next
+    })
+  }
 
   /** Enabling applies directly; disabling asks for confirmation first. */
   function handleToggle(vk: VirtualKeyData, enable: boolean) {
@@ -202,10 +257,8 @@ export function VirtualKeysPage() {
           : null
     )
     setPage(1)
+    clearSelection()
   }
-
-  const rows = query.data?.data ?? []
-  const total = query.data?.total ?? 0
 
   return (
     <div className="flex flex-1 flex-col gap-4 p-4">
@@ -223,6 +276,18 @@ export function VirtualKeysPage() {
           />
         </InputGroup>
         <div className="flex items-center gap-2">
+          {selectedCount > 0 && (
+            <Button
+              variant="destructive"
+              onClick={() => {
+                setBatchIds(selectedIds)
+                setBatchDeleteOpen(true)
+              }}
+            >
+              <Trash2 data-icon="inline-start" />
+              <Trans>Delete All ({selectedCount})</Trans>
+            </Button>
+          )}
           <Button
             variant="outline"
             size="icon"
@@ -248,6 +313,18 @@ export function VirtualKeysPage() {
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead className="w-10">
+                <Checkbox
+                  className="mx-auto"
+                  checked={allSelected}
+                  indeterminate={partiallySelected}
+                  disabled={rows.length === 0}
+                  onCheckedChange={(checked) => {
+                    setSelected(checked ? new Set(pageIds) : new Set())
+                  }}
+                  aria-label={i18n._(msg`Select all`)}
+                />
+              </TableHead>
               <TableHead>
                 <Trans>Name</Trans>
               </TableHead>
@@ -314,6 +391,14 @@ export function VirtualKeysPage() {
               rows.map((vk) => (
                 <TableRow key={vk.id}>
                   <TableCell>
+                    <Checkbox
+                      className="mx-auto"
+                      checked={selected.has(vk.id)}
+                      onCheckedChange={(checked) => toggleRow(vk.id, checked)}
+                      aria-label={i18n._(msg`Select ${vk.name}`)}
+                    />
+                  </TableCell>
+                  <TableCell>
                     <TruncatedTooltip text={vk.name} />
                   </TableCell>
                   <TableCell>
@@ -368,8 +453,12 @@ export function VirtualKeysPage() {
         page={page}
         size={size}
         total={total}
-        onPageChange={setPage}
+        onPageChange={(next) => {
+          clearSelection()
+          setPage(next)
+        }}
         onSizeChange={(next) => {
+          clearSelection()
           setSize(next)
           setPage(1)
         }}
@@ -425,6 +514,13 @@ export function VirtualKeysPage() {
           }
         />
       )}
+
+      <BatchDeleteVirtualKeysDialog
+        open={batchDeleteOpen}
+        onOpenChange={setBatchDeleteOpen}
+        ids={batchIds}
+        onSuccess={handleBatchDeleted}
+      />
     </div>
   )
 }

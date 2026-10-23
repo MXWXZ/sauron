@@ -7,7 +7,7 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: en-US\n"
 
-#: src/pages/virtual-keys/index.tsx:289
+#: src/pages/virtual-keys/index.tsx:366
 msgid "Actions"
 msgstr "Actions"
 
@@ -38,7 +38,7 @@ msgstr "Copied"
 msgid "Copy ID"
 msgstr "Copy ID"
 
-#: src/pages/virtual-keys/index.tsx:322
+#: src/pages/virtual-keys/index.tsx:407
 #: src/pages/virtual-keys/view-dialog.tsx:72
 msgid "Copy key"
 msgstr "Copy key"
@@ -47,7 +47,7 @@ msgstr "Copy key"
 msgid "Create"
 msgstr "Create"
 
-#: src/pages/virtual-keys/index.tsx:271
+#: src/pages/virtual-keys/index.tsx:348
 #: src/pages/virtual-keys/view-dialog.tsx:80
 msgid "Created At"
 msgstr "Created At"
@@ -56,10 +56,19 @@ msgstr "Created At"
 msgid "Dashboard"
 msgstr "Dashboard"
 
+#: src/pages/virtual-keys/batch-delete-dialog.tsx:39
 #: src/pages/virtual-keys/delete-dialog.tsx:39
-#: src/pages/virtual-keys/index.tsx:354
+#: src/pages/virtual-keys/index.tsx:439
 msgid "Delete"
 msgstr "Delete"
+
+#: src/pages/virtual-keys/index.tsx:288
+msgid "Delete All ({selectedCount})"
+msgstr "Delete All ({selectedCount})"
+
+#: src/pages/virtual-keys/batch-delete-dialog.tsx:37
+msgid "Delete selected virtual keys"
+msgstr "Delete selected virtual keys"
 
 #: src/pages/virtual-keys/delete-dialog.tsx:37
 msgid "Delete virtual key"
@@ -69,11 +78,16 @@ msgstr "Delete virtual key"
 msgid "Deleted"
 msgstr "Deleted"
 
-#: src/pages/virtual-keys/index.tsx:420
+#. placeholder {0}: ids.length
+#: src/pages/virtual-keys/batch-delete-dialog.tsx:38
+msgid "Deleting {0} virtual keys takes effect immediately: they stop authenticating and callers using them will be interrupted."
+msgstr "Deleting {0} virtual keys takes effect immediately: they stop authenticating and callers using them will be interrupted."
+
+#: src/pages/virtual-keys/index.tsx:509
 msgid "Disable"
 msgstr "Disable"
 
-#: src/pages/virtual-keys/index.tsx:416
+#: src/pages/virtual-keys/index.tsx:505
 msgid "Disable virtual key"
 msgstr "Disable virtual key"
 
@@ -82,11 +96,11 @@ msgid "Disabled"
 msgstr "Disabled"
 
 #. placeholder {0}: disableTarget.name
-#: src/pages/virtual-keys/index.tsx:418
+#: src/pages/virtual-keys/index.tsx:507
 msgid "Disabling \"{0}\" takes effect immediately: the key stops authenticating and callers using it will be interrupted."
 msgstr "Disabling \"{0}\" takes effect immediately: the key stops authenticating and callers using it will be interrupted."
 
-#: src/pages/virtual-keys/index.tsx:349
+#: src/pages/virtual-keys/index.tsx:434
 msgid "Edit"
 msgstr "Edit"
 
@@ -94,8 +108,8 @@ msgstr "Edit"
 msgid "Edit virtual key"
 msgstr "Edit virtual key"
 
-#: src/pages/virtual-keys/index.tsx:258
-#: src/pages/virtual-keys/index.tsx:333
+#: src/pages/virtual-keys/index.tsx:335
+#: src/pages/virtual-keys/index.tsx:418
 #: src/pages/virtual-keys/view-dialog.tsx:75
 #: src/pages/virtual-keys/view-dialog.tsx:77
 msgid "Enabled"
@@ -109,7 +123,7 @@ msgstr "Enter a whole number of at least {MIN_TOKEN_TTL} seconds."
 msgid "Failed to load settings."
 msgstr "Failed to load settings."
 
-#: src/pages/virtual-keys/index.tsx:300
+#: src/pages/virtual-keys/index.tsx:377
 msgid "Failed to load virtual keys."
 msgstr "Failed to load virtual keys."
 
@@ -130,12 +144,12 @@ msgid "ID"
 msgstr "ID"
 
 #: src/pages/virtual-keys/create-dialog.tsx:71
-#: src/pages/virtual-keys/index.tsx:255
+#: src/pages/virtual-keys/index.tsx:332
 #: src/pages/virtual-keys/view-dialog.tsx:67
 msgid "Key"
 msgstr "Key"
 
-#: src/pages/virtual-keys/index.tsx:296
+#: src/pages/virtual-keys/index.tsx:373
 msgid "Loading..."
 msgstr "Loading..."
 
@@ -149,7 +163,7 @@ msgstr "Login token"
 
 #: src/pages/virtual-keys/create-dialog.tsx:60
 #: src/pages/virtual-keys/edit-dialog.tsx:59
-#: src/pages/virtual-keys/index.tsx:252
+#: src/pages/virtual-keys/index.tsx:329
 #: src/pages/virtual-keys/view-dialog.tsx:66
 msgid "Name"
 msgstr "Name"
@@ -158,7 +172,7 @@ msgstr "Name"
 msgid "Network error, please try again"
 msgstr "Network error, please try again"
 
-#: src/pages/virtual-keys/index.tsx:241
+#: src/pages/virtual-keys/index.tsx:306
 msgid "New"
 msgstr "New"
 
@@ -170,7 +184,7 @@ msgstr "New virtual key"
 msgid "Next page"
 msgstr "Next page"
 
-#: src/pages/virtual-keys/index.tsx:311
+#: src/pages/virtual-keys/index.tsx:388
 msgid "No data"
 msgstr "No data"
 
@@ -194,7 +208,7 @@ msgstr "Per page"
 msgid "Previous page"
 msgstr "Previous page"
 
-#: src/pages/virtual-keys/index.tsx:229
+#: src/pages/virtual-keys/index.tsx:294
 msgid "Refresh"
 msgstr "Refresh"
 
@@ -208,7 +222,7 @@ msgid "Request failed with status {status}"
 msgstr "Request failed with status {status}"
 
 #: src/pages/settings/index.tsx:33
-#: src/pages/virtual-keys/index.tsx:306
+#: src/pages/virtual-keys/index.tsx:383
 msgid "Retry"
 msgstr "Retry"
 
@@ -217,17 +231,26 @@ msgstr "Retry"
 msgid "Save"
 msgstr "Save"
 
-#: src/pages/virtual-keys/index.tsx:221
+#: src/pages/virtual-keys/index.tsx:274
 msgid "search"
 msgstr "search"
 
-#: src/pages/virtual-keys/index.tsx:222
+#: src/pages/virtual-keys/index.tsx:275
 msgid "Search by name"
 msgstr "Search by name"
 
 #: src/pages/settings/settings-form.tsx:129
 msgid "seconds"
 msgstr "seconds"
+
+#. placeholder {0}: vk.name
+#: src/pages/virtual-keys/index.tsx:398
+msgid "Select {0}"
+msgstr "Select {0}"
+
+#: src/pages/virtual-keys/index.tsx:325
+msgid "Select all"
+msgstr "Select all"
 
 #: src/lib/api.ts:103
 msgid "Session expired, please sign in again"
@@ -245,7 +268,7 @@ msgstr "Show key"
 msgid "Show password"
 msgstr "Show password"
 
-#: src/pages/virtual-keys/index.tsx:275
+#: src/pages/virtual-keys/index.tsx:352
 msgid "Sort by Created At"
 msgstr "Sort by Created At"
 
@@ -274,7 +297,7 @@ msgstr "Updated At"
 msgid "Username"
 msgstr "Username"
 
-#: src/pages/virtual-keys/index.tsx:344
+#: src/pages/virtual-keys/index.tsx:429
 msgid "View"
 msgstr "View"
 
@@ -286,10 +309,14 @@ msgstr "Virtual Key"
 msgid "Virtual key details"
 msgstr "Virtual key details"
 
-#: src/pages/virtual-keys/index.tsx:161
+#: src/pages/virtual-keys/index.tsx:203
 msgid "Virtual key disabled"
 msgstr "Virtual key disabled"
 
-#: src/pages/virtual-keys/index.tsx:160
+#: src/pages/virtual-keys/index.tsx:202
 msgid "Virtual key enabled"
 msgstr "Virtual key enabled"
+
+#: src/pages/virtual-keys/batch-delete-dialog.tsx:27
+msgid "Virtual keys deleted"
+msgstr "Virtual keys deleted"

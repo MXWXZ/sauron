@@ -83,4 +83,16 @@ impl VirtualKeyRepo {
             .exec_with_returning(db)
             .await
     }
+
+    /// Delete every virtual key in `ids`, return the deleted models.
+    /// Missing ids are ignored.
+    pub async fn delete_many<C>(db: &C, ids: &[HyUuid]) -> Result<Vec<virtual_keys::Model>, DbErr>
+    where
+        C: ConnectionTrait,
+    {
+        virtual_keys::Entity::delete_many()
+            .filter(virtual_keys::COLUMN.id.is_in(ids.iter().copied()))
+            .exec_with_returning(db)
+            .await
+    }
 }

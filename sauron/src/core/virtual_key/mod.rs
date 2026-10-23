@@ -37,6 +37,13 @@ pub struct VirtualKeyListQuery {
     pub sort: Option<String>,
 }
 
+/// Batch delete payload accepted by `POST /virtual-keys/batch-delete`.
+#[derive(Debug, Validate, Deserialize)]
+pub struct VirtualKeyBatchDeleteReqData {
+    #[validate(length(min = 1))]
+    pub ids: Vec<HyUuid>,
+}
+
 /// Virtual key accepted by `POST /virtual-keys`.
 #[derive(Debug, Validate, Deserialize)]
 pub struct VirtualKeyCreateReqData {

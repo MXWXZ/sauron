@@ -103,6 +103,17 @@ where
         }
     }
 
+    /// Delete every virtual key in `ids`, return the deleted models.
+    /// Missing ids are ignored.
+    pub async fn delete_many(
+        &self,
+        ids: &[HyUuid],
+    ) -> Result<Vec<virtual_keys::Model>, VirtualKeyServiceError> {
+        Ok(VirtualKeyRepo::delete_many(self.db, ids)
+            .await
+            .map_err(anyhow::Error::from)?)
+    }
+
     /// Delete virtual key `id`, return the deleted model.
     pub async fn delete(&self, id: HyUuid) -> Result<virtual_keys::Model, VirtualKeyServiceError> {
         let model = VirtualKeyRepo::delete(self.db, id)

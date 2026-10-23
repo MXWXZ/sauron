@@ -92,3 +92,11 @@ export function updateVirtualKey(id: string, values: VirtualKeyUpdateInput) {
 export function deleteVirtualKey(id: string) {
   return apiRequest<void>(`/virtual-keys/${id}`, { method: "DELETE" })
 }
+
+/** Batch-delete virtual keys; returns HTTP 204 (no body). */
+export function deleteVirtualKeys(ids: string[]) {
+  return apiRequest<void>("/virtual-keys/batch-delete", {
+    method: "POST",
+    json: { ids },
+  })
+}

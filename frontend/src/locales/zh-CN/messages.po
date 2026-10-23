@@ -7,7 +7,7 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: zh-CN\n"
 
-#: src/pages/virtual-keys/index.tsx:289
+#: src/pages/virtual-keys/index.tsx:366
 msgid "Actions"
 msgstr "操作"
 
@@ -38,7 +38,7 @@ msgstr "已复制"
 msgid "Copy ID"
 msgstr "复制 ID"
 
-#: src/pages/virtual-keys/index.tsx:322
+#: src/pages/virtual-keys/index.tsx:407
 #: src/pages/virtual-keys/view-dialog.tsx:72
 msgid "Copy key"
 msgstr "复制密钥"
@@ -47,7 +47,7 @@ msgstr "复制密钥"
 msgid "Create"
 msgstr "创建"
 
-#: src/pages/virtual-keys/index.tsx:271
+#: src/pages/virtual-keys/index.tsx:348
 #: src/pages/virtual-keys/view-dialog.tsx:80
 msgid "Created At"
 msgstr "创建时间"
@@ -56,10 +56,19 @@ msgstr "创建时间"
 msgid "Dashboard"
 msgstr "仪表盘"
 
+#: src/pages/virtual-keys/batch-delete-dialog.tsx:39
 #: src/pages/virtual-keys/delete-dialog.tsx:39
-#: src/pages/virtual-keys/index.tsx:354
+#: src/pages/virtual-keys/index.tsx:439
 msgid "Delete"
 msgstr "删除"
+
+#: src/pages/virtual-keys/index.tsx:288
+msgid "Delete All ({selectedCount})"
+msgstr "删除全部 ({selectedCount})"
+
+#: src/pages/virtual-keys/batch-delete-dialog.tsx:37
+msgid "Delete selected virtual keys"
+msgstr "删除选中的虚拟密钥"
 
 #: src/pages/virtual-keys/delete-dialog.tsx:37
 msgid "Delete virtual key"
@@ -69,11 +78,16 @@ msgstr "删除密钥"
 msgid "Deleted"
 msgstr "已删除"
 
-#: src/pages/virtual-keys/index.tsx:420
+#. placeholder {0}: ids.length
+#: src/pages/virtual-keys/batch-delete-dialog.tsx:38
+msgid "Deleting {0} virtual keys takes effect immediately: they stop authenticating and callers using them will be interrupted."
+msgstr "删除 {0} 个虚拟密钥会立即生效：它们将无法通过认证，正在使用它们的调用方会中断。"
+
+#: src/pages/virtual-keys/index.tsx:509
 msgid "Disable"
 msgstr "禁用"
 
-#: src/pages/virtual-keys/index.tsx:416
+#: src/pages/virtual-keys/index.tsx:505
 msgid "Disable virtual key"
 msgstr "禁用密钥"
 
@@ -82,11 +96,11 @@ msgid "Disabled"
 msgstr "禁用"
 
 #. placeholder {0}: disableTarget.name
-#: src/pages/virtual-keys/index.tsx:418
+#: src/pages/virtual-keys/index.tsx:507
 msgid "Disabling \"{0}\" takes effect immediately: the key stops authenticating and callers using it will be interrupted."
 msgstr "禁用「{0}」会立即生效：该密钥将无法通过认证，正在使用它的调用方会中断。"
 
-#: src/pages/virtual-keys/index.tsx:349
+#: src/pages/virtual-keys/index.tsx:434
 msgid "Edit"
 msgstr "编辑"
 
@@ -94,8 +108,8 @@ msgstr "编辑"
 msgid "Edit virtual key"
 msgstr "编辑密钥"
 
-#: src/pages/virtual-keys/index.tsx:258
-#: src/pages/virtual-keys/index.tsx:333
+#: src/pages/virtual-keys/index.tsx:335
+#: src/pages/virtual-keys/index.tsx:418
 #: src/pages/virtual-keys/view-dialog.tsx:75
 #: src/pages/virtual-keys/view-dialog.tsx:77
 msgid "Enabled"
@@ -109,7 +123,7 @@ msgstr "请输入不小于 {MIN_TOKEN_TTL} 的整数秒数。"
 msgid "Failed to load settings."
 msgstr "加载设置失败。"
 
-#: src/pages/virtual-keys/index.tsx:300
+#: src/pages/virtual-keys/index.tsx:377
 msgid "Failed to load virtual keys."
 msgstr "加载虚拟密钥失败。"
 
@@ -130,12 +144,12 @@ msgid "ID"
 msgstr "ID"
 
 #: src/pages/virtual-keys/create-dialog.tsx:71
-#: src/pages/virtual-keys/index.tsx:255
+#: src/pages/virtual-keys/index.tsx:332
 #: src/pages/virtual-keys/view-dialog.tsx:67
 msgid "Key"
 msgstr "密钥"
 
-#: src/pages/virtual-keys/index.tsx:296
+#: src/pages/virtual-keys/index.tsx:373
 msgid "Loading..."
 msgstr "加载中..."
 
@@ -149,7 +163,7 @@ msgstr "登录令牌"
 
 #: src/pages/virtual-keys/create-dialog.tsx:60
 #: src/pages/virtual-keys/edit-dialog.tsx:59
-#: src/pages/virtual-keys/index.tsx:252
+#: src/pages/virtual-keys/index.tsx:329
 #: src/pages/virtual-keys/view-dialog.tsx:66
 msgid "Name"
 msgstr "名称"
@@ -158,7 +172,7 @@ msgstr "名称"
 msgid "Network error, please try again"
 msgstr "网络错误，请重试"
 
-#: src/pages/virtual-keys/index.tsx:241
+#: src/pages/virtual-keys/index.tsx:306
 msgid "New"
 msgstr "新建"
 
@@ -170,7 +184,7 @@ msgstr "新建虚拟密钥"
 msgid "Next page"
 msgstr "下一页"
 
-#: src/pages/virtual-keys/index.tsx:311
+#: src/pages/virtual-keys/index.tsx:388
 msgid "No data"
 msgstr "暂无数据"
 
@@ -194,7 +208,7 @@ msgstr "每页"
 msgid "Previous page"
 msgstr "上一页"
 
-#: src/pages/virtual-keys/index.tsx:229
+#: src/pages/virtual-keys/index.tsx:294
 msgid "Refresh"
 msgstr "刷新"
 
@@ -208,7 +222,7 @@ msgid "Request failed with status {status}"
 msgstr "请求失败，状态码 {status}"
 
 #: src/pages/settings/index.tsx:33
-#: src/pages/virtual-keys/index.tsx:306
+#: src/pages/virtual-keys/index.tsx:383
 msgid "Retry"
 msgstr "重试"
 
@@ -217,17 +231,26 @@ msgstr "重试"
 msgid "Save"
 msgstr "保存"
 
-#: src/pages/virtual-keys/index.tsx:221
+#: src/pages/virtual-keys/index.tsx:274
 msgid "search"
 msgstr "搜索"
 
-#: src/pages/virtual-keys/index.tsx:222
+#: src/pages/virtual-keys/index.tsx:275
 msgid "Search by name"
 msgstr "按名称搜索"
 
 #: src/pages/settings/settings-form.tsx:129
 msgid "seconds"
 msgstr "秒"
+
+#. placeholder {0}: vk.name
+#: src/pages/virtual-keys/index.tsx:398
+msgid "Select {0}"
+msgstr "选择 {0}"
+
+#: src/pages/virtual-keys/index.tsx:325
+msgid "Select all"
+msgstr "全选"
 
 #: src/lib/api.ts:103
 msgid "Session expired, please sign in again"
@@ -245,7 +268,7 @@ msgstr "显示密钥"
 msgid "Show password"
 msgstr "显示密码"
 
-#: src/pages/virtual-keys/index.tsx:275
+#: src/pages/virtual-keys/index.tsx:352
 msgid "Sort by Created At"
 msgstr "按创建时间排序"
 
@@ -274,7 +297,7 @@ msgstr "更新时间"
 msgid "Username"
 msgstr "用户名"
 
-#: src/pages/virtual-keys/index.tsx:344
+#: src/pages/virtual-keys/index.tsx:429
 msgid "View"
 msgstr "查看"
 
@@ -286,10 +309,14 @@ msgstr "虚拟密钥"
 msgid "Virtual key details"
 msgstr "密钥详情"
 
-#: src/pages/virtual-keys/index.tsx:161
+#: src/pages/virtual-keys/index.tsx:203
 msgid "Virtual key disabled"
 msgstr "密钥已禁用"
 
-#: src/pages/virtual-keys/index.tsx:160
+#: src/pages/virtual-keys/index.tsx:202
 msgid "Virtual key enabled"
 msgstr "密钥已启用"
+
+#: src/pages/virtual-keys/batch-delete-dialog.tsx:27
+msgid "Virtual keys deleted"
+msgstr "虚拟密钥已删除"
