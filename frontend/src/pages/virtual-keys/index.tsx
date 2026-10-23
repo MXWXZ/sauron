@@ -22,6 +22,8 @@ import { useEffect, useState } from "react"
 
 import { ConfirmDialog } from "@/components/confirm-dialog.tsx"
 import { CopyButton } from "@/components/copy-button.tsx"
+import { EnabledFilter } from "@/components/enabled-filter.tsx"
+import { IconButton } from "@/components/icon-button.tsx"
 import { KeyValue } from "@/components/key-value.tsx"
 import { PaginationControl } from "@/components/pagination-control.tsx"
 import { RowAction } from "@/components/row-action.tsx"
@@ -73,6 +75,8 @@ export function VirtualKeysPage() {
   // Debounced search term actually sent to the backend.
   const [q, setQ] = useState("")
   const [sort, setSort] = useState<VirtualKeySort | null>(null)
+  // Selected enable states; empty means both (no filter).
+  const [enableFilter, setEnableFilter] = useState<boolean[]>([])
   const [selected, setSelected] = useState<Set<string>>(new Set())
   // Snapshot of the selection taken when the batch-delete dialog opens, so
   // the confirmation keeps showing the count while it animates out.
@@ -111,10 +115,11 @@ export function VirtualKeysPage() {
     return () => clearTimeout(timer)
   }, [search, q])
 
-  const queryKey = virtualKeysQueryKey(page, size, q, sort)
+  const queryKey = virtualKeysQueryKey(page, size, q, sort, enableFilter)
   const query = useQuery({
     queryKey,
-    queryFn: async () => (await getVirtualKeys(page, size, q, sort)).data,
+    queryFn: async () =>
+      (await getVirtualKeys(page, size, q, sort, enableFilter)).data,
     placeholderData: keepPreviousData,
   })
 
@@ -131,7 +136,7 @@ export function VirtualKeysPage() {
   const queryClient = useQueryClient()
 
   /** A selection only applies to the current list query; drop it whenever
-   *  the page, page size, search term or sort order changes. */
+   *  the page, page size, search term, filter or sort order changes. */
   function clearSelection() {
     setSelected(new Set())
   }
@@ -246,6 +251,14 @@ export function VirtualKeysPage() {
     setDeleteOpen(true)
   }
 
+  /** Any filter change restarts from page 1 and drops the page-scoped
+   *  selection. */
+  function changeEnableFilter(values: boolean[]) {
+    setEnableFilter(values)
+    setPage(1)
+    clearSelection()
+  }
+
   /** Cycle created_at sorting: none → ascending → descending → none. */
   function cycleSort() {
     setSort(
@@ -261,20 +274,30 @@ export function VirtualKeysPage() {
 
   return (
     <div className="flex flex-1 flex-col gap-4 p-4">
-      {/* Toolbar — search sits left, actions right */}
-      <div className="flex items-center justify-between gap-2">
-        <InputGroup className="max-w-xs">
-          <InputGroupAddon>
-            <Search />
-          </InputGroupAddon>
-          <InputGroupInput
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder={i18n._(msg`search`)}
-            aria-label={i18n._(msg`Search by name`)}
+      {/* Toolbar — search + filter left, actions right; both wrap on
+          narrow screens. */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Definite width: a percentage width inside the wrapping group
+              would claim the whole line and push the filter down even when
+              there is room. */}
+          <InputGroup className="w-80">
+            <InputGroupAddon>
+              <Search />
+            </InputGroupAddon>
+            <InputGroupInput
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={i18n._(msg`search`)}
+              aria-label={i18n._(msg`Search by name`)}
+            />
+          </InputGroup>
+          <EnabledFilter
+            selected={enableFilter}
+            onChange={changeEnableFilter}
           />
-        </InputGroup>
-        <div className="flex items-center gap-2">
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           {selectedCount > 0 && (
             <Button
               variant="destructive"
@@ -287,14 +310,11 @@ export function VirtualKeysPage() {
               <Trans>Delete All ({selectedCount})</Trans>
             </Button>
           )}
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label={i18n._(msg`Refresh`)}
+          <IconButton
+            icon={RefreshCw}
+            label={i18n._(msg`Refresh`)}
             onClick={() => query.refetch()}
-          >
-            <RefreshCw />
-          </Button>
+          />
           <Button
             onClick={() => {
               setCreateVersion((v) => v + 1)

@@ -7,7 +7,7 @@ use actix_cloud_extra::{
     HyUuid,
     api::{PageData, PaginationParam},
 };
-use actix_web_validator::{Json, Query};
+use actix_web_validator::{Json, QsQuery, Query};
 
 use crate::{
     SauronResponse,
@@ -22,7 +22,7 @@ use crate::{
 
 pub async fn get_upstream_llms(
     pagination: Query<PaginationParam>,
-    filter: Query<UpstreamLlmListQuery>,
+    filter: QsQuery<UpstreamLlmListQuery>,
     sauron: Data<Sauron>,
 ) -> RspResult<JsonResponse> {
     let (data, total) = UpstreamLlmService::new(&sauron.db.conn)

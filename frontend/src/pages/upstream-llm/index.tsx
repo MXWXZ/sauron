@@ -21,6 +21,9 @@ import {
 import { useEffect, useState } from "react"
 
 import { ConfirmDialog } from "@/components/confirm-dialog.tsx"
+import { EnabledFilter } from "@/components/enabled-filter.tsx"
+import { IconButton } from "@/components/icon-button.tsx"
+import { MultiSelectFilter } from "@/components/multi-select-filter.tsx"
 import { PaginationControl } from "@/components/pagination-control.tsx"
 import { RowAction } from "@/components/row-action.tsx"
 import { StatusRow } from "@/components/status-row.tsx"
@@ -46,6 +49,8 @@ import { isInteractiveTarget } from "@/lib/dom.ts"
 import { formatDateTime } from "@/lib/format.ts"
 import {
   MAX_PAGE_SIZE,
+  PROVIDER_LABELS,
+  PROVIDERS,
   getUpstreamLlms,
   updateUpstreamLlm,
   upstreamLlmQueryKey,
@@ -53,16 +58,24 @@ import {
   upstreamLlmsQueryRoot,
   type UpstreamLlmData,
   type UpstreamLlmPageData,
+  type UpstreamLlmProvider,
   type UpstreamLlmSort,
 } from "./api.ts"
 import { BatchDeleteUpstreamLlmsDialog } from "./batch-delete-dialog.tsx"
 import { CreateUpstreamLlmDialog } from "./create-dialog.tsx"
 import { DeleteUpstreamLlmDialog } from "./delete-dialog.tsx"
 import { EditUpstreamLlmDialog } from "./edit-dialog.tsx"
-import { ProviderBadge } from "./provider-badge.tsx"
+import { PROVIDER_BADGE_VARIANTS, ProviderBadge } from "./provider-badge.tsx"
 import { ViewUpstreamLlmDialog } from "./view-dialog.tsx"
 
 const COLS = 7
+
+/** Provider filter options; brand labels are not localized. */
+const PROVIDER_FILTER_OPTIONS = PROVIDERS.map((provider) => ({
+  value: provider,
+  label: PROVIDER_LABELS[provider],
+  badgeVariant: PROVIDER_BADGE_VARIANTS[provider],
+}))
 
 export function UpstreamLlmsPage() {
   const { i18n } = useLingui()
@@ -72,6 +85,11 @@ export function UpstreamLlmsPage() {
   // Debounced search term actually sent to the backend.
   const [q, setQ] = useState("")
   const [sort, setSort] = useState<UpstreamLlmSort | null>(null)
+  // Selected providers and enable states; empty means all (no filter).
+  const [providerFilter, setProviderFilter] = useState<UpstreamLlmProvider[]>(
+    []
+  )
+  const [enableFilter, setEnableFilter] = useState<boolean[]>([])
   const [selected, setSelected] = useState<Set<string>>(new Set())
   // Snapshot of the selection taken when the batch-delete dialog opens, so
   // the confirmation keeps showing the count while it animates out.
@@ -110,10 +128,19 @@ export function UpstreamLlmsPage() {
     return () => clearTimeout(timer)
   }, [search, q])
 
-  const queryKey = upstreamLlmsQueryKey(page, size, q, sort)
+  const queryKey = upstreamLlmsQueryKey(
+    page,
+    size,
+    q,
+    sort,
+    providerFilter,
+    enableFilter
+  )
   const query = useQuery({
     queryKey,
-    queryFn: async () => (await getUpstreamLlms(page, size, q, sort)).data,
+    queryFn: async () =>
+      (await getUpstreamLlms(page, size, q, sort, providerFilter, enableFilter))
+        .data,
     placeholderData: keepPreviousData,
   })
 
@@ -245,6 +272,22 @@ export function UpstreamLlmsPage() {
     setDeleteOpen(true)
   }
 
+  /** Any filter change restarts from page 1 and drops the page-scoped
+   *  selection. */
+  function changeProviderFilter(values: UpstreamLlmProvider[]) {
+    setProviderFilter(values)
+    setPage(1)
+    clearSelection()
+  }
+
+  /** Any filter change restarts from page 1 and drops the page-scoped
+   *  selection. */
+  function changeEnableFilter(values: boolean[]) {
+    setEnableFilter(values)
+    setPage(1)
+    clearSelection()
+  }
+
   /** Cycle created_at sorting: none → ascending → descending → none. */
   function cycleSort() {
     setSort(
@@ -260,20 +303,36 @@ export function UpstreamLlmsPage() {
 
   return (
     <div className="flex flex-1 flex-col gap-4 p-4">
-      {/* Toolbar — search sits left, actions right */}
-      <div className="flex items-center justify-between gap-2">
-        <InputGroup className="max-w-xs">
-          <InputGroupAddon>
-            <Search />
-          </InputGroupAddon>
-          <InputGroupInput
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder={i18n._(msg`search`)}
-            aria-label={i18n._(msg`Search by name`)}
+      {/* Toolbar — search + filters left, actions right; all wrap on narrow
+          screens. */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Definite width: a percentage width inside the wrapping group
+              would claim the whole line and push the filters down even when
+              there is room. */}
+          <InputGroup className="w-80">
+            <InputGroupAddon>
+              <Search />
+            </InputGroupAddon>
+            <InputGroupInput
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={i18n._(msg`search`)}
+              aria-label={i18n._(msg`Search by name`)}
+            />
+          </InputGroup>
+          <MultiSelectFilter
+            label={i18n._(msg`Provider`)}
+            options={PROVIDER_FILTER_OPTIONS}
+            selected={providerFilter}
+            onChange={changeProviderFilter}
           />
-        </InputGroup>
-        <div className="flex items-center gap-2">
+          <EnabledFilter
+            selected={enableFilter}
+            onChange={changeEnableFilter}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           {selectedCount > 0 && (
             <Button
               variant="destructive"
@@ -286,14 +345,11 @@ export function UpstreamLlmsPage() {
               <Trans>Delete All ({selectedCount})</Trans>
             </Button>
           )}
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label={i18n._(msg`Refresh`)}
+          <IconButton
+            icon={RefreshCw}
+            label={i18n._(msg`Refresh`)}
             onClick={() => query.refetch()}
-          >
-            <RefreshCw />
-          </Button>
+          />
           <Button
             onClick={() => {
               setCreateVersion((v) => v + 1)

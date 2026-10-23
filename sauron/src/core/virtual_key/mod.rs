@@ -32,6 +32,9 @@ pub struct VirtualKeyRespData {
 pub struct VirtualKeyListQuery {
     /// Substring matched against the virtual key name.
     pub q: Option<String>,
+    /// Keep only keys whose enable state matches any of the given
+    /// `enable[]` parameters, e.g. `?enable[]=true&enable[]=false`.
+    pub enable: Option<Vec<bool>>,
     /// Sort expression, e.g. `created_at`, `+created_at` or `-created_at`.
     /// Unknown fields are ignored.
     pub sort: Option<String>,

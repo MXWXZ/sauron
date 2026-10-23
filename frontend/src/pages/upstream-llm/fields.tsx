@@ -5,6 +5,7 @@ import { useId, useState } from "react"
 
 import {
   Field,
+  FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
@@ -25,7 +26,6 @@ import {
 } from "@/components/ui/select"
 import {
   MAX_BASE_URL_LENGTH,
-  MAX_MODEL_LENGTH,
   MAX_NAME_LENGTH,
   MAX_U32,
   PROVIDERS,
@@ -36,6 +36,8 @@ import {
   type UpstreamLlmProvider,
   type UpstreamLlmUpdateInput,
 } from "./api.ts"
+import { ModelField } from "./model-field.tsx"
+import { chatEndpointUrl } from "./models.ts"
 
 /** Form draft shared by the create and edit dialogs (all values as strings). */
 export type UpstreamLlmDraft = {
@@ -123,16 +125,24 @@ export function UpstreamLlmFields({
   draft,
   onChange,
   apiKeyPlaceholder,
+  storedApiKey,
 }: {
   draft: UpstreamLlmDraft
   onChange: (patch: Partial<UpstreamLlmDraft>) => void
   apiKeyPlaceholder?: string
+  /** Saved key used for auto-fetch when the edit form leaves the field empty. */
+  storedApiKey?: string
 }) {
   const { i18n, t } = useLingui()
   const id = useId()
   const [showApiKey, setShowApiKey] = useState(false)
   const maxConcurrentInvalid =
     parseOptionalCount(draft.maxConcurrent) === undefined
+  const finalUrl = chatEndpointUrl(draft.provider, draft.baseUrl)
+  // The edit form intentionally keeps the API key blank until it is replaced,
+  // so auto-fetch falls back to the saved key.
+  const effectiveApiKey =
+    draft.apiKey.trim() === "" ? (storedApiKey ?? "") : draft.apiKey
 
   return (
     <FieldGroup className="gap-4 pt-4">
@@ -174,18 +184,6 @@ export function UpstreamLlmFields({
         </Select>
       </Field>
       <Field>
-        <FieldLabel htmlFor={`${id}-model`}>
-          <Trans>Model</Trans>
-        </FieldLabel>
-        <Input
-          id={`${id}-model`}
-          className="font-mono"
-          maxLength={MAX_MODEL_LENGTH}
-          value={draft.model}
-          onChange={(e) => onChange({ model: e.target.value })}
-        />
-      </Field>
-      <Field>
         <FieldLabel htmlFor={`${id}-base-url`}>
           <Trans>Base URL</Trans>
         </FieldLabel>
@@ -196,6 +194,9 @@ export function UpstreamLlmFields({
           value={draft.baseUrl}
           onChange={(e) => onChange({ baseUrl: e.target.value })}
         />
+        <FieldDescription className="break-all">
+          <Trans>Final URL: {finalUrl}</Trans>
+        </FieldDescription>
       </Field>
       <Field>
         <FieldLabel htmlFor={`${id}-api-key`}>
@@ -222,6 +223,17 @@ export function UpstreamLlmFields({
           </InputGroupAddon>
         </InputGroup>
       </Field>
+      <ModelField
+        // Fetched models belong to one provider + base URL; remount to drop
+        // stale suggestions when either changes.
+        key={`${draft.provider}|${draft.baseUrl}`}
+        id={`${id}-model`}
+        value={draft.model}
+        onChange={(model) => onChange({ model })}
+        provider={draft.provider}
+        baseUrl={draft.baseUrl}
+        apiKey={effectiveApiKey}
+      />
       <Field data-invalid={maxConcurrentInvalid}>
         <FieldLabel htmlFor={`${id}-max-concurrent`}>
           <Trans>Max concurrent</Trans>

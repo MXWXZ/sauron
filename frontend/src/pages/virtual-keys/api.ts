@@ -45,9 +45,10 @@ export function virtualKeysQueryKey(
   page: number,
   size: number,
   q: string,
-  sort: VirtualKeySort | null
+  sort: VirtualKeySort | null,
+  enable: boolean[]
 ) {
-  return [...virtualKeysQueryRoot, page, size, q, sort]
+  return [...virtualKeysQueryRoot, page, size, q, sort, enable]
 }
 
 /** Query key for one virtual key's detail (view dialog). */
@@ -55,15 +56,27 @@ export function virtualKeyQueryKey(id: string) {
   return [...virtualKeysQueryRoot, "detail", id]
 }
 
-/** List virtual keys; `q` filters by name, no `sort` means newest first. */
+/**
+ * List virtual keys; `q` filters by name, `enable` keeps only the given enable
+ * states (empty = both), and no `sort` means newest first.
+ */
 export function getVirtualKeys(
   page: number,
   size: number,
   q = "",
-  sort: VirtualKeySort | null = null
+  sort: VirtualKeySort | null = null,
+  enable: boolean[] = []
 ) {
   return apiRequest<VirtualKeyPageData>("/virtual-keys", {
-    params: { page, size, q: q || undefined, sort: sort ?? undefined },
+    params: {
+      page,
+      size,
+      q: q || undefined,
+      sort: sort ?? undefined,
+      // The backend expects repeated `enable[]` parameters; an empty array
+      // simply adds none.
+      "enable[]": enable,
+    },
   })
 }
 

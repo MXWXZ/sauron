@@ -8,7 +8,7 @@ use actix_cloud_extra::{
     HyUuid,
     api::{PageData, PaginationParam},
 };
-use actix_web_validator::{Json, Query};
+use actix_web_validator::{Json, QsQuery, Query};
 
 use crate::{
     SauronResponse,
@@ -26,7 +26,7 @@ use crate::{
 
 pub async fn get_virtual_keys(
     pagination: Query<PaginationParam>,
-    filter: Query<VirtualKeyListQuery>,
+    filter: QsQuery<VirtualKeyListQuery>,
     sauron: Data<Sauron>,
 ) -> RspResult<JsonResponse> {
     let (data, total) = VirtualKeyService::new(&sauron.db.conn)

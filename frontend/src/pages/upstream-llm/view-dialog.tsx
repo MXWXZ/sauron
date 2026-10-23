@@ -69,9 +69,6 @@ export function ViewUpstreamLlmDialog({
           <DetailField label={t`Provider`}>
             <ProviderBadge provider={detail.provider} />
           </DetailField>
-          <DetailField label={t`Model`}>
-            <span className="font-mono break-all">{detail.model}</span>
-          </DetailField>
           <DetailField label={t`Base URL`}>
             <span className="font-mono break-all">{detail.base_url}</span>
           </DetailField>
@@ -80,6 +77,9 @@ export function ViewUpstreamLlmDialog({
               <KeyValue value={detail.api_key} />
               <CopyButton text={detail.api_key} label={t`Copy API key`} />
             </span>
+          </DetailField>
+          <DetailField label={t`Model`}>
+            <span className="font-mono break-all">{detail.model}</span>
           </DetailField>
           <DetailField label={t`Enabled`}>
             <Badge variant={detail.enable ? "green" : "gray"}>

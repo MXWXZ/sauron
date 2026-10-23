@@ -1,16 +1,11 @@
 import type { LucideIcon } from "lucide-react"
 
-import { Button } from "@/components/ui/button"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
+import { IconButton } from "@/components/icon-button.tsx"
 import { cn } from "@/lib/utils"
 
 /** Ghost icon button with a tooltip label, used for table-row actions. */
 export function RowAction({
-  icon: Icon,
+  icon,
   label,
   onClick,
   destructive = false,
@@ -22,21 +17,13 @@ export function RowAction({
   destructive?: boolean
 }) {
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={label}
-            onClick={onClick}
-            className={cn(destructive && "text-destructive")}
-          />
-        }
-      >
-        <Icon className="size-4" />
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
+    <IconButton
+      icon={icon}
+      label={label}
+      onClick={onClick}
+      variant="ghost"
+      size="icon-xs"
+      className={cn(destructive && "text-destructive")}
+    />
   )
 }

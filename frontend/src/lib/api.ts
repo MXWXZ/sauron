@@ -50,11 +50,27 @@ class UnauthorizedError extends Error {}
 // requests fail with 401 together.
 let redirecting = false
 
+type QueryParamValue =
+  string | number | boolean | readonly (string | number | boolean)[]
+
 type ApiRequestInit = RequestInit & {
   /** JSON request body: stringified and sent with a JSON content type. */
   json?: unknown
-  /** Query parameters; `undefined` values are skipped (`lang` is always set). */
-  params?: Record<string, string | number | boolean | undefined>
+  /**
+   * Query parameters; `undefined` values are skipped (`lang` is always set).
+   * Array values are appended as repeated parameters under the given key,
+   * e.g. `{ "enable[]": [true, false] }`.
+   */
+  params?: Record<string, QueryParamValue | undefined>
+}
+
+/**
+ * Keep `[]` literal in query keys: the backend's strict `QsQuery` parser only
+ * recognizes unencoded brackets, while `URLSearchParams` would emit the
+ * percent-encoded `%5B` / `%5D` forms and silently drop the field.
+ */
+function encodeQueryKey(key: string) {
+  return encodeURIComponent(key).replace(/%5B/gi, "[").replace(/%5D/gi, "]")
 }
 
 /**
@@ -82,12 +98,20 @@ export async function apiRequest<T>(
     headers.set("Content-Type", "application/json")
   }
   const url = new URL(`/api${path}`, location.origin)
+  // Build the query string by hand instead of via URLSearchParams: array
+  // parameters such as `enable[]` must keep their brackets unencoded.
+  const query: string[] = []
   for (const [key, value] of Object.entries(params ?? {})) {
-    if (value !== undefined) {
-      url.searchParams.set(key, String(value))
+    if (value === undefined) {
+      continue
+    }
+    const values = Array.isArray(value) ? value : [value]
+    for (const item of values) {
+      query.push(`${encodeQueryKey(key)}=${encodeURIComponent(String(item))}`)
     }
   }
-  url.searchParams.set("lang", i18n.locale)
+  query.push(`lang=${encodeURIComponent(i18n.locale)}`)
+  url.search = query.join("&")
   try {
     const rsp = await fetch(url, {
       ...rest,

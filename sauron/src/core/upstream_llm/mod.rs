@@ -35,6 +35,13 @@ pub struct UpstreamLlmRespData {
 pub struct UpstreamLlmListQuery {
     /// Substring matched against the upstream LLM name.
     pub q: Option<String>,
+    /// Keep only upstream LLMs whose provider matches any of the given
+    /// `provider[]` parameters, e.g.
+    /// `?provider[]=openai&provider[]=anthropic`.
+    pub provider: Option<Vec<Provider>>,
+    /// Keep only upstream LLMs whose enable state matches any of the given
+    /// `enable[]` parameters, e.g. `?enable[]=true&enable[]=false`.
+    pub enable: Option<Vec<bool>>,
     /// Sort expression, e.g. `created_at`, `+created_at` or `-created_at`.
     /// Unknown fields are ignored.
     pub sort: Option<String>,

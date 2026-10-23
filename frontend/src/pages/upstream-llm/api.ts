@@ -74,9 +74,11 @@ export function upstreamLlmsQueryKey(
   page: number,
   size: number,
   q: string,
-  sort: UpstreamLlmSort | null
+  sort: UpstreamLlmSort | null,
+  provider: UpstreamLlmProvider[],
+  enable: boolean[]
 ) {
-  return [...upstreamLlmsQueryRoot, page, size, q, sort]
+  return [...upstreamLlmsQueryRoot, page, size, q, sort, provider, enable]
 }
 
 /** Query key for one upstream LLM's detail (view dialog). */
@@ -99,15 +101,30 @@ export function parseOptionalCount(value: string): number | null | undefined {
     : undefined
 }
 
-/** List upstream LLMs; `q` filters by name, no `sort` means newest first. */
+/**
+ * List upstream LLMs; `q` filters by name, `provider` keeps only the given
+ * providers (empty = all), `enable` keeps only the given enable states
+ * (empty = both), and no `sort` means newest first.
+ */
 export function getUpstreamLlms(
   page: number,
   size: number,
   q = "",
-  sort: UpstreamLlmSort | null = null
+  sort: UpstreamLlmSort | null = null,
+  provider: UpstreamLlmProvider[] = [],
+  enable: boolean[] = []
 ) {
   return apiRequest<UpstreamLlmPageData>("/upstream-llms", {
-    params: { page, size, q: q || undefined, sort: sort ?? undefined },
+    params: {
+      page,
+      size,
+      q: q || undefined,
+      sort: sort ?? undefined,
+      // The backend expects repeated `provider[]` / `enable[]` parameters; an
+      // empty array simply adds none.
+      "provider[]": provider,
+      "enable[]": enable,
+    },
   })
 }
 

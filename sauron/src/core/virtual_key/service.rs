@@ -49,21 +49,23 @@ where
 
     /// List virtual keys, newest first by default, one page at a time.
     ///
-    /// When `q` is set, only keys whose name contains it are kept. `sort`
-    /// accepts `created_at`/`+created_at` (ascending) or `-created_at`
+    /// When `q` is set, only keys whose name contains it are kept. When
+    /// `enable` is set, only keys whose enable state is in the list are kept.
+    /// `sort` accepts `created_at`/`+created_at` (ascending) or `-created_at`
     /// (descending); unknown values are ignored.
     pub async fn list(
         &self,
         filter: VirtualKeyListQuery,
         page: PaginationParam,
     ) -> Result<(Vec<virtual_keys::Model>, u64), VirtualKeyServiceError> {
-        let VirtualKeyListQuery { q, sort } = filter;
+        let VirtualKeyListQuery { q, enable, sort } = filter;
         let cond = Condition::new_all()
             .add_option(
                 q.as_ref()
                     .filter(|q| !q.is_empty())
                     .map(|q| q.like_expr(virtual_keys::Column::Name)),
             )
+            .add_option(enable.map(|enable| virtual_keys::Column::Enable.is_in(enable)))
             .parse_sort_option(&sort, vec![virtual_keys::Column::CreatedAt.into()]);
         // Keep the default order when no valid sort was requested.
         let cond = if cond.order.is_empty() {

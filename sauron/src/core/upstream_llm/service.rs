@@ -43,21 +43,30 @@ where
 
     /// List upstream LLMs, newest first by default, one page at a time.
     ///
-    /// When `q` is set, only upstreams whose name contains it are kept. `sort`
-    /// accepts `created_at`/`+created_at` (ascending) or `-created_at`
-    /// (descending); unknown values are ignored.
+    /// When `q` is set, only upstreams whose name contains it are kept. When
+    /// `provider` is set, only upstreams with a matching provider are kept.
+    /// When `enable` is set, only upstreams whose enable state is in the list
+    /// are kept. `sort` accepts `created_at`/`+created_at` (ascending) or
+    /// `-created_at` (descending); unknown values are ignored.
     pub async fn list(
         &self,
         filter: UpstreamLlmListQuery,
         page: PaginationParam,
     ) -> Result<(Vec<upstream_llms::Model>, u64), UpstreamLlmServiceError> {
-        let UpstreamLlmListQuery { q, sort } = filter;
+        let UpstreamLlmListQuery {
+            q,
+            provider,
+            enable,
+            sort,
+        } = filter;
         let cond = Condition::new_all()
             .add_option(
                 q.as_ref()
                     .filter(|q| !q.is_empty())
                     .map(|q| q.like_expr(upstream_llms::Column::Name)),
             )
+            .add_option(provider.map(|provider| upstream_llms::Column::Provider.is_in(provider)))
+            .add_option(enable.map(|enable| upstream_llms::Column::Enable.is_in(enable)))
             .parse_sort_option(&sort, vec![upstream_llms::Column::CreatedAt.into()]);
         // Keep the default order when no valid sort was requested.
         let cond = if cond.order.is_empty() {

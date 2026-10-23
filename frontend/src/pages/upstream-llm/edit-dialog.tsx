@@ -84,6 +84,7 @@ export function EditUpstreamLlmDialog({
           draft={draft}
           onChange={(patch) => setDraft((prev) => ({ ...prev, ...patch }))}
           apiKeyPlaceholder={i18n._(msg`Leave empty to keep unchanged`)}
+          storedApiKey={llm.api_key}
         />
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
