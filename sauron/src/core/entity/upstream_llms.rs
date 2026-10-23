@@ -39,6 +39,7 @@ pub struct Model {
     pub base_url: String,
     pub api_key: String,
     pub enable: bool,
+    pub last_error: Option<String>,
     pub created_at: DateTimeUtc,
     pub updated_at: DateTimeUtc,
 }

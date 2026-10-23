@@ -18,6 +18,17 @@ type ApiResponse<T> = {
   data: T
 }
 
+/** An error response with a non-zero business code; `data` is its payload. */
+export class ApiError extends Error {
+  readonly data?: unknown
+
+  constructor(message: string, data?: unknown) {
+    super(message)
+    this.name = "ApiError"
+    this.data = data
+  }
+}
+
 function getToken() {
   return localStorage.getItem(TOKEN_KEY)
 }
@@ -62,6 +73,11 @@ type ApiRequestInit = RequestInit & {
    * e.g. `{ "enable[]": [true, false] }`.
    */
   params?: Record<string, QueryParamValue | undefined>
+  /**
+   * Do not toast failures automatically; the caller reports them instead. A
+   * 401 still clears the session and redirects.
+   */
+  silent?: boolean
 }
 
 /**
@@ -80,15 +96,16 @@ function encodeQueryKey(key: string) {
  * errors come back as HTTP 200 with `code != 0`, so the envelope decides
  * success. Success resolves with `{ message, data }` (message is the
  * backend's localized message); a `204 No Content` success (delete) resolves
- * with an empty message and no data. Any failure is shown as a toast and
- * rethrown. A 401 clears the stored session, shows a toast, and returns to
- * the login page a second later.
+ * with an empty message and no data. Any failure is rethrown after a toast
+ * (unless `silent` is set); business errors are `ApiError`s carrying the
+ * envelope's `data`. A 401 clears the stored session, shows a toast, and
+ * returns to the login page a second later.
  */
 export async function apiRequest<T>(
   path: string,
   init?: ApiRequestInit
 ): Promise<ApiResponse<T>> {
-  const { json, params, ...rest } = init ?? {}
+  const { json, params, silent = false, ...rest } = init ?? {}
   const token = getToken()
   const headers = new Headers(rest.headers)
   if (token) {
@@ -137,7 +154,7 @@ export async function apiRequest<T>(
       throw new Error(i18n._(msg`Unexpected server response`))
     })) as ApiEnvelope<T>
     if (body.code !== 0) {
-      throw new Error(body.message || i18n._(msg`Request failed`))
+      throw new ApiError(body.message || i18n._(msg`Request failed`), body.data)
     }
     return { message: body.message, data: body.data as T }
   } catch (error) {
@@ -152,7 +169,7 @@ export async function apiRequest<T>(
         toast.add({ title: error.message, type: "error" })
         setTimeout(() => window.location.replace(routes.login), 1000)
       }
-    } else {
+    } else if (!silent) {
       const message =
         error instanceof Error ? error.message : i18n._(msg`Request failed`)
       toast.add({ title: message, type: "error" })

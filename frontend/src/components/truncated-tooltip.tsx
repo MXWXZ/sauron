@@ -11,9 +11,7 @@ export function TruncatedTooltip({ text }: { text: string }) {
       <TooltipTrigger render={<span className="block truncate" />}>
         {text}
       </TooltipTrigger>
-      <TooltipContent className="max-w-md">
-        <span className="break-all">{text}</span>
-      </TooltipContent>
+      <TooltipContent className="max-w-md">{text}</TooltipContent>
     </Tooltip>
   )
 }

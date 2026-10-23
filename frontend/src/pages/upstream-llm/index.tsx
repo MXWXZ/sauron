@@ -14,6 +14,7 @@ import {
   CopyPlus,
   Eye,
   Pencil,
+  Play,
   Plus,
   RefreshCw,
   Search,
@@ -53,6 +54,8 @@ import {
   PROVIDER_LABELS,
   PROVIDERS,
   getUpstreamLlms,
+  testFailureReason,
+  testUpstreamLlm,
   updateUpstreamLlm,
   upstreamLlmQueryKey,
   upstreamLlmsQueryKey,
@@ -68,9 +71,10 @@ import { DeleteUpstreamLlmDialog } from "./delete-dialog.tsx"
 import { EditUpstreamLlmDialog } from "./edit-dialog.tsx"
 import { cloneDraft } from "./fields.tsx"
 import { PROVIDER_BADGE_VARIANTS, ProviderBadge } from "./provider-badge.tsx"
+import { StatusCell } from "./status-cell.tsx"
 import { ViewUpstreamLlmDialog } from "./view-dialog.tsx"
 
-const COLS = 7
+const COLS = 8
 
 /** Provider filter options; brand labels are not localized. */
 const PROVIDER_FILTER_OPTIONS = PROVIDERS.map((provider) => ({
@@ -166,23 +170,34 @@ export function UpstreamLlmsPage() {
     setSelected(new Set())
   }
 
-  /** Write one updated row into the caches; the PATCH response carries the
-   *  full row, so neither the list page nor the detail view needs a refetch. */
-  function updateRow(updated: UpstreamLlmData) {
+  /** Apply a patch to one row in both the page and the detail cache. */
+  function patchRow(
+    id: string,
+    patch: (row: UpstreamLlmData) => UpstreamLlmData
+  ) {
     queryClient.setQueryData<UpstreamLlmPageData>(queryKey, (old) =>
       old
         ? {
             ...old,
-            data: old.data.map((row) =>
-              row.id === updated.id ? updated : row
-            ),
+            data: old.data.map((row) => (row.id === id ? patch(row) : row)),
           }
         : old
     )
-    queryClient.setQueryData<UpstreamLlmData>(
-      upstreamLlmQueryKey(updated.id),
-      updated
+    queryClient.setQueryData<UpstreamLlmData>(upstreamLlmQueryKey(id), (old) =>
+      old ? patch(old) : old
     )
+  }
+
+  /** Write one updated row into the caches; the PATCH response carries the
+   *  full row, so neither the list page nor the detail view needs a refetch. */
+  function updateRow(updated: UpstreamLlmData) {
+    patchRow(updated.id, () => updated)
+  }
+
+  /** The backend stores each test outcome in `last_error`; mirror it into the
+   *  cached row so the Status column updates without refetching the page. */
+  function updateLastError(id: string, lastError: string | null) {
+    patchRow(id, (row) => ({ ...row, last_error: lastError }))
   }
 
   function handleCreated() {
@@ -234,6 +249,26 @@ export function UpstreamLlmsPage() {
       })
       setDisableOpen(false)
       updateRow(data)
+    },
+  })
+
+  const testMutation = useMutation({
+    // The loading toast turns into the result in place, then counts down.
+    mutationFn: (id: string) =>
+      toast.promise(testUpstreamLlm(id), {
+        loading: { title: i18n._(msg`LLM test in progress`) },
+        success: { title: i18n._(msg`LLM test succeeded`) },
+        error: (error: Error) => ({
+          title: error.message,
+          description: testFailureReason(error),
+        }),
+      }),
+    onSuccess: (_result, id) => updateLastError(id, null),
+    onError: (error, id) => {
+      const reason = testFailureReason(error)
+      if (reason !== undefined) {
+        updateLastError(id, reason)
+      }
     },
   })
 
@@ -400,6 +435,9 @@ export function UpstreamLlmsPage() {
               <TableHead>
                 <Trans>Model</Trans>
               </TableHead>
+              <TableHead className="w-20">
+                <Trans>Status</Trans>
+              </TableHead>
               <TableHead className="w-24">
                 <Trans>Enabled</Trans>
               </TableHead>
@@ -486,6 +524,11 @@ export function UpstreamLlmsPage() {
                     <TruncatedTooltip text={llm.model} />
                   </TableCell>
                   <TableCell>
+                    <span className="flex items-center justify-center">
+                      <StatusCell lastError={llm.last_error} />
+                    </span>
+                  </TableCell>
+                  <TableCell>
                     {/* Block wrapper so the inline-flex switch centers like
                         the other cells instead of sitting on the baseline. */}
                     <span className="flex items-center justify-center">
@@ -518,6 +561,16 @@ export function UpstreamLlmsPage() {
                         icon={Pencil}
                         label={i18n._(msg`Edit`)}
                         onClick={() => openEdit(llm)}
+                      />
+                      <RowAction
+                        icon={Play}
+                        label={i18n._(msg`Test`)}
+                        loading={
+                          testMutation.isPending &&
+                          testMutation.variables === llm.id
+                        }
+                        disabled={testMutation.isPending}
+                        onClick={() => testMutation.mutate(llm.id)}
                       />
                       <RowAction
                         icon={Trash2}

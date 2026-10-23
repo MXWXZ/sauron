@@ -6,12 +6,16 @@ use actix_cloud_extra::{
     HyUuid,
     api::{Condition, IntoExpr as _, PaginationParam},
 };
+use rig::{
+    AgentBuilder,
+    providers::{anthropic::AnthropicConfig, openai::OpenAIConfig},
+};
 use sea_orm::{ConnectionTrait, DbErr, Order, SqlErr, prelude::*};
 
 use crate::core::{
     entity::upstream_llms,
     upstream_llm::{
-        UpstreamLlmCreateReqData, UpstreamLlmListQuery, UpstreamLlmUpdateReqData,
+        TEST_EXPECTED, UpstreamLlmCreateReqData, UpstreamLlmListQuery, UpstreamLlmUpdateReqData,
         repo::UpstreamLlmRepo,
     },
 };
@@ -24,6 +28,17 @@ pub enum UpstreamLlmServiceError {
     NameExists,
     #[error(transparent)]
     Other(#[from] anyhow::Error),
+}
+
+impl UpstreamLlmServiceError {
+    /// Map an error returned while updating an existing row: a missing row
+    /// means it was deleted concurrently.
+    fn from_update_err(e: DbErr) -> Self {
+        match e {
+            DbErr::RecordNotUpdated => Self::NotFound,
+            e => Self::Other(e.into()),
+        }
+    }
 }
 
 pub struct UpstreamLlmService<'a, C>
@@ -116,9 +131,18 @@ where
             Err(e) if matches!(e.sql_err(), Some(SqlErr::UniqueConstraintViolation(_))) => {
                 Err(UpstreamLlmServiceError::NameExists)
             }
-            Err(DbErr::RecordNotUpdated) => Err(UpstreamLlmServiceError::NotFound),
-            Err(e) => Err(UpstreamLlmServiceError::Other(e.into())),
+            Err(e) => Err(UpstreamLlmServiceError::from_update_err(e)),
         }
+    }
+
+    /// Test upstream LLM `id` by sending the test prompt, store the outcome in
+    /// `last_error` (`None` on success), and return the updated model.
+    pub async fn test(&self, id: HyUuid) -> Result<upstream_llms::Model, UpstreamLlmServiceError> {
+        let upstream = self.get(id).await?;
+        let last_error = test_upstream(upstream).await;
+        UpstreamLlmRepo::update_last_error(self.db, id, last_error)
+            .await
+            .map_err(UpstreamLlmServiceError::from_update_err)
     }
 
     /// Delete upstream LLM `id`, return the deleted model.
@@ -138,5 +162,41 @@ where
         Ok(UpstreamLlmRepo::delete_many(self.db, ids)
             .await
             .map_err(anyhow::Error::from)?)
+    }
+}
+
+/// Send the test prompt to `upstream`. Return `None` when it answers exactly
+/// [`TEST_EXPECTED`], or the failure reason otherwise.
+async fn test_upstream(upstream: upstream_llms::Model) -> Option<String> {
+    let upstream_llms::Model {
+        provider,
+        model,
+        base_url,
+        api_key,
+        ..
+    } = upstream;
+    let agent = match provider {
+        upstream_llms::Provider::OpenAI => AgentBuilder::new(
+            OpenAIConfig::new(api_key)
+                .with_base_url(base_url)
+                .client()
+                .chat(model),
+        ),
+        upstream_llms::Provider::Anthropic => AgentBuilder::new(
+            AnthropicConfig::new(api_key)
+                .with_base_url(base_url)
+                .client()
+                .completion(model),
+        ),
+    }
+    .build();
+    let prompt = format!("Please answer {TEST_EXPECTED} directly.");
+    match agent.prompt(prompt).await {
+        Ok(rsp) => {
+            let output = rsp.output();
+            let output = output.trim();
+            (output != TEST_EXPECTED).then(|| format!("Expect {TEST_EXPECTED}, got {output}"))
+        }
+        Err(e) => Some(e.to_string()),
     }
 }

@@ -31,6 +31,7 @@ enum UpstreamLlms {
     BaseUrl,
     ApiKey,
     Enable,
+    LastError,
     CreatedAt,
     UpdatedAt,
 }
@@ -78,8 +79,9 @@ impl MigrationTrait for Migration {
                     .col(string_len(UpstreamLlms::Provider, 64))
                     .col(string_len(UpstreamLlms::Model, 256))
                     .col(string_len(UpstreamLlms::BaseUrl, 2048))
-                    .col(text(UpstreamLlms::ApiKey))
+                    .col(string(UpstreamLlms::ApiKey))
                     .col(boolean(UpstreamLlms::Enable).default(true))
+                    .col(string_null(UpstreamLlms::LastError).default("Unknown"))
                     .col(timestamp_with_time_zone(UpstreamLlms::CreatedAt))
                     .col(timestamp_with_time_zone(UpstreamLlms::UpdatedAt))
                     .to_owned(),

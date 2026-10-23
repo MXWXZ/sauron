@@ -19,6 +19,7 @@ import {
   type UpstreamLlmData,
 } from "./api.ts"
 import { ProviderBadge } from "./provider-badge.tsx"
+import { StatusCell } from "./status-cell.tsx"
 
 /**
  * Read-only upstream-LLM detail dialog: renders the list row immediately and
@@ -80,6 +81,9 @@ export function ViewUpstreamLlmDialog({
           </DetailField>
           <DetailField label={t`Model`}>
             <span className="font-mono break-all">{detail.model}</span>
+          </DetailField>
+          <DetailField label={t`Status`}>
+            <StatusCell lastError={detail.last_error} />
           </DetailField>
           <DetailField label={t`Enabled`}>
             <Badge variant={detail.enable ? "green" : "gray"}>

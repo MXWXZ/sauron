@@ -13,3 +13,6 @@ VirtualKeyKeyExists:
 UpstreamLlmNameExists:
   code: 3001
   message: "response.upstream_llm.name_exists"
+UpstreamLlmTestFailed:
+  code: 3002
+  message: "response.upstream_llm.test_failed"

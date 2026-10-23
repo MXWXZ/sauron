@@ -1,4 +1,4 @@
-import { apiRequest } from "@/lib/api"
+import { ApiError, apiRequest } from "@/lib/api"
 
 /** Provider flavors accepted by the backend. */
 export const PROVIDERS = ["openai", "anthropic"] as const
@@ -11,6 +11,9 @@ export const PROVIDER_LABELS: Record<UpstreamLlmProvider, string> = {
   anthropic: "Anthropic",
 }
 
+/** `last_error` of an upstream that has never been tested. */
+export const UNKNOWN_LAST_ERROR = "Unknown"
+
 /** One upstream LLM as returned by the backend (snake_case, no renames). */
 export type UpstreamLlmData = {
   id: string
@@ -20,6 +23,8 @@ export type UpstreamLlmData = {
   base_url: string
   api_key: string
   enable: boolean
+  /** Error of the most recent upstream test; `null` when it succeeded. */
+  last_error: string | null
   created_at: string
   updated_at: string
 }
@@ -123,6 +128,26 @@ export function updateUpstreamLlm(id: string, values: UpstreamLlmUpdateInput) {
   return apiRequest<UpstreamLlmData>(`/upstream-llms/${id}`, {
     method: "PATCH",
     json: values,
+  })
+}
+
+/** Failure reason carried by a failed test, when the backend attached one. */
+export function testFailureReason(error: unknown) {
+  return error instanceof ApiError && typeof error.data === "string"
+    ? error.data
+    : undefined
+}
+
+/**
+ * Test an upstream LLM with the backend's probe prompt; the outcome is stored
+ * in `last_error`. Success returns no data; a failed test is a business error
+ * whose `data` is the failure reason (`testFailureReason`). `silent` leaves
+ * the toast to the caller.
+ */
+export function testUpstreamLlm(id: string) {
+  return apiRequest<void>(`/upstream-llms/${id}/test`, {
+    method: "POST",
+    silent: true,
   })
 }
 

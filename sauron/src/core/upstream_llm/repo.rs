@@ -89,4 +89,22 @@ impl UpstreamLlmRepo {
             .await
             .map(|result| result.rows_affected)
     }
+
+    /// Set the `last_error` of upstream LLM `id`, return the updated model.
+    pub async fn update_last_error<C>(
+        db: &C,
+        id: HyUuid,
+        last_error: Option<String>,
+    ) -> Result<upstream_llms::Model, DbErr>
+    where
+        C: ConnectionTrait,
+    {
+        upstream_llms::ActiveModel {
+            id: Set(id),
+            last_error: Set(last_error),
+            ..Default::default()
+        }
+        .update(db)
+        .await
+    }
 }

@@ -13,6 +13,8 @@ pub mod service;
 const MAX_LEN: u64 = 256;
 /// Maximum length of an upstream base URL, in characters.
 const MAX_URL_LEN: u64 = 2048;
+/// Expected answer of the upstream test.
+const TEST_EXPECTED: &str = "LLM_TEST_OK";
 
 /// Upstream LLM returned to the frontend.
 #[partial_entity(upstream_llms::Model)]
@@ -25,6 +27,8 @@ pub struct UpstreamLlmRespData {
     pub base_url: String,
     pub api_key: String,
     pub enable: bool,
+    /// Error of the most recent test, `None` when it succeeded.
+    pub last_error: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }

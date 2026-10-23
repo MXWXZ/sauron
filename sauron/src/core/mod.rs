@@ -43,6 +43,11 @@ pub fn new_api() -> Vec<Router> {
             checker: admin.clone(),
         },
         Router {
+            path: "/upstream-llms/{id}/test".into(),
+            route: web::post().to(upstream_llm::api::test_upstream_llm),
+            checker: admin.clone(),
+        },
+        Router {
             path: "/upstream-llms/{id}".into(),
             route: web::get().to(upstream_llm::api::get_upstream_llm),
             checker: admin.clone(),

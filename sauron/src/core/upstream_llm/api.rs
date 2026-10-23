@@ -17,7 +17,7 @@ use crate::{
         UpstreamLlmRespData, UpstreamLlmUpdateReqData,
         service::{UpstreamLlmService, UpstreamLlmServiceError},
     },
-    finish, finish_created, finish_data, finish_err,
+    finish, finish_created, finish_data, finish_err, finish_ok,
 };
 
 pub async fn get_upstream_llms(
@@ -90,6 +90,29 @@ pub async fn update_upstream_llm(
         "Update upstream LLM"
     );
     finish_data!(UpstreamLlmRespData::from(upstream));
+}
+
+pub async fn test_upstream_llm(
+    path: Path<HyUuid>,
+    sauron: Data<Sauron>,
+) -> RspResult<JsonResponse> {
+    let upstream = match UpstreamLlmService::new(&sauron.db.conn).test(*path).await {
+        Ok(upstream) => upstream,
+        Err(UpstreamLlmServiceError::NotFound) => finish!(JsonResponse::not_found()),
+        Err(e) => return Err(e.into()),
+    };
+    info!(
+        id = %upstream.id,
+        name = %upstream.name,
+        last_error = ?upstream.last_error,
+        "Test upstream LLM"
+    );
+    match upstream.last_error {
+        Some(last_error) => {
+            finish!(JsonResponse::new(SauronResponse::UpstreamLlmTestFailed).json(last_error))
+        }
+        None => finish_ok!(),
+    }
 }
 
 pub async fn batch_delete_upstream_llms(
