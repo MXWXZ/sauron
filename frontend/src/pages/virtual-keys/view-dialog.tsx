@@ -1,7 +1,10 @@
 import { Trans, useLingui } from "@lingui/react/macro"
 import { useQuery } from "@tanstack/react-query"
-import { useEffect, type ReactNode } from "react"
+import { useEffect } from "react"
 
+import { CopyButton } from "@/components/copy-button.tsx"
+import { DetailField } from "@/components/detail-field.tsx"
+import { KeyValue } from "@/components/key-value.tsx"
 import { Badge } from "@/components/ui/badge"
 import {
   Dialog,
@@ -9,14 +12,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { formatDateTime } from "@/lib/format.ts"
 import {
   getVirtualKey,
   virtualKeyQueryKey,
   type VirtualKeyData,
 } from "./api.ts"
-import { CopyButton } from "./copy-button.tsx"
-import { formatDateTime } from "./format.ts"
-import { KeyValue } from "./key-value.tsx"
 
 /**
  * Read-only virtual-key detail dialog: renders the list row immediately and
@@ -66,9 +67,7 @@ export function ViewVirtualKeyDialog({
           <DetailField label={t`Name`}>{detail.name}</DetailField>
           <DetailField label={t`Key`}>
             <span className="inline-flex items-center gap-1">
-              {/* Remount per key so a reveal never carries over to another
-                  target when the dialog is reused. */}
-              <KeyValue key={detail.id} value={detail.key} />
+              <KeyValue value={detail.key} />
               <CopyButton text={detail.key} label={t`Copy key`} />
             </span>
           </DetailField>
@@ -86,21 +85,5 @@ export function ViewVirtualKeyDialog({
         </div>
       </DialogContent>
     </Dialog>
-  )
-}
-
-/** Label + value row; the label column is fixed-width. */
-function DetailField({
-  label,
-  children,
-}: {
-  label: string
-  children: ReactNode
-}) {
-  return (
-    <div className="grid grid-cols-[88px_1fr] items-center gap-2">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="break-all">{children}</span>
-    </div>
   )
 }

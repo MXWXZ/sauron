@@ -13,16 +13,17 @@ const MASK = "••••••••"
 
 /**
  * List-cell key: shows only the first 10 characters, masks the rest, and
- * reveals the full value in place via the eye toggle (short keys have nothing
- * to hide, so they render as-is without the toggle).
+ * reveals the full value in place via the eye toggle. At least one character
+ * stays hidden, so short keys are never shown in full either.
  */
 export function KeyValue({ value }: { value: string }) {
   const { i18n } = useLingui()
-  const [revealed, setRevealed] = useState(false)
-
-  if (value.length <= VISIBLE_CHARS) {
-    return <span className="font-mono text-xs">{value}</span>
-  }
+  // Deriving the toggle from the value hides the key again whenever another
+  // entry is shown, so callers don't need to remount the component.
+  const [revealedValue, setRevealedValue] = useState<string | null>(null)
+  const revealed = revealedValue === value
+  // Short keys keep only length - 1 visible characters.
+  const visibleChars = Math.max(0, Math.min(VISIBLE_CHARS, value.length - 1))
 
   const showLabel = i18n._(msg`Show key`)
   const hideLabel = i18n._(msg`Hide key`)
@@ -33,14 +34,14 @@ export function KeyValue({ value }: { value: string }) {
         <span className="min-w-0 font-mono text-xs break-all">{value}</span>
       ) : (
         <span className="font-mono text-xs">
-          {value.slice(0, VISIBLE_CHARS)}
+          {value.slice(0, visibleChars)}
           {MASK}
         </span>
       )}
       <RowAction
         icon={revealed ? EyeOff : Eye}
         label={revealed ? hideLabel : showLabel}
-        onClick={() => setRevealed((v) => !v)}
+        onClick={() => setRevealedValue(revealed ? null : value)}
       />
     </span>
   )

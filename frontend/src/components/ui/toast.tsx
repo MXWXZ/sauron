@@ -21,7 +21,9 @@ function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
     <ToastPrimitive.Viewport
       data-slot="toast-viewport"
       className={cn(
-        "pointer-events-none fixed inset-x-4 top-4 z-50 mx-auto w-auto max-w-sm outline-none",
+        // Above every overlay: dialogs, sheets and select popups all use z-50
+        // and their portals mount after the viewport, so a tie would bury it.
+        "pointer-events-none fixed inset-x-4 top-4 z-[100] mx-auto w-auto max-w-sm outline-none",
         className
       )}
       {...props}

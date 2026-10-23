@@ -10,3 +10,6 @@ VirtualKeyNameExists:
 VirtualKeyKeyExists:
   code: 2002
   message: "response.virtual_key.key_exists"
+UpstreamLlmNameExists:
+  code: 3001
+  message: "response.upstream_llm.name_exists"

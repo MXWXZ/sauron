@@ -1,0 +1,94 @@
+use actix_cloud::anyhow::{self, Result};
+use actix_cloud_extra::{HyUuid, macros::default_repo};
+use sea_orm::{
+    ActiveValue::{NotSet, Set},
+    DbErr,
+    prelude::*,
+};
+
+use crate::core::{
+    entity::upstream_llms,
+    upstream_llm::{UpstreamLlmCreateReqData, UpstreamLlmUpdateReqData},
+};
+
+pub(super) struct UpstreamLlmRepo;
+
+impl From<UpstreamLlmUpdateReqData> for upstream_llms::ActiveModel {
+    fn from(data: UpstreamLlmUpdateReqData) -> Self {
+        Self {
+            name: data.name.map_or(NotSet, Set),
+            provider: data.provider.map_or(NotSet, Set),
+            model: data.model.map_or(NotSet, Set),
+            base_url: data.base_url.map_or(NotSet, Set),
+            api_key: data.api_key.map_or(NotSet, Set),
+            enable: data.enable.map_or(NotSet, Set),
+            max_concurrent: data.max_concurrent.map_or(NotSet, Set),
+            ..Default::default()
+        }
+    }
+}
+
+#[default_repo(upstream_llms)]
+impl UpstreamLlmRepo {
+    /// Create a new enabled upstream LLM.
+    /// If the name already exists, the database returns an error.
+    pub async fn create<C>(
+        db: &C,
+        data: UpstreamLlmCreateReqData,
+    ) -> Result<upstream_llms::Model, DbErr>
+    where
+        C: ConnectionTrait,
+    {
+        upstream_llms::ActiveModel {
+            name: Set(data.name),
+            provider: Set(data.provider),
+            model: Set(data.model),
+            base_url: Set(data.base_url),
+            api_key: Set(data.api_key),
+            enable: Set(true),
+            max_concurrent: Set(data.max_concurrent),
+            ..Default::default()
+        }
+        .insert(db)
+        .await
+    }
+
+    /// Update upstream LLM `id`, return the updated model.
+    /// If the new name already exists, the database returns an error.
+    pub async fn update<C>(
+        db: &C,
+        id: HyUuid,
+        data: UpstreamLlmUpdateReqData,
+    ) -> Result<upstream_llms::Model, DbErr>
+    where
+        C: ConnectionTrait,
+    {
+        let mut upstream = upstream_llms::ActiveModel::from(data);
+        upstream.id = Set(id);
+        upstream.update(db).await
+    }
+
+    /// Delete upstream LLM `id`, return the deleted model, or `None` when it
+    /// does not exist.
+    pub async fn delete<C>(db: &C, id: HyUuid) -> Result<Option<upstream_llms::Model>, DbErr>
+    where
+        C: ConnectionTrait,
+    {
+        upstream_llms::Entity::delete_by_id(id)
+            .exec_with_returning(db)
+            .await
+    }
+
+    /// Delete every upstream LLM in `ids`, return the number of deleted rows.
+    /// Missing ids are ignored.
+    pub async fn delete_many<C>(db: &C, ids: &[HyUuid]) -> Result<u64, DbErr>
+    where
+        C: ConnectionTrait,
+    {
+        upstream_llms::Entity::delete_many()
+            .filter(upstream_llms::COLUMN.id.is_in(ids.iter().copied()))
+            .exec(db)
+            .await
+            .map(|result| result.rows_affected)
+    }
+}

@@ -2,9 +2,9 @@ import { msg } from "@lingui/core/macro"
 import { useLingui } from "@lingui/react/macro"
 import { useMutation } from "@tanstack/react-query"
 
+import { ConfirmDialog } from "@/components/confirm-dialog.tsx"
 import { toast } from "@/components/ui/toast"
 import { deleteVirtualKeys } from "./api.ts"
-import { ConfirmDialog } from "./confirm-dialog.tsx"
 
 /** Batch-delete confirmation dialog. */
 export function BatchDeleteVirtualKeysDialog({

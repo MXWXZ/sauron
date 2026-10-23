@@ -18,8 +18,15 @@ import {
   Search,
   Trash2,
 } from "lucide-react"
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useState } from "react"
 
+import { ConfirmDialog } from "@/components/confirm-dialog.tsx"
+import { CopyButton } from "@/components/copy-button.tsx"
+import { KeyValue } from "@/components/key-value.tsx"
+import { PaginationControl } from "@/components/pagination-control.tsx"
+import { RowAction } from "@/components/row-action.tsx"
+import { StatusRow } from "@/components/status-row.tsx"
+import { TruncatedTooltip } from "@/components/truncated-tooltip.tsx"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -28,12 +35,6 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group"
 import { Switch } from "@/components/ui/switch"
-import { toast } from "@/components/ui/toast"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
 import {
   Table,
   TableBody,
@@ -42,7 +43,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { toast } from "@/components/ui/toast"
+import { isInteractiveTarget } from "@/lib/dom.ts"
+import { formatDateTime } from "@/lib/format.ts"
 import {
+  MAX_PAGE_SIZE,
   getVirtualKeys,
   updateVirtualKey,
   virtualKeyQueryKey,
@@ -53,15 +58,9 @@ import {
   type VirtualKeySort,
 } from "./api.ts"
 import { BatchDeleteVirtualKeysDialog } from "./batch-delete-dialog.tsx"
-import { ConfirmDialog } from "./confirm-dialog.tsx"
-import { CopyButton } from "./copy-button.tsx"
 import { CreateVirtualKeyDialog } from "./create-dialog.tsx"
 import { DeleteVirtualKeyDialog } from "./delete-dialog.tsx"
 import { EditVirtualKeyDialog } from "./edit-dialog.tsx"
-import { formatDateTime } from "./format.ts"
-import { KeyValue } from "./key-value.tsx"
-import { PaginationControl } from "./pagination.tsx"
-import { RowAction } from "./row-action.tsx"
 import { ViewVirtualKeyDialog } from "./view-dialog.tsx"
 
 const COLS = 6
@@ -369,11 +368,11 @@ export function VirtualKeysPage() {
           </TableHeader>
           <TableBody>
             {query.isPending ? (
-              <StatusRow>
+              <StatusRow colSpan={COLS}>
                 <Trans>Loading...</Trans>
               </StatusRow>
             ) : query.isError && !query.data ? (
-              <StatusRow>
+              <StatusRow colSpan={COLS}>
                 <Trans>Failed to load virtual keys.</Trans>{" "}
                 <Button
                   variant="outline"
@@ -384,12 +383,21 @@ export function VirtualKeysPage() {
                 </Button>
               </StatusRow>
             ) : rows.length === 0 ? (
-              <StatusRow>
+              <StatusRow colSpan={COLS}>
                 <Trans>No data</Trans>
               </StatusRow>
             ) : (
               rows.map((vk) => (
-                <TableRow key={vk.id}>
+                <TableRow
+                  key={vk.id}
+                  data-state={selected.has(vk.id) ? "selected" : undefined}
+                  className="cursor-pointer"
+                  onClick={(event) => {
+                    if (!isInteractiveTarget(event.target)) {
+                      toggleRow(vk.id, !selected.has(vk.id))
+                    }
+                  }}
+                >
                   <TableCell>
                     <Checkbox
                       className="mx-auto"
@@ -453,6 +461,7 @@ export function VirtualKeysPage() {
         page={page}
         size={size}
         total={total}
+        maxPageSize={MAX_PAGE_SIZE}
         onPageChange={(next) => {
           clearSelection()
           setPage(next)
@@ -522,33 +531,5 @@ export function VirtualKeysPage() {
         onSuccess={handleBatchDeleted}
       />
     </div>
-  )
-}
-
-/** Full-width centered table cell for the loading/error/empty states. */
-function StatusRow({ children }: { children: ReactNode }) {
-  return (
-    <TableRow>
-      <TableCell
-        colSpan={COLS}
-        className="h-24 text-center text-muted-foreground"
-      >
-        {children}
-      </TableCell>
-    </TableRow>
-  )
-}
-
-/** Text truncated to one line; the full value shows in a tooltip. */
-function TruncatedTooltip({ text }: { text: string }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="block truncate" />}>
-        {text}
-      </TooltipTrigger>
-      <TooltipContent className="max-w-md">
-        <span className="break-all">{text}</span>
-      </TooltipContent>
-    </Tooltip>
   )
 }

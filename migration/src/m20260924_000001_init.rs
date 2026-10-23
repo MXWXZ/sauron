@@ -21,6 +21,21 @@ enum VirtualKeys {
     UpdatedAt,
 }
 
+#[derive(DeriveIden)]
+enum UpstreamLlms {
+    Table,
+    ID,
+    Name,
+    Provider,
+    Model,
+    BaseUrl,
+    ApiKey,
+    Enable,
+    MaxConcurrent,
+    CreatedAt,
+    UpdatedAt,
+}
+
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
@@ -54,10 +69,31 @@ impl MigrationTrait for Migration {
                     .to_owned(),
             )
             .await?;
+        manager
+            .create_table(
+                Table::create()
+                    .table(UpstreamLlms::Table)
+                    .if_not_exists()
+                    .col(pk_uuid(UpstreamLlms::ID))
+                    .col(string_len_uniq(UpstreamLlms::Name, 256))
+                    .col(string_len(UpstreamLlms::Provider, 64))
+                    .col(string_len(UpstreamLlms::Model, 256))
+                    .col(string_len(UpstreamLlms::BaseUrl, 2048))
+                    .col(text(UpstreamLlms::ApiKey))
+                    .col(boolean(UpstreamLlms::Enable).default(true))
+                    .col(integer_null(UpstreamLlms::MaxConcurrent))
+                    .col(timestamp_with_time_zone(UpstreamLlms::CreatedAt))
+                    .col(timestamp_with_time_zone(UpstreamLlms::UpdatedAt))
+                    .to_owned(),
+            )
+            .await?;
         Ok(())
     }
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .drop_table(Table::drop().table(UpstreamLlms::Table).to_owned())
+            .await?;
         manager
             .drop_table(Table::drop().table(VirtualKeys::Table).to_owned())
             .await?;

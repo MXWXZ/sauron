@@ -1,6 +1,7 @@
 import type { MessageDescriptor } from "@lingui/core"
 import { msg } from "@lingui/core/macro"
 import {
+  Bot,
   KeyRound,
   LayoutDashboard,
   Settings,
@@ -26,6 +27,11 @@ export const navMain: NavItem[] = [
     title: msg`Virtual Key`,
     url: routes.virtualKeys,
     icon: KeyRound,
+  },
+  {
+    title: msg`Upstream LLM`,
+    url: routes.upstreamLlms,
+    icon: Bot,
   },
   {
     title: msg`Setting`,

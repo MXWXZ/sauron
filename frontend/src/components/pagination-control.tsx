@@ -21,15 +21,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 
-import { MAX_PAGE_SIZE } from "./api.ts"
-
-// The page-size picker mirrors the backend bound: the largest option is
-// `MAX_PAGE_SIZE` from ./api.ts, so the two cannot drift.
-const SIZE_OPTIONS = [5, 10, 50, MAX_PAGE_SIZE]
-
-// Page-local for now — the only list page; promote to `src/components/`
-// when a second list page needs it.
-
 function getPageNumbers(
   current: number,
   total: number
@@ -109,17 +100,23 @@ export function PaginationControl({
   page,
   size,
   total,
+  maxPageSize,
   onPageChange,
   onSizeChange,
 }: {
   page: number
   size: number
   total: number
+  /** Backend bound, so the largest size option cannot drift from the API. */
+  maxPageSize: number
   onPageChange: (page: number) => void
   onSizeChange: (size: number) => void
 }) {
   const { i18n } = useLingui()
   const totalPages = Math.max(1, Math.ceil(total / size))
+  const sizeOptions = [...new Set([5, 10, 50, maxPageSize])].sort(
+    (a, b) => a - b
+  )
   // One formatter per locale instead of one per render.
   const totalFormat = useMemo(
     () => new Intl.NumberFormat(i18n.locale),
@@ -138,7 +135,7 @@ export function PaginationControl({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {SIZE_OPTIONS.map((s) => (
+            {sizeOptions.map((s) => (
               <SelectItem key={s} value={String(s)}>
                 {s}
               </SelectItem>

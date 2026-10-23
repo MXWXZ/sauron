@@ -1,0 +1,89 @@
+import { Trans } from "@lingui/react/macro"
+import { useMutation } from "@tanstack/react-query"
+import { useState } from "react"
+
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Spinner } from "@/components/ui/spinner"
+import { toast } from "@/components/ui/toast"
+import { createUpstreamLlm } from "./api.ts"
+import {
+  UpstreamLlmFields,
+  draftToCreateInput,
+  type UpstreamLlmDraft,
+} from "./fields.tsx"
+
+const EMPTY_DRAFT: UpstreamLlmDraft = {
+  name: "",
+  provider: "openai",
+  model: "",
+  baseUrl: "",
+  apiKey: "",
+  maxConcurrent: "",
+}
+
+/**
+ * Create-upstream-LLM dialog. The parent remounts it (key) on every open,
+ * which resets the fields; failures are toasted by `apiRequest`.
+ */
+export function CreateUpstreamLlmDialog({
+  open,
+  onOpenChange,
+  onSuccess,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onSuccess: () => void
+}) {
+  const [draft, setDraft] = useState<UpstreamLlmDraft>(EMPTY_DRAFT)
+
+  const mutation = useMutation({
+    mutationFn: createUpstreamLlm,
+    onSuccess: ({ message }) => {
+      toast.add({ title: message, type: "success" })
+      onOpenChange(false)
+      onSuccess()
+    },
+  })
+
+  const values = draftToCreateInput(draft)
+  const canSubmit = values !== null && !mutation.isPending
+
+  function handleSubmit() {
+    if (!canSubmit || values === null) {
+      return
+    }
+    mutation.mutate(values)
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>
+            <Trans>New upstream LLM</Trans>
+          </DialogTitle>
+        </DialogHeader>
+        <UpstreamLlmFields
+          draft={draft}
+          onChange={(patch) => setDraft((prev) => ({ ...prev, ...patch }))}
+        />
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            <Trans>Cancel</Trans>
+          </Button>
+          <Button disabled={!canSubmit} onClick={handleSubmit}>
+            {mutation.isPending && <Spinner data-icon="inline-start" />}
+            <Trans>Create</Trans>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

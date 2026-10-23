@@ -5,3 +5,5 @@ response:
   virtual_key:
     name_exists: "Virtual key name already exists"
     key_exists: "Virtual key already exists"
+  upstream_llm:
+    name_exists: "Upstream LLM name already exists"

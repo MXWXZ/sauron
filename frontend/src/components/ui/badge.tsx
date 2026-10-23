@@ -20,6 +20,8 @@ const badgeVariants = cva(
         link: "text-primary underline-offset-4 hover:underline",
         green:
           "bg-green-500/10 text-green-600 dark:bg-green-500/20 dark:text-green-400",
+        orange:
+          "bg-orange-500/10 text-orange-600 dark:bg-orange-500/20 dark:text-orange-400",
         gray: "bg-zinc-500/10 text-zinc-600 dark:bg-zinc-500/20 dark:text-zinc-400",
       },
     },

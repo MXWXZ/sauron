@@ -5,6 +5,7 @@ use crate::api::{new_admin_checker, new_guest_checker};
 pub mod auth;
 pub mod entity;
 pub mod setting;
+pub mod upstream_llm;
 pub mod virtual_key;
 
 pub fn new_api() -> Vec<Router> {
@@ -24,6 +25,36 @@ pub fn new_api() -> Vec<Router> {
         Router {
             path: "/settings".into(),
             route: web::put().to(setting::api::update_settings),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/upstream-llms".into(),
+            route: web::get().to(upstream_llm::api::get_upstream_llms),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/upstream-llms".into(),
+            route: web::post().to(upstream_llm::api::create_upstream_llm),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/upstream-llms/batch-delete".into(),
+            route: web::post().to(upstream_llm::api::batch_delete_upstream_llms),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/upstream-llms/{id}".into(),
+            route: web::get().to(upstream_llm::api::get_upstream_llm),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/upstream-llms/{id}".into(),
+            route: web::patch().to(upstream_llm::api::update_upstream_llm),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/upstream-llms/{id}".into(),
+            route: web::delete().to(upstream_llm::api::delete_upstream_llm),
             checker: admin.clone(),
         },
         Router {

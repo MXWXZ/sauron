@@ -62,7 +62,9 @@ function SelectContent({
   sideOffset = 4,
   align = "center",
   alignOffset = 0,
-  alignItemWithTrigger = true,
+  // Base UI lowers the popup over the trigger to align the selected item,
+  // which reads as "opening upward"; keep the list below the trigger instead.
+  alignItemWithTrigger = false,
   ...props
 }: SelectPrimitive.Popup.Props &
   Pick<
@@ -77,6 +79,9 @@ function SelectContent({
         align={align}
         alignOffset={alignOffset}
         alignItemWithTrigger={alignItemWithTrigger}
+        // Keep the requested side (bottom by default) instead of flipping
+        // upward near the viewport edge; the popup shrinks and scrolls.
+        collisionAvoidance={{ side: "shift", fallbackAxisSide: "none" }}
         className="isolate z-50"
       >
         <SelectPrimitive.Popup
