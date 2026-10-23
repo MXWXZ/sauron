@@ -39,8 +39,6 @@ pub struct Model {
     pub base_url: String,
     pub api_key: String,
     pub enable: bool,
-    /// Maximum number of concurrent requests allowed for the upstream.
-    pub max_concurrent: Option<u32>,
     pub created_at: DateTimeUtc,
     pub updated_at: DateTimeUtc,
 }

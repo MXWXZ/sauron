@@ -86,9 +86,6 @@ export function ViewUpstreamLlmDialog({
               {detail.enable ? t`Enabled` : t`Disabled`}
             </Badge>
           </DetailField>
-          <DetailField label={t`Max concurrent`}>
-            {detail.max_concurrent ?? "—"}
-          </DetailField>
           <DetailField label={t`Created At`}>
             {formatDateTime(i18n.locale, detail.created_at)}
           </DetailField>

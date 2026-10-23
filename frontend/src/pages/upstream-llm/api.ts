@@ -20,7 +20,6 @@ export type UpstreamLlmData = {
   base_url: string
   api_key: string
   enable: boolean
-  max_concurrent: number | null
   created_at: string
   updated_at: string
 }
@@ -38,12 +37,9 @@ export type UpstreamLlmCreateInput = {
   model: string
   base_url: string
   api_key: string
-  /** Omitted when the form leaves the field empty. */
-  max_concurrent?: number
 }
 
-/** Update payload; omitted fields keep their current value, while `null`
- *  clears an optional limit. */
+/** Update payload; omitted fields keep their current value. */
 export type UpstreamLlmUpdateInput = {
   name?: string
   provider?: UpstreamLlmProvider
@@ -51,7 +47,6 @@ export type UpstreamLlmUpdateInput = {
   base_url?: string
   api_key?: string
   enable?: boolean
-  max_concurrent?: number | null
 }
 
 /** Backend bounds: name/model length, base URL length, and page size. */
@@ -59,9 +54,6 @@ export const MAX_NAME_LENGTH = 256
 export const MAX_MODEL_LENGTH = 256
 export const MAX_BASE_URL_LENGTH = 2048
 export const MAX_PAGE_SIZE = 100
-
-/** Largest value accepted by the backend's `u32` limit fields. */
-export const MAX_U32 = 4_294_967_295
 
 /** Query-key root; invalidating this prefix refreshes every cached page. */
 export const upstreamLlmsQueryRoot = ["upstream-llms"] as const
@@ -84,21 +76,6 @@ export function upstreamLlmsQueryKey(
 /** Query key for one upstream LLM's detail (view dialog). */
 export function upstreamLlmQueryKey(id: string) {
   return [...upstreamLlmsQueryRoot, "detail", id]
-}
-
-/**
- * Parse an optional limit input: empty → null (no limit), a valid u32 →
- * the number, anything else → undefined (invalid).
- */
-export function parseOptionalCount(value: string): number | null | undefined {
-  const raw = value.trim()
-  if (raw === "") {
-    return null
-  }
-  const parsed = Number(raw)
-  return Number.isInteger(parsed) && parsed >= 0 && parsed <= MAX_U32
-    ? parsed
-    : undefined
 }
 
 /**

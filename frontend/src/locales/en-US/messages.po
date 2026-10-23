@@ -7,12 +7,12 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: en-US\n"
 
-#: src/pages/upstream-llm/index.tsx:423
+#: src/pages/upstream-llm/index.tsx:435
 #: src/pages/virtual-keys/index.tsx:385
 msgid "Actions"
 msgstr "Actions"
 
-#: src/pages/upstream-llm/fields.tsx:203
+#: src/pages/upstream-llm/fields.tsx:190
 #: src/pages/upstream-llm/view-dialog.tsx:75
 msgid "API Key"
 msgstr "API Key"
@@ -39,14 +39,14 @@ msgstr "Auto-generated when left empty"
 msgid "Back to home"
 msgstr "Back to home"
 
-#: src/pages/upstream-llm/fields.tsx:188
+#: src/pages/upstream-llm/fields.tsx:175
 #: src/pages/upstream-llm/view-dialog.tsx:72
 msgid "Base URL"
 msgstr "Base URL"
 
 #: src/components/confirm-dialog.tsx:49
-#: src/pages/upstream-llm/create-dialog.tsx:79
-#: src/pages/upstream-llm/edit-dialog.tsx:91
+#: src/pages/upstream-llm/create-dialog.tsx:84
+#: src/pages/upstream-llm/edit-dialog.tsx:89
 #: src/pages/virtual-keys/create-dialog.tsx:85
 #: src/pages/virtual-keys/edit-dialog.tsx:71
 msgid "Cancel"
@@ -55,6 +55,10 @@ msgstr "Cancel"
 #: src/components/multi-select-filter.tsx:97
 msgid "Clear filters"
 msgstr "Clear filters"
+
+#: src/pages/upstream-llm/index.tsx:514
+msgid "Clone"
+msgstr "Clone"
 
 #: src/components/copy-button.tsx:26
 msgid "Copied"
@@ -74,13 +78,13 @@ msgstr "Copy ID"
 msgid "Copy key"
 msgstr "Copy key"
 
-#: src/pages/upstream-llm/create-dialog.tsx:83
+#: src/pages/upstream-llm/create-dialog.tsx:88
 #: src/pages/virtual-keys/create-dialog.tsx:94
 msgid "Create"
 msgstr "Create"
 
-#: src/pages/upstream-llm/index.tsx:405
-#: src/pages/upstream-llm/view-dialog.tsx:92
+#: src/pages/upstream-llm/index.tsx:417
+#: src/pages/upstream-llm/view-dialog.tsx:89
 #: src/pages/virtual-keys/index.tsx:367
 #: src/pages/virtual-keys/view-dialog.tsx:79
 msgid "Created At"
@@ -92,14 +96,14 @@ msgstr "Dashboard"
 
 #: src/pages/upstream-llm/batch-delete-dialog.tsx:39
 #: src/pages/upstream-llm/delete-dialog.tsx:39
-#: src/pages/upstream-llm/index.tsx:507
+#: src/pages/upstream-llm/index.tsx:524
 #: src/pages/virtual-keys/batch-delete-dialog.tsx:39
 #: src/pages/virtual-keys/delete-dialog.tsx:39
 #: src/pages/virtual-keys/index.tsx:467
 msgid "Delete"
 msgstr "Delete"
 
-#: src/pages/upstream-llm/index.tsx:345
+#: src/pages/upstream-llm/index.tsx:356
 #: src/pages/virtual-keys/index.tsx:310
 msgid "Delete All ({selectedCount})"
 msgstr "Delete All ({selectedCount})"
@@ -135,12 +139,12 @@ msgstr "Deleting {0} upstream LLMs takes effect immediately."
 msgid "Deleting {0} virtual keys takes effect immediately: they stop authenticating and callers using them will be interrupted."
 msgstr "Deleting {0} virtual keys takes effect immediately: they stop authenticating and callers using them will be interrupted."
 
-#: src/pages/upstream-llm/index.tsx:578
+#: src/pages/upstream-llm/index.tsx:596
 #: src/pages/virtual-keys/index.tsx:538
 msgid "Disable"
 msgstr "Disable"
 
-#: src/pages/upstream-llm/index.tsx:574
+#: src/pages/upstream-llm/index.tsx:592
 msgid "Disable upstream LLM"
 msgstr "Disable upstream LLM"
 
@@ -160,16 +164,16 @@ msgid "Disabling \"{0}\" takes effect immediately: the key stops authenticating 
 msgstr "Disabling \"{0}\" takes effect immediately: the key stops authenticating and callers using it will be interrupted."
 
 #. placeholder {0}: disableTarget.name
-#: src/pages/upstream-llm/index.tsx:576
+#: src/pages/upstream-llm/index.tsx:594
 msgid "Disabling \"{0}\" takes effect immediately."
 msgstr "Disabling \"{0}\" takes effect immediately."
 
-#: src/pages/upstream-llm/index.tsx:502
+#: src/pages/upstream-llm/index.tsx:519
 #: src/pages/virtual-keys/index.tsx:462
 msgid "Edit"
 msgstr "Edit"
 
-#: src/pages/upstream-llm/edit-dialog.tsx:80
+#: src/pages/upstream-llm/edit-dialog.tsx:78
 msgid "Edit upstream LLM"
 msgstr "Edit upstream LLM"
 
@@ -179,8 +183,8 @@ msgstr "Edit virtual key"
 
 #: src/components/enabled-filter.tsx:19
 #: src/components/enabled-filter.tsx:22
-#: src/pages/upstream-llm/index.tsx:392
-#: src/pages/upstream-llm/index.tsx:486
+#: src/pages/upstream-llm/index.tsx:404
+#: src/pages/upstream-llm/index.tsx:498
 #: src/pages/upstream-llm/view-dialog.tsx:84
 #: src/pages/upstream-llm/view-dialog.tsx:86
 #: src/pages/virtual-keys/index.tsx:354
@@ -189,10 +193,6 @@ msgstr "Edit virtual key"
 #: src/pages/virtual-keys/view-dialog.tsx:76
 msgid "Enabled"
 msgstr "Enabled"
-
-#: src/pages/upstream-llm/fields.tsx:253
-msgid "Enter a whole number between 0 and {MAX_U32}."
-msgstr "Enter a whole number between 0 and {MAX_U32}."
 
 #: src/pages/settings/settings-form.tsx:138
 msgid "Enter a whole number of at least {MIN_TOKEN_TTL} seconds."
@@ -206,7 +206,7 @@ msgstr "Failed to fetch models"
 msgid "Failed to load settings."
 msgstr "Failed to load settings."
 
-#: src/pages/upstream-llm/index.tsx:434
+#: src/pages/upstream-llm/index.tsx:446
 msgid "Failed to load upstream LLMs."
 msgstr "Failed to load upstream LLMs."
 
@@ -214,11 +214,11 @@ msgstr "Failed to load upstream LLMs."
 msgid "Failed to load virtual keys."
 msgstr "Failed to load virtual keys."
 
-#: src/pages/upstream-llm/fields.tsx:198
+#: src/pages/upstream-llm/fields.tsx:185
 msgid "Final URL: {finalUrl}"
 msgstr "Final URL: {finalUrl}"
 
-#: src/pages/upstream-llm/fields.tsx:218
+#: src/pages/upstream-llm/fields.tsx:205
 msgid "Hide API key"
 msgstr "Hide API key"
 
@@ -245,11 +245,11 @@ msgstr "ID"
 msgid "Key"
 msgstr "Key"
 
-#: src/pages/upstream-llm/edit-dialog.tsx:86
+#: src/pages/upstream-llm/edit-dialog.tsx:84
 msgid "Leave empty to keep unchanged"
 msgstr "Leave empty to keep unchanged"
 
-#: src/pages/upstream-llm/index.tsx:430
+#: src/pages/upstream-llm/index.tsx:442
 #: src/pages/virtual-keys/index.tsx:392
 msgid "Loading..."
 msgstr "Loading..."
@@ -262,19 +262,14 @@ msgstr "Login"
 msgid "Login token"
 msgstr "Login token"
 
-#: src/pages/upstream-llm/fields.tsx:239
-#: src/pages/upstream-llm/view-dialog.tsx:89
-msgid "Max concurrent"
-msgstr "Max concurrent"
-
-#: src/pages/upstream-llm/index.tsx:389
+#: src/pages/upstream-llm/index.tsx:401
 #: src/pages/upstream-llm/model-field.tsx:62
 #: src/pages/upstream-llm/view-dialog.tsx:81
 msgid "Model"
 msgstr "Model"
 
-#: src/pages/upstream-llm/fields.tsx:151
-#: src/pages/upstream-llm/index.tsx:383
+#: src/pages/upstream-llm/fields.tsx:138
+#: src/pages/upstream-llm/index.tsx:395
 #: src/pages/upstream-llm/view-dialog.tsx:68
 #: src/pages/virtual-keys/create-dialog.tsx:60
 #: src/pages/virtual-keys/edit-dialog.tsx:59
@@ -287,12 +282,12 @@ msgstr "Name"
 msgid "Network error, please try again"
 msgstr "Network error, please try again"
 
-#: src/pages/upstream-llm/index.tsx:360
+#: src/pages/upstream-llm/index.tsx:372
 #: src/pages/virtual-keys/index.tsx:325
 msgid "New"
 msgstr "New"
 
-#: src/pages/upstream-llm/create-dialog.tsx:70
+#: src/pages/upstream-llm/create-dialog.tsx:75
 msgid "New upstream LLM"
 msgstr "New upstream LLM"
 
@@ -304,14 +299,10 @@ msgstr "New virtual key"
 msgid "Next page"
 msgstr "Next page"
 
-#: src/pages/upstream-llm/index.tsx:445
+#: src/pages/upstream-llm/index.tsx:457
 #: src/pages/virtual-keys/index.tsx:407
 msgid "No data"
 msgstr "No data"
-
-#: src/pages/upstream-llm/fields.tsx:246
-msgid "No limit"
-msgstr "No limit"
 
 #: src/pages/not-found/index.tsx:21
 msgid "Page not found"
@@ -333,14 +324,14 @@ msgstr "Per page"
 msgid "Previous page"
 msgstr "Previous page"
 
-#: src/pages/upstream-llm/fields.tsx:162
-#: src/pages/upstream-llm/index.tsx:325
-#: src/pages/upstream-llm/index.tsx:386
+#: src/pages/upstream-llm/fields.tsx:149
+#: src/pages/upstream-llm/index.tsx:336
+#: src/pages/upstream-llm/index.tsx:398
 #: src/pages/upstream-llm/view-dialog.tsx:69
 msgid "Provider"
 msgstr "Provider"
 
-#: src/pages/upstream-llm/index.tsx:350
+#: src/pages/upstream-llm/index.tsx:361
 #: src/pages/virtual-keys/index.tsx:315
 msgid "Refresh"
 msgstr "Refresh"
@@ -359,23 +350,23 @@ msgid "Request failed with status {status}"
 msgstr "Request failed with status {status}"
 
 #: src/pages/settings/index.tsx:33
-#: src/pages/upstream-llm/index.tsx:440
+#: src/pages/upstream-llm/index.tsx:452
 #: src/pages/virtual-keys/index.tsx:402
 msgid "Retry"
 msgstr "Retry"
 
 #: src/pages/settings/settings-form.tsx:147
-#: src/pages/upstream-llm/edit-dialog.tsx:95
+#: src/pages/upstream-llm/edit-dialog.tsx:93
 #: src/pages/virtual-keys/edit-dialog.tsx:75
 msgid "Save"
 msgstr "Save"
 
-#: src/pages/upstream-llm/index.tsx:320
+#: src/pages/upstream-llm/index.tsx:331
 #: src/pages/virtual-keys/index.tsx:291
 msgid "search"
 msgstr "search"
 
-#: src/pages/upstream-llm/index.tsx:321
+#: src/pages/upstream-llm/index.tsx:332
 #: src/pages/virtual-keys/index.tsx:292
 msgid "Search by name"
 msgstr "Search by name"
@@ -386,12 +377,12 @@ msgstr "seconds"
 
 #. placeholder {0}: llm.name
 #. placeholder {0}: vk.name
-#: src/pages/upstream-llm/index.tsx:464
+#: src/pages/upstream-llm/index.tsx:476
 #: src/pages/virtual-keys/index.tsx:426
 msgid "Select {0}"
 msgstr "Select {0}"
 
-#: src/pages/upstream-llm/index.tsx:379
+#: src/pages/upstream-llm/index.tsx:391
 #: src/pages/virtual-keys/index.tsx:344
 msgid "Select all"
 msgstr "Select all"
@@ -404,7 +395,7 @@ msgstr "Session expired, please sign in again"
 msgid "Setting"
 msgstr "Setting"
 
-#: src/pages/upstream-llm/fields.tsx:218
+#: src/pages/upstream-llm/fields.tsx:205
 msgid "Show API key"
 msgstr "Show API key"
 
@@ -416,7 +407,7 @@ msgstr "Show key"
 msgid "Show password"
 msgstr "Show password"
 
-#: src/pages/upstream-llm/index.tsx:409
+#: src/pages/upstream-llm/index.tsx:421
 #: src/pages/virtual-keys/index.tsx:371
 msgid "Sort by Created At"
 msgstr "Sort by Created At"
@@ -438,7 +429,7 @@ msgstr "TTL"
 msgid "Unexpected server response"
 msgstr "Unexpected server response"
 
-#: src/pages/upstream-llm/view-dialog.tsx:95
+#: src/pages/upstream-llm/view-dialog.tsx:92
 #: src/pages/virtual-keys/view-dialog.tsx:82
 msgid "Updated At"
 msgstr "Updated At"
@@ -451,11 +442,11 @@ msgstr "Upstream LLM"
 msgid "Upstream LLM details"
 msgstr "Upstream LLM details"
 
-#: src/pages/upstream-llm/index.tsx:228
+#: src/pages/upstream-llm/index.tsx:232
 msgid "Upstream LLM disabled"
 msgstr "Upstream LLM disabled"
 
-#: src/pages/upstream-llm/index.tsx:227
+#: src/pages/upstream-llm/index.tsx:231
 msgid "Upstream LLM enabled"
 msgstr "Upstream LLM enabled"
 
@@ -467,7 +458,7 @@ msgstr "Upstream LLMs deleted"
 msgid "Username"
 msgstr "Username"
 
-#: src/pages/upstream-llm/index.tsx:497
+#: src/pages/upstream-llm/index.tsx:509
 #: src/pages/virtual-keys/index.tsx:457
 msgid "View"
 msgstr "View"

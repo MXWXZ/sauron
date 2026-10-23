@@ -25,23 +25,28 @@ const EMPTY_DRAFT: UpstreamLlmDraft = {
   model: "",
   baseUrl: "",
   apiKey: "",
-  maxConcurrent: "",
 }
 
 /**
- * Create-upstream-LLM dialog. The parent remounts it (key) on every open,
- * which resets the fields; failures are toasted by `apiRequest`.
+ * Create-upstream-LLM dialog. The parent remounts it (key) on every open so
+ * the fields reset to `initialDraft` (or an empty form); failures are toasted
+ * by `apiRequest`.
  */
 export function CreateUpstreamLlmDialog({
   open,
   onOpenChange,
   onSuccess,
+  initialDraft,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSuccess: () => void
+  /** Prefilled draft, e.g. when cloning; defaults to an empty form. */
+  initialDraft?: UpstreamLlmDraft
 }) {
-  const [draft, setDraft] = useState<UpstreamLlmDraft>(EMPTY_DRAFT)
+  const [draft, setDraft] = useState<UpstreamLlmDraft>(
+    initialDraft ?? EMPTY_DRAFT
+  )
 
   const mutation = useMutation({
     mutationFn: createUpstreamLlm,

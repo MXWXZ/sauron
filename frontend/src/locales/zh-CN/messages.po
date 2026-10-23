@@ -7,12 +7,12 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: zh-CN\n"
 
-#: src/pages/upstream-llm/index.tsx:423
+#: src/pages/upstream-llm/index.tsx:435
 #: src/pages/virtual-keys/index.tsx:385
 msgid "Actions"
 msgstr "操作"
 
-#: src/pages/upstream-llm/fields.tsx:203
+#: src/pages/upstream-llm/fields.tsx:190
 #: src/pages/upstream-llm/view-dialog.tsx:75
 msgid "API Key"
 msgstr "API 密钥"
@@ -39,14 +39,14 @@ msgstr "留空时自动生成"
 msgid "Back to home"
 msgstr "返回首页"
 
-#: src/pages/upstream-llm/fields.tsx:188
+#: src/pages/upstream-llm/fields.tsx:175
 #: src/pages/upstream-llm/view-dialog.tsx:72
 msgid "Base URL"
 msgstr "基础 URL"
 
 #: src/components/confirm-dialog.tsx:49
-#: src/pages/upstream-llm/create-dialog.tsx:79
-#: src/pages/upstream-llm/edit-dialog.tsx:91
+#: src/pages/upstream-llm/create-dialog.tsx:84
+#: src/pages/upstream-llm/edit-dialog.tsx:89
 #: src/pages/virtual-keys/create-dialog.tsx:85
 #: src/pages/virtual-keys/edit-dialog.tsx:71
 msgid "Cancel"
@@ -55,6 +55,10 @@ msgstr "取消"
 #: src/components/multi-select-filter.tsx:97
 msgid "Clear filters"
 msgstr "清除筛选"
+
+#: src/pages/upstream-llm/index.tsx:514
+msgid "Clone"
+msgstr "克隆"
 
 #: src/components/copy-button.tsx:26
 msgid "Copied"
@@ -74,13 +78,13 @@ msgstr "复制 ID"
 msgid "Copy key"
 msgstr "复制密钥"
 
-#: src/pages/upstream-llm/create-dialog.tsx:83
+#: src/pages/upstream-llm/create-dialog.tsx:88
 #: src/pages/virtual-keys/create-dialog.tsx:94
 msgid "Create"
 msgstr "创建"
 
-#: src/pages/upstream-llm/index.tsx:405
-#: src/pages/upstream-llm/view-dialog.tsx:92
+#: src/pages/upstream-llm/index.tsx:417
+#: src/pages/upstream-llm/view-dialog.tsx:89
 #: src/pages/virtual-keys/index.tsx:367
 #: src/pages/virtual-keys/view-dialog.tsx:79
 msgid "Created At"
@@ -92,14 +96,14 @@ msgstr "仪表盘"
 
 #: src/pages/upstream-llm/batch-delete-dialog.tsx:39
 #: src/pages/upstream-llm/delete-dialog.tsx:39
-#: src/pages/upstream-llm/index.tsx:507
+#: src/pages/upstream-llm/index.tsx:524
 #: src/pages/virtual-keys/batch-delete-dialog.tsx:39
 #: src/pages/virtual-keys/delete-dialog.tsx:39
 #: src/pages/virtual-keys/index.tsx:467
 msgid "Delete"
 msgstr "删除"
 
-#: src/pages/upstream-llm/index.tsx:345
+#: src/pages/upstream-llm/index.tsx:356
 #: src/pages/virtual-keys/index.tsx:310
 msgid "Delete All ({selectedCount})"
 msgstr "删除全部 ({selectedCount})"
@@ -135,12 +139,12 @@ msgstr "删除 {0} 个上游 LLM 会立即生效。"
 msgid "Deleting {0} virtual keys takes effect immediately: they stop authenticating and callers using them will be interrupted."
 msgstr "删除 {0} 个虚拟密钥会立即生效：它们将无法通过认证，正在使用它们的调用方会中断。"
 
-#: src/pages/upstream-llm/index.tsx:578
+#: src/pages/upstream-llm/index.tsx:596
 #: src/pages/virtual-keys/index.tsx:538
 msgid "Disable"
 msgstr "禁用"
 
-#: src/pages/upstream-llm/index.tsx:574
+#: src/pages/upstream-llm/index.tsx:592
 msgid "Disable upstream LLM"
 msgstr "禁用上游 LLM"
 
@@ -160,16 +164,16 @@ msgid "Disabling \"{0}\" takes effect immediately: the key stops authenticating 
 msgstr "禁用「{0}」会立即生效：该密钥将无法通过认证，正在使用它的调用方会中断。"
 
 #. placeholder {0}: disableTarget.name
-#: src/pages/upstream-llm/index.tsx:576
+#: src/pages/upstream-llm/index.tsx:594
 msgid "Disabling \"{0}\" takes effect immediately."
 msgstr "禁用「{0}」会立即生效。"
 
-#: src/pages/upstream-llm/index.tsx:502
+#: src/pages/upstream-llm/index.tsx:519
 #: src/pages/virtual-keys/index.tsx:462
 msgid "Edit"
 msgstr "编辑"
 
-#: src/pages/upstream-llm/edit-dialog.tsx:80
+#: src/pages/upstream-llm/edit-dialog.tsx:78
 msgid "Edit upstream LLM"
 msgstr "编辑上游 LLM"
 
@@ -179,8 +183,8 @@ msgstr "编辑密钥"
 
 #: src/components/enabled-filter.tsx:19
 #: src/components/enabled-filter.tsx:22
-#: src/pages/upstream-llm/index.tsx:392
-#: src/pages/upstream-llm/index.tsx:486
+#: src/pages/upstream-llm/index.tsx:404
+#: src/pages/upstream-llm/index.tsx:498
 #: src/pages/upstream-llm/view-dialog.tsx:84
 #: src/pages/upstream-llm/view-dialog.tsx:86
 #: src/pages/virtual-keys/index.tsx:354
@@ -189,10 +193,6 @@ msgstr "编辑密钥"
 #: src/pages/virtual-keys/view-dialog.tsx:76
 msgid "Enabled"
 msgstr "启用"
-
-#: src/pages/upstream-llm/fields.tsx:253
-msgid "Enter a whole number between 0 and {MAX_U32}."
-msgstr "请输入 0 到 {MAX_U32} 之间的整数。"
 
 #: src/pages/settings/settings-form.tsx:138
 msgid "Enter a whole number of at least {MIN_TOKEN_TTL} seconds."
@@ -206,7 +206,7 @@ msgstr "获取模型失败"
 msgid "Failed to load settings."
 msgstr "加载设置失败。"
 
-#: src/pages/upstream-llm/index.tsx:434
+#: src/pages/upstream-llm/index.tsx:446
 msgid "Failed to load upstream LLMs."
 msgstr "加载上游 LLM 失败。"
 
@@ -214,11 +214,11 @@ msgstr "加载上游 LLM 失败。"
 msgid "Failed to load virtual keys."
 msgstr "加载虚拟密钥失败。"
 
-#: src/pages/upstream-llm/fields.tsx:198
+#: src/pages/upstream-llm/fields.tsx:185
 msgid "Final URL: {finalUrl}"
 msgstr "最终地址：{finalUrl}"
 
-#: src/pages/upstream-llm/fields.tsx:218
+#: src/pages/upstream-llm/fields.tsx:205
 msgid "Hide API key"
 msgstr "隐藏 API 密钥"
 
@@ -245,11 +245,11 @@ msgstr "ID"
 msgid "Key"
 msgstr "密钥"
 
-#: src/pages/upstream-llm/edit-dialog.tsx:86
+#: src/pages/upstream-llm/edit-dialog.tsx:84
 msgid "Leave empty to keep unchanged"
 msgstr "留空表示不修改"
 
-#: src/pages/upstream-llm/index.tsx:430
+#: src/pages/upstream-llm/index.tsx:442
 #: src/pages/virtual-keys/index.tsx:392
 msgid "Loading..."
 msgstr "加载中..."
@@ -262,19 +262,14 @@ msgstr "登录"
 msgid "Login token"
 msgstr "登录令牌"
 
-#: src/pages/upstream-llm/fields.tsx:239
-#: src/pages/upstream-llm/view-dialog.tsx:89
-msgid "Max concurrent"
-msgstr "最大并发"
-
-#: src/pages/upstream-llm/index.tsx:389
+#: src/pages/upstream-llm/index.tsx:401
 #: src/pages/upstream-llm/model-field.tsx:62
 #: src/pages/upstream-llm/view-dialog.tsx:81
 msgid "Model"
 msgstr "模型"
 
-#: src/pages/upstream-llm/fields.tsx:151
-#: src/pages/upstream-llm/index.tsx:383
+#: src/pages/upstream-llm/fields.tsx:138
+#: src/pages/upstream-llm/index.tsx:395
 #: src/pages/upstream-llm/view-dialog.tsx:68
 #: src/pages/virtual-keys/create-dialog.tsx:60
 #: src/pages/virtual-keys/edit-dialog.tsx:59
@@ -287,12 +282,12 @@ msgstr "名称"
 msgid "Network error, please try again"
 msgstr "网络错误，请重试"
 
-#: src/pages/upstream-llm/index.tsx:360
+#: src/pages/upstream-llm/index.tsx:372
 #: src/pages/virtual-keys/index.tsx:325
 msgid "New"
 msgstr "新建"
 
-#: src/pages/upstream-llm/create-dialog.tsx:70
+#: src/pages/upstream-llm/create-dialog.tsx:75
 msgid "New upstream LLM"
 msgstr "新建上游 LLM"
 
@@ -304,14 +299,10 @@ msgstr "新建虚拟密钥"
 msgid "Next page"
 msgstr "下一页"
 
-#: src/pages/upstream-llm/index.tsx:445
+#: src/pages/upstream-llm/index.tsx:457
 #: src/pages/virtual-keys/index.tsx:407
 msgid "No data"
 msgstr "暂无数据"
-
-#: src/pages/upstream-llm/fields.tsx:246
-msgid "No limit"
-msgstr "不限"
 
 #: src/pages/not-found/index.tsx:21
 msgid "Page not found"
@@ -333,14 +324,14 @@ msgstr "每页"
 msgid "Previous page"
 msgstr "上一页"
 
-#: src/pages/upstream-llm/fields.tsx:162
-#: src/pages/upstream-llm/index.tsx:325
-#: src/pages/upstream-llm/index.tsx:386
+#: src/pages/upstream-llm/fields.tsx:149
+#: src/pages/upstream-llm/index.tsx:336
+#: src/pages/upstream-llm/index.tsx:398
 #: src/pages/upstream-llm/view-dialog.tsx:69
 msgid "Provider"
 msgstr "提供商"
 
-#: src/pages/upstream-llm/index.tsx:350
+#: src/pages/upstream-llm/index.tsx:361
 #: src/pages/virtual-keys/index.tsx:315
 msgid "Refresh"
 msgstr "刷新"
@@ -359,23 +350,23 @@ msgid "Request failed with status {status}"
 msgstr "请求失败，状态码 {status}"
 
 #: src/pages/settings/index.tsx:33
-#: src/pages/upstream-llm/index.tsx:440
+#: src/pages/upstream-llm/index.tsx:452
 #: src/pages/virtual-keys/index.tsx:402
 msgid "Retry"
 msgstr "重试"
 
 #: src/pages/settings/settings-form.tsx:147
-#: src/pages/upstream-llm/edit-dialog.tsx:95
+#: src/pages/upstream-llm/edit-dialog.tsx:93
 #: src/pages/virtual-keys/edit-dialog.tsx:75
 msgid "Save"
 msgstr "保存"
 
-#: src/pages/upstream-llm/index.tsx:320
+#: src/pages/upstream-llm/index.tsx:331
 #: src/pages/virtual-keys/index.tsx:291
 msgid "search"
 msgstr "搜索"
 
-#: src/pages/upstream-llm/index.tsx:321
+#: src/pages/upstream-llm/index.tsx:332
 #: src/pages/virtual-keys/index.tsx:292
 msgid "Search by name"
 msgstr "按名称搜索"
@@ -386,12 +377,12 @@ msgstr "秒"
 
 #. placeholder {0}: llm.name
 #. placeholder {0}: vk.name
-#: src/pages/upstream-llm/index.tsx:464
+#: src/pages/upstream-llm/index.tsx:476
 #: src/pages/virtual-keys/index.tsx:426
 msgid "Select {0}"
 msgstr "选择 {0}"
 
-#: src/pages/upstream-llm/index.tsx:379
+#: src/pages/upstream-llm/index.tsx:391
 #: src/pages/virtual-keys/index.tsx:344
 msgid "Select all"
 msgstr "全选"
@@ -404,7 +395,7 @@ msgstr "登录已过期，请重新登录"
 msgid "Setting"
 msgstr "设置"
 
-#: src/pages/upstream-llm/fields.tsx:218
+#: src/pages/upstream-llm/fields.tsx:205
 msgid "Show API key"
 msgstr "显示 API 密钥"
 
@@ -416,7 +407,7 @@ msgstr "显示密钥"
 msgid "Show password"
 msgstr "显示密码"
 
-#: src/pages/upstream-llm/index.tsx:409
+#: src/pages/upstream-llm/index.tsx:421
 #: src/pages/virtual-keys/index.tsx:371
 msgid "Sort by Created At"
 msgstr "按创建时间排序"
@@ -438,7 +429,7 @@ msgstr "有效期"
 msgid "Unexpected server response"
 msgstr "服务器响应异常"
 
-#: src/pages/upstream-llm/view-dialog.tsx:95
+#: src/pages/upstream-llm/view-dialog.tsx:92
 #: src/pages/virtual-keys/view-dialog.tsx:82
 msgid "Updated At"
 msgstr "更新时间"
@@ -451,11 +442,11 @@ msgstr "上游 LLM"
 msgid "Upstream LLM details"
 msgstr "上游 LLM 详情"
 
-#: src/pages/upstream-llm/index.tsx:228
+#: src/pages/upstream-llm/index.tsx:232
 msgid "Upstream LLM disabled"
 msgstr "上游 LLM 已禁用"
 
-#: src/pages/upstream-llm/index.tsx:227
+#: src/pages/upstream-llm/index.tsx:231
 msgid "Upstream LLM enabled"
 msgstr "上游 LLM 已启用"
 
@@ -467,7 +458,7 @@ msgstr "上游 LLM 已删除"
 msgid "Username"
 msgstr "用户名"
 
-#: src/pages/upstream-llm/index.tsx:497
+#: src/pages/upstream-llm/index.tsx:509
 #: src/pages/virtual-keys/index.tsx:457
 msgid "View"
 msgstr "查看"

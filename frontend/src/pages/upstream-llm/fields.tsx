@@ -1,4 +1,3 @@
-import { msg } from "@lingui/core/macro"
 import { Trans, useLingui } from "@lingui/react/macro"
 import { EyeIcon, EyeOffIcon } from "lucide-react"
 import { useId, useState } from "react"
@@ -6,7 +5,6 @@ import { useId, useState } from "react"
 import {
   Field,
   FieldDescription,
-  FieldError,
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field"
@@ -27,10 +25,8 @@ import {
 import {
   MAX_BASE_URL_LENGTH,
   MAX_NAME_LENGTH,
-  MAX_U32,
   PROVIDERS,
   PROVIDER_LABELS,
-  parseOptionalCount,
   type UpstreamLlmCreateInput,
   type UpstreamLlmData,
   type UpstreamLlmProvider,
@@ -46,56 +42,52 @@ export type UpstreamLlmDraft = {
   model: string
   baseUrl: string
   apiKey: string
-  maxConcurrent: string
+}
+
+/** Clone draft: copy every value except the name, which must be unique. */
+export function cloneDraft(llm: UpstreamLlmData): UpstreamLlmDraft {
+  return {
+    name: "",
+    provider: llm.provider,
+    model: llm.model,
+    baseUrl: llm.base_url,
+    apiKey: llm.api_key,
+  }
 }
 
 /**
  * Build the create payload from the draft, or `null` while required fields are
- * missing or the limit is invalid.
+ * missing.
  */
 export function draftToCreateInput(
   draft: UpstreamLlmDraft
 ): UpstreamLlmCreateInput | null {
-  const maxConcurrent = parseOptionalCount(draft.maxConcurrent)
   if (
     draft.name === "" ||
     draft.model === "" ||
     draft.baseUrl === "" ||
-    draft.apiKey === "" ||
-    maxConcurrent === undefined
+    draft.apiKey === ""
   ) {
     return null
   }
-  const input: UpstreamLlmCreateInput = {
+  return {
     name: draft.name,
     provider: draft.provider,
     model: draft.model,
     base_url: draft.baseUrl,
     api_key: draft.apiKey,
   }
-  // An empty limit means "no limit", so leave it out entirely.
-  if (typeof maxConcurrent === "number") {
-    input.max_concurrent = maxConcurrent
-  }
-  return input
 }
 
 /**
  * Build the PATCH payload with only the changed fields, or `null` when the
- * form is invalid or nothing changed. An untouched API key is never sent, and
- * an emptied limit sends `null` to clear it.
+ * form is invalid or nothing changed. An untouched API key is never sent.
  */
 export function draftToUpdateInput(
   draft: UpstreamLlmDraft,
   llm: UpstreamLlmData
 ): UpstreamLlmUpdateInput | null {
-  const maxConcurrent = parseOptionalCount(draft.maxConcurrent)
-  if (
-    draft.name === "" ||
-    draft.model === "" ||
-    draft.baseUrl === "" ||
-    maxConcurrent === undefined
-  ) {
+  if (draft.name === "" || draft.model === "" || draft.baseUrl === "") {
     return null
   }
   const input: UpstreamLlmUpdateInput = {}
@@ -114,9 +106,6 @@ export function draftToUpdateInput(
   if (draft.apiKey !== "") {
     input.api_key = draft.apiKey
   }
-  if (maxConcurrent !== llm.max_concurrent) {
-    input.max_concurrent = maxConcurrent
-  }
   return Object.keys(input).length > 0 ? input : null
 }
 
@@ -133,11 +122,9 @@ export function UpstreamLlmFields({
   /** Saved key used for auto-fetch when the edit form leaves the field empty. */
   storedApiKey?: string
 }) {
-  const { i18n, t } = useLingui()
+  const { t } = useLingui()
   const id = useId()
   const [showApiKey, setShowApiKey] = useState(false)
-  const maxConcurrentInvalid =
-    parseOptionalCount(draft.maxConcurrent) === undefined
   const finalUrl = chatEndpointUrl(draft.provider, draft.baseUrl)
   // The edit form intentionally keeps the API key blank until it is replaced,
   // so auto-fetch falls back to the saved key.
@@ -234,26 +221,6 @@ export function UpstreamLlmFields({
         baseUrl={draft.baseUrl}
         apiKey={effectiveApiKey}
       />
-      <Field data-invalid={maxConcurrentInvalid}>
-        <FieldLabel htmlFor={`${id}-max-concurrent`}>
-          <Trans>Max concurrent</Trans>
-        </FieldLabel>
-        <Input
-          id={`${id}-max-concurrent`}
-          type="number"
-          min={0}
-          step={1}
-          placeholder={i18n._(msg`No limit`)}
-          value={draft.maxConcurrent}
-          aria-invalid={maxConcurrentInvalid}
-          onChange={(e) => onChange({ maxConcurrent: e.target.value })}
-        />
-        {maxConcurrentInvalid && (
-          <FieldError>
-            <Trans>Enter a whole number between 0 and {MAX_U32}.</Trans>
-          </FieldError>
-        )}
-      </Field>
     </FieldGroup>
   )
 }

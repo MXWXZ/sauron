@@ -48,8 +48,6 @@ export function EditUpstreamLlmDialog({
     model: llm.model,
     baseUrl: llm.base_url,
     apiKey: "",
-    maxConcurrent:
-      llm.max_concurrent === null ? "" : String(llm.max_concurrent),
   })
 
   const mutation = useMutation({

@@ -11,6 +11,7 @@ import {
   ArrowDown,
   ArrowUp,
   ChevronsUpDown,
+  CopyPlus,
   Eye,
   Pencil,
   Plus,
@@ -65,6 +66,7 @@ import { BatchDeleteUpstreamLlmsDialog } from "./batch-delete-dialog.tsx"
 import { CreateUpstreamLlmDialog } from "./create-dialog.tsx"
 import { DeleteUpstreamLlmDialog } from "./delete-dialog.tsx"
 import { EditUpstreamLlmDialog } from "./edit-dialog.tsx"
+import { cloneDraft } from "./fields.tsx"
 import { PROVIDER_BADGE_VARIANTS, ProviderBadge } from "./provider-badge.tsx"
 import { ViewUpstreamLlmDialog } from "./view-dialog.tsx"
 
@@ -96,7 +98,9 @@ export function UpstreamLlmsPage() {
   const [batchIds, setBatchIds] = useState<string[]>([])
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
-  // Bumped on every open so the dialog remounts with empty fields.
+  // Row copied into the create dialog; `null` opens an empty create form.
+  const [cloneSource, setCloneSource] = useState<UpstreamLlmData | null>(null)
+  // Bumped on every open so the dialog remounts with empty or seeded fields.
   const [createVersion, setCreateVersion] = useState(0)
   // Each dialog's target survives closing (only `open` flips) so the exit
   // animation plays and the dialog keeps rendering its content while
@@ -272,6 +276,13 @@ export function UpstreamLlmsPage() {
     setDeleteOpen(true)
   }
 
+  /** Clone reopens the create dialog with every value except the name. */
+  function openClone(llm: UpstreamLlmData) {
+    setCloneSource(llm)
+    setCreateVersion((v) => v + 1)
+    setCreateOpen(true)
+  }
+
   /** Any filter change restarts from page 1 and drops the page-scoped
    *  selection. */
   function changeProviderFilter(values: UpstreamLlmProvider[]) {
@@ -352,6 +363,7 @@ export function UpstreamLlmsPage() {
           />
           <Button
             onClick={() => {
+              setCloneSource(null)
               setCreateVersion((v) => v + 1)
               setCreateOpen(true)
             }}
@@ -498,6 +510,11 @@ export function UpstreamLlmsPage() {
                         onClick={() => openView(llm)}
                       />
                       <RowAction
+                        icon={CopyPlus}
+                        label={i18n._(msg`Clone`)}
+                        onClick={() => openClone(llm)}
+                      />
+                      <RowAction
                         icon={Pencil}
                         label={i18n._(msg`Edit`)}
                         onClick={() => openEdit(llm)}
@@ -537,6 +554,7 @@ export function UpstreamLlmsPage() {
         key={createVersion}
         open={createOpen}
         onOpenChange={setCreateOpen}
+        initialDraft={cloneSource ? cloneDraft(cloneSource) : undefined}
         onSuccess={handleCreated}
       />
 

@@ -22,7 +22,6 @@ impl From<UpstreamLlmUpdateReqData> for upstream_llms::ActiveModel {
             base_url: data.base_url.map_or(NotSet, Set),
             api_key: data.api_key.map_or(NotSet, Set),
             enable: data.enable.map_or(NotSet, Set),
-            max_concurrent: data.max_concurrent.map_or(NotSet, Set),
             ..Default::default()
         }
     }
@@ -46,7 +45,6 @@ impl UpstreamLlmRepo {
             base_url: Set(data.base_url),
             api_key: Set(data.api_key),
             enable: Set(true),
-            max_concurrent: Set(data.max_concurrent),
             ..Default::default()
         }
         .insert(db)

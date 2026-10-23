@@ -31,7 +31,6 @@ enum UpstreamLlms {
     BaseUrl,
     ApiKey,
     Enable,
-    MaxConcurrent,
     CreatedAt,
     UpdatedAt,
 }
@@ -81,7 +80,6 @@ impl MigrationTrait for Migration {
                     .col(string_len(UpstreamLlms::BaseUrl, 2048))
                     .col(text(UpstreamLlms::ApiKey))
                     .col(boolean(UpstreamLlms::Enable).default(true))
-                    .col(integer_null(UpstreamLlms::MaxConcurrent))
                     .col(timestamp_with_time_zone(UpstreamLlms::CreatedAt))
                     .col(timestamp_with_time_zone(UpstreamLlms::UpdatedAt))
                     .to_owned(),

@@ -25,7 +25,6 @@ pub struct UpstreamLlmRespData {
     pub base_url: String,
     pub api_key: String,
     pub enable: bool,
-    pub max_concurrent: Option<u32>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -66,13 +65,11 @@ pub struct UpstreamLlmCreateReqData {
     pub base_url: String,
     #[validate(length(min = 1))]
     pub api_key: String,
-    pub max_concurrent: Option<u32>,
 }
 
 /// Upstream LLM fields accepted by `PATCH /upstream-llms/{id}`.
 ///
-/// All fields are optional; omitted fields keep their current value, while
-/// `max_concurrent` accepts `null` to clear it.
+/// All fields are optional; omitted fields keep their current value.
 #[derive(Debug, Default, PartialEq, Validate, Deserialize)]
 pub struct UpstreamLlmUpdateReqData {
     #[validate(length(min = 1, max = MAX_LEN))]
@@ -85,6 +82,4 @@ pub struct UpstreamLlmUpdateReqData {
     #[validate(length(min = 1))]
     pub api_key: Option<String>,
     pub enable: Option<bool>,
-    #[serde(default, with = "serde_with::rust::double_option")]
-    pub max_concurrent: Option<Option<u32>>,
 }
