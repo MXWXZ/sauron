@@ -1,0 +1,295 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-10-16 14:11+0800\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: en-US\n"
+
+#: src/pages/virtual-keys/index.tsx:289
+msgid "Actions"
+msgstr "Actions"
+
+#. placeholder {0}: vk.name
+#: src/pages/virtual-keys/delete-dialog.tsx:38
+msgid "Are you sure you want to delete the virtual key \"{0}\"? This action cannot be undone."
+msgstr "Are you sure you want to delete the virtual key \"{0}\"? This action cannot be undone."
+
+#: src/pages/virtual-keys/create-dialog.tsx:77
+msgid "Auto-generated when left empty"
+msgstr "Auto-generated when left empty"
+
+#: src/pages/not-found/index.tsx:28
+msgid "Back to home"
+msgstr "Back to home"
+
+#: src/pages/virtual-keys/confirm-dialog.tsx:49
+#: src/pages/virtual-keys/create-dialog.tsx:85
+#: src/pages/virtual-keys/edit-dialog.tsx:71
+msgid "Cancel"
+msgstr "Cancel"
+
+#: src/pages/virtual-keys/copy-button.tsx:26
+msgid "Copied"
+msgstr "Copied"
+
+#: src/pages/virtual-keys/view-dialog.tsx:63
+msgid "Copy ID"
+msgstr "Copy ID"
+
+#: src/pages/virtual-keys/index.tsx:322
+#: src/pages/virtual-keys/view-dialog.tsx:72
+msgid "Copy key"
+msgstr "Copy key"
+
+#: src/pages/virtual-keys/create-dialog.tsx:94
+msgid "Create"
+msgstr "Create"
+
+#: src/pages/virtual-keys/index.tsx:271
+#: src/pages/virtual-keys/view-dialog.tsx:80
+msgid "Created At"
+msgstr "Created At"
+
+#: src/layouts/nav.ts:21
+msgid "Dashboard"
+msgstr "Dashboard"
+
+#: src/pages/virtual-keys/delete-dialog.tsx:39
+#: src/pages/virtual-keys/index.tsx:354
+msgid "Delete"
+msgstr "Delete"
+
+#: src/pages/virtual-keys/delete-dialog.tsx:37
+msgid "Delete virtual key"
+msgstr "Delete virtual key"
+
+#: src/pages/virtual-keys/delete-dialog.tsx:27
+msgid "Deleted"
+msgstr "Deleted"
+
+#: src/pages/virtual-keys/index.tsx:420
+msgid "Disable"
+msgstr "Disable"
+
+#: src/pages/virtual-keys/index.tsx:416
+msgid "Disable virtual key"
+msgstr "Disable virtual key"
+
+#: src/pages/virtual-keys/view-dialog.tsx:77
+msgid "Disabled"
+msgstr "Disabled"
+
+#. placeholder {0}: disableTarget.name
+#: src/pages/virtual-keys/index.tsx:418
+msgid "Disabling \"{0}\" takes effect immediately: the key stops authenticating and callers using it will be interrupted."
+msgstr "Disabling \"{0}\" takes effect immediately: the key stops authenticating and callers using it will be interrupted."
+
+#: src/pages/virtual-keys/index.tsx:349
+msgid "Edit"
+msgstr "Edit"
+
+#: src/pages/virtual-keys/edit-dialog.tsx:53
+msgid "Edit virtual key"
+msgstr "Edit virtual key"
+
+#: src/pages/virtual-keys/index.tsx:258
+#: src/pages/virtual-keys/index.tsx:333
+#: src/pages/virtual-keys/view-dialog.tsx:75
+#: src/pages/virtual-keys/view-dialog.tsx:77
+msgid "Enabled"
+msgstr "Enabled"
+
+#: src/pages/settings/settings-form.tsx:138
+msgid "Enter a whole number of at least {MIN_TOKEN_TTL} seconds."
+msgstr "Enter a whole number of at least {MIN_TOKEN_TTL} seconds."
+
+#: src/pages/settings/index.tsx:30
+msgid "Failed to load settings."
+msgstr "Failed to load settings."
+
+#: src/pages/virtual-keys/index.tsx:300
+msgid "Failed to load virtual keys."
+msgstr "Failed to load virtual keys."
+
+#: src/pages/virtual-keys/key-value.tsx:28
+msgid "Hide key"
+msgstr "Hide key"
+
+#: src/pages/login/login-form.tsx:112
+msgid "Hide password"
+msgstr "Hide password"
+
+#: src/pages/settings/settings-form.tsx:99
+msgid "How long a login token stays valid."
+msgstr "How long a login token stays valid."
+
+#: src/pages/virtual-keys/view-dialog.tsx:60
+msgid "ID"
+msgstr "ID"
+
+#: src/pages/virtual-keys/create-dialog.tsx:71
+#: src/pages/virtual-keys/index.tsx:255
+#: src/pages/virtual-keys/view-dialog.tsx:67
+msgid "Key"
+msgstr "Key"
+
+#: src/pages/virtual-keys/index.tsx:296
+msgid "Loading..."
+msgstr "Loading..."
+
+#: src/pages/login/login-form.tsx:124
+msgid "Login"
+msgstr "Login"
+
+#: src/pages/settings/settings-form.tsx:96
+msgid "Login token"
+msgstr "Login token"
+
+#: src/pages/virtual-keys/create-dialog.tsx:60
+#: src/pages/virtual-keys/edit-dialog.tsx:59
+#: src/pages/virtual-keys/index.tsx:252
+#: src/pages/virtual-keys/view-dialog.tsx:66
+msgid "Name"
+msgstr "Name"
+
+#: src/lib/api.ts:97
+msgid "Network error, please try again"
+msgstr "Network error, please try again"
+
+#: src/pages/virtual-keys/index.tsx:241
+msgid "New"
+msgstr "New"
+
+#: src/pages/virtual-keys/create-dialog.tsx:54
+msgid "New virtual key"
+msgstr "New virtual key"
+
+#: src/pages/virtual-keys/pagination.tsx:188
+msgid "Next page"
+msgstr "Next page"
+
+#: src/pages/virtual-keys/index.tsx:311
+msgid "No data"
+msgstr "No data"
+
+#: src/pages/not-found/index.tsx:21
+msgid "Page not found"
+msgstr "Page not found"
+
+#: src/pages/virtual-keys/pagination.tsx:82
+msgid "Page number"
+msgstr "Page number"
+
+#: src/pages/login/login-form.tsx:98
+msgid "Password"
+msgstr "Password"
+
+#: src/pages/virtual-keys/pagination.tsx:132
+msgid "Per page"
+msgstr "Per page"
+
+#: src/pages/virtual-keys/pagination.tsx:155
+msgid "Previous page"
+msgstr "Previous page"
+
+#: src/pages/virtual-keys/index.tsx:229
+msgid "Refresh"
+msgstr "Refresh"
+
+#: src/lib/api.ts:116
+#: src/lib/api.ts:133
+msgid "Request failed"
+msgstr "Request failed"
+
+#: src/lib/api.ts:106
+msgid "Request failed with status {status}"
+msgstr "Request failed with status {status}"
+
+#: src/pages/settings/index.tsx:33
+#: src/pages/virtual-keys/index.tsx:306
+msgid "Retry"
+msgstr "Retry"
+
+#: src/pages/settings/settings-form.tsx:147
+#: src/pages/virtual-keys/edit-dialog.tsx:75
+msgid "Save"
+msgstr "Save"
+
+#: src/pages/virtual-keys/index.tsx:221
+msgid "search"
+msgstr "search"
+
+#: src/pages/virtual-keys/index.tsx:222
+msgid "Search by name"
+msgstr "Search by name"
+
+#: src/pages/settings/settings-form.tsx:129
+msgid "seconds"
+msgstr "seconds"
+
+#: src/lib/api.ts:103
+msgid "Session expired, please sign in again"
+msgstr "Session expired, please sign in again"
+
+#: src/layouts/nav.ts:31
+msgid "Setting"
+msgstr "Setting"
+
+#: src/pages/virtual-keys/key-value.tsx:27
+msgid "Show key"
+msgstr "Show key"
+
+#: src/pages/login/login-form.tsx:112
+msgid "Show password"
+msgstr "Show password"
+
+#: src/pages/virtual-keys/index.tsx:275
+msgid "Sort by Created At"
+msgstr "Sort by Created At"
+
+#: src/pages/not-found/index.tsx:24
+msgid "The page you're looking for doesn't exist."
+msgstr "The page you're looking for doesn't exist."
+
+#. placeholder {0}: totalFormat.format(total)
+#: src/pages/virtual-keys/pagination.tsx:149
+msgid "Total {0}"
+msgstr "Total {0}"
+
+#: src/pages/settings/settings-form.tsx:114
+msgid "TTL"
+msgstr "TTL"
+
+#: src/lib/api.ts:113
+msgid "Unexpected server response"
+msgstr "Unexpected server response"
+
+#: src/pages/virtual-keys/view-dialog.tsx:83
+msgid "Updated At"
+msgstr "Updated At"
+
+#: src/pages/login/login-form.tsx:85
+msgid "Username"
+msgstr "Username"
+
+#: src/pages/virtual-keys/index.tsx:344
+msgid "View"
+msgstr "View"
+
+#: src/layouts/nav.ts:26
+msgid "Virtual Key"
+msgstr "Virtual Key"
+
+#: src/pages/virtual-keys/view-dialog.tsx:56
+msgid "Virtual key details"
+msgstr "Virtual key details"
+
+#: src/pages/virtual-keys/index.tsx:161
+msgid "Virtual key disabled"
+msgstr "Virtual key disabled"
+
+#: src/pages/virtual-keys/index.tsx:160
+msgid "Virtual key enabled"
+msgstr "Virtual key enabled"

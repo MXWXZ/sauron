@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=conf.schema.json
+database:
+  dsn: "postgres://sauron:changeme@localhost:5432/sauron" # database dsn, only support postgres (must be set)
+
+cache:
+  type: "memory" # memory or redis (default: memory)
+  dsn: "redis://127.0.0.1:6379" # cache dsn (must be set for redis)
+  cache_max: 100000 # max cache entry size, used only for memory (default: 100000)
+
+listen:
+  address: "0.0.0.0:8080" # listen address (default: 127.0.0.1:8080)
+  worker: 0 # web workers, 0 for all cores (default: 0)
+  ssl: false # enable ssl (default: false)
+  # ssl_cert: "" # ssl certificate path(.crt) (must be set when ssl is true)
+  # ssl_key: "" # ssl key path(.key) (must be set when ssl is true)
+
+proxy:
+  enable: false # if behind proxy, enable to get correct ip (default: false)
+  ip_header: "X-Real-IP" # client ip header set by proxy server (default: X-Real-IP)
+  # port_header: "" # client port header set by proxy server, if not set, you cannot get client port (default not set)
+
+lang: "en-US" # default language (default: en-US)

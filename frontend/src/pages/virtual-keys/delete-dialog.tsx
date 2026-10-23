@@ -1,0 +1,44 @@
+import { msg } from "@lingui/core/macro"
+import { useLingui } from "@lingui/react/macro"
+import { useMutation } from "@tanstack/react-query"
+
+import { toast } from "@/components/ui/toast"
+import { deleteVirtualKey, type VirtualKeyData } from "./api.ts"
+import { ConfirmDialog } from "./confirm-dialog.tsx"
+
+/** Delete-virtual-key confirmation dialog. */
+export function DeleteVirtualKeyDialog({
+  open,
+  onOpenChange,
+  vk,
+  onSuccess,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  vk: VirtualKeyData
+  onSuccess: () => void
+}) {
+  const { i18n, t } = useLingui()
+
+  const mutation = useMutation({
+    mutationFn: () => deleteVirtualKey(vk.id),
+    onSuccess: () => {
+      // The 204 response carries no message, so confirm locally.
+      toast.add({ title: i18n._(msg`Deleted`), type: "success" })
+      onOpenChange(false)
+      onSuccess()
+    },
+  })
+
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t`Delete virtual key`}
+      description={t`Are you sure you want to delete the virtual key "${vk.name}"? This action cannot be undone.`}
+      confirmLabel={t`Delete`}
+      loading={mutation.isPending}
+      onConfirm={() => mutation.mutate()}
+    />
+  )
+}

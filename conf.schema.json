@@ -1,0 +1,90 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema",
+    "type": "object",
+    "required": [
+        "database"
+    ],
+    "properties": {
+        "database": {
+            "type": "object",
+            "properties": {
+                "dsn": {
+                    "type": "string",
+                    "minLength": 1
+                }
+            },
+            "required": [
+                "dsn"
+            ]
+        },
+        "cache": {
+            "type": "object",
+            "properties": {
+                "type": {
+                    "type": "string",
+                    "enum": ["memory", "redis"],
+                    "default": "memory"
+                },
+                "dsn": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "cache_max": {
+                    "type": "number",
+                    "minimum": 100,
+                    "default": 100000
+                }
+            }
+        },
+        "listen": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string",
+                    "minLength": 1,
+                    "default": "127.0.0.1:8080"
+                },
+                "worker": {
+                    "type": "number",
+                    "minimum": 0,
+                    "default": 0
+                },
+                "ssl": {
+                    "type": "boolean",
+                    "default": false
+                },
+                "ssl_cert": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "ssl_key": {
+                    "type": "string",
+                    "minLength": 1
+                }
+            }
+        },
+        "proxy": {
+            "type": "object",
+            "properties": {
+                "enable": {
+                    "type": "boolean",
+                    "default": false
+                },
+                "ip_header": {
+                    "type": "string",
+                    "minLength": 1,
+                    "default": "X-Real-IP"
+                },
+                "port_header": {
+                    "type": "string",
+                    "minLength": 1
+                }
+            }
+        },
+        "lang": {
+            "type": "string",
+            "minLength": 1,
+            "default": "en-US"
+        }
+    }
+}

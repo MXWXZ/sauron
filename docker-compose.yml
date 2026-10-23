@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    ports:
+      - 5432:5432
+    volumes:
+      - ./volume/postgres/data:/var/lib/postgresql
+      - ./volume/postgres/init-app-user.sh:/docker-entrypoint-initdb.d/init-app-user.sh:ro
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DATABASE}
+      POSTGRES_APP_USER: ${POSTGRES_USER}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: ${TZ}
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s

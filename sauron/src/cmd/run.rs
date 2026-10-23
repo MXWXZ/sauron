@@ -1,0 +1,109 @@
+use actix_cloud::{
+    actix_web::{
+        App, HttpServer,
+        dev::{ServiceRequest, ServiceResponse, fn_service},
+        middleware::{self, from_fn},
+        web::{Data, scope},
+    },
+    build_router,
+    logger::Logger,
+    request,
+    security::SecurityHeader,
+    tracing::{info, warn},
+    tracing_actix_web::TracingLogger,
+    unwrap_fatal, utils,
+};
+use actix_files::NamedFile;
+
+use crate::{
+    Cli,
+    api::{
+        Sauron, TRACE_HEADER, TracingMiddleware, error_middleware, get_lang, get_real_ip, new_api,
+    },
+    cmd::init,
+    core::setting::service::SettingService,
+};
+
+pub async fn command(cli: &Cli, logger: Option<Logger>) {
+    let init_info = init(cli, logger).await;
+    if !init_info.config.listen.ssl && !init_info.config.proxy.enable {
+        warn!("SSL is not enabled, your traffic is at risk")
+    }
+    unwrap_fatal!(SettingService::new(&init_info.db.conn).init_setting().await);
+
+    // 0 means auto detect
+    let mut worker = init_info.config.listen.worker;
+    if worker == 0 {
+        worker = num_cpus::get_physical();
+    }
+    // Frontend responses carry the configured CSP, api responses keep the default.
+    let mut front_header = SecurityHeader::default();
+    if init_info.config.listen.ssl {
+        front_header.set_default_hsts();
+    }
+    let back_header = front_header.clone();
+    // front_header.content_security_policy = init_info.config.header.csp.clone();
+
+    // run server
+    let state = init_info.state.build();
+    let sauron = Data::new(Sauron {
+        db: init_info.db,
+        config: init_info.config,
+    });
+
+    let server = HttpServer::new({
+        let state = state.clone();
+        let sauron = sauron.clone();
+        move || {
+            App::new()
+                .service(
+                    scope("/api")
+                        .configure(build_router(new_api()))
+                        .wrap(back_header.clone().build()),
+                )
+                .service(
+                    actix_files::Files::new("/", "./assets")
+                        .index_file("index.html")
+                        .default_handler(fn_service(|req: ServiceRequest| async {
+                            let (req, _) = req.into_parts();
+                            let file = NamedFile::open("./assets/index.html")?;
+                            let res = file.into_response(&req);
+                            Ok(ServiceResponse::new(req, res))
+                        })),
+                )
+                .wrap(front_header.clone().build())
+                .wrap(
+                    request::Middleware::new()
+                        .trace_header(TRACE_HEADER)
+                        .lang(get_lang)
+                        .real_ip(get_real_ip),
+                )
+                .wrap(from_fn(error_middleware))
+                .wrap(TracingLogger::<TracingMiddleware>::new())
+                .wrap(middleware::Compress::default())
+                .app_data(state.clone())
+                .app_data(sauron.clone())
+        }
+    })
+    .workers(worker);
+
+    let address = &sauron.config.listen.address;
+    // Bind with rustls when SSL is enabled, plain tcp otherwise.
+    let server = if sauron.config.listen.ssl {
+        server
+            .bind_rustls_0_23(
+                address,
+                utils::load_rustls_config(
+                    sauron.config.listen.ssl_cert.clone().unwrap(),
+                    sauron.config.listen.ssl_key.clone().unwrap(),
+                )
+                .unwrap(),
+            )
+            .unwrap()
+            .run()
+    } else {
+        unwrap_fatal!(server.bind(address)).run()
+    };
+    info!("listening on {address}");
+    unwrap_fatal!(state.server.start(server).await);
+}

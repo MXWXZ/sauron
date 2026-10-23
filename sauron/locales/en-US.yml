@@ -1,0 +1,7 @@
+response:
+  success: "Success"
+  auth:
+    invalid: "Invalid username or password"
+  virtual_key:
+    name_exists: "Virtual key name already exists"
+    key_exists: "Virtual key already exists"

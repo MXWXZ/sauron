@@ -1,0 +1,139 @@
+use actix_cloud::anyhow::{self, Result};
+use actix_cloud_extra::{
+    HyUuid,
+    api::{Condition, IntoExpr as _, PaginationParam},
+};
+use sea_orm::{ConnectionTrait, DbErr, Order, SqlErr, prelude::*};
+
+use crate::core::{
+    entity::virtual_keys,
+    virtual_key::{
+        VIRTUAL_KEY_PREFIX, VirtualKeyListQuery, VirtualKeyUpdateReqData, repo::VirtualKeyRepo,
+    },
+};
+
+#[derive(Debug, thiserror::Error)]
+pub enum VirtualKeyServiceError {
+    #[error("virtual key not found")]
+    NotFound,
+    #[error("virtual key name already exists")]
+    NameExists,
+    #[error("virtual key already exists")]
+    KeyExists,
+    #[error(transparent)]
+    Other(#[from] anyhow::Error),
+}
+
+pub struct VirtualKeyService<'a, C>
+where
+    C: ConnectionTrait,
+{
+    db: &'a C,
+}
+
+impl<'a, C> VirtualKeyService<'a, C>
+where
+    C: ConnectionTrait,
+{
+    pub fn new(db: &'a C) -> Self {
+        Self { db }
+    }
+
+    /// Find virtual key `key`, return the model.
+    pub async fn find_by_key(
+        &self,
+        key: &str,
+    ) -> Result<Option<virtual_keys::Model>, VirtualKeyServiceError> {
+        Ok(VirtualKeyRepo::find_by_key(self.db, key).await?)
+    }
+
+    /// List virtual keys, newest first by default, one page at a time.
+    ///
+    /// When `q` is set, only keys whose name contains it are kept. `sort`
+    /// accepts `created_at`/`+created_at` (ascending) or `-created_at`
+    /// (descending); unknown values are ignored.
+    pub async fn list(
+        &self,
+        filter: VirtualKeyListQuery,
+        page: PaginationParam,
+    ) -> Result<(Vec<virtual_keys::Model>, u64), VirtualKeyServiceError> {
+        let VirtualKeyListQuery { q, sort } = filter;
+        let cond = Condition::new_all()
+            .add_option(
+                q.as_ref()
+                    .filter(|q| !q.is_empty())
+                    .map(|q| q.like_expr(virtual_keys::Column::Name)),
+            )
+            .parse_sort_option(&sort, vec![virtual_keys::Column::CreatedAt.into()]);
+        // Keep the default order when no valid sort was requested.
+        let cond = if cond.order.is_empty() {
+            cond.add_sort(virtual_keys::Column::CreatedAt.into_expr(), Order::Desc)
+        } else {
+            cond
+        };
+        let cond = cond.add_page(page);
+        Ok(VirtualKeyRepo::find(self.db, cond).await?)
+    }
+
+    /// Get virtual key `id`, return the model.
+    pub async fn get(&self, id: HyUuid) -> Result<virtual_keys::Model, VirtualKeyServiceError> {
+        VirtualKeyRepo::find_by_id(self.db, &id)
+            .await?
+            .ok_or(VirtualKeyServiceError::NotFound)
+    }
+
+    /// Update the name and/or enable state of virtual key `id`, return the
+    /// updated model.
+    pub async fn update(
+        &self,
+        id: HyUuid,
+        data: VirtualKeyUpdateReqData,
+    ) -> Result<virtual_keys::Model, VirtualKeyServiceError> {
+        if data.name.is_none() && data.enable.is_none() {
+            return self.get(id).await;
+        }
+        match VirtualKeyRepo::update(self.db, id, data.name.as_deref(), data.enable).await {
+            Ok(vkey) => Ok(vkey),
+            // The only unique column PATCH can change is `name`.
+            Err(e) if matches!(e.sql_err(), Some(SqlErr::UniqueConstraintViolation(_))) => {
+                Err(VirtualKeyServiceError::NameExists)
+            }
+            Err(DbErr::RecordNotUpdated) => Err(VirtualKeyServiceError::NotFound),
+            Err(e) => Err(VirtualKeyServiceError::Other(e.into())),
+        }
+    }
+
+    /// Delete virtual key `id`, return the deleted model.
+    pub async fn delete(&self, id: HyUuid) -> Result<virtual_keys::Model, VirtualKeyServiceError> {
+        let model = VirtualKeyRepo::delete(self.db, id)
+            .await
+            .map_err(anyhow::Error::from)?;
+        model.ok_or(VirtualKeyServiceError::NotFound)
+    }
+
+    /// Create a virtual key named `name` with an optional client-provided
+    /// `key`; a `sk-dl-<uuid>` key is generated when it is omitted.
+    /// The new key is enabled.
+    pub async fn create(
+        &self,
+        name: &str,
+        key: Option<&str>,
+    ) -> Result<virtual_keys::Model, VirtualKeyServiceError> {
+        let key = key
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("{VIRTUAL_KEY_PREFIX}{}", HyUuid::new()));
+        match VirtualKeyRepo::create(self.db, name, &key).await {
+            Ok(vkey) => Ok(vkey),
+            // The database enforces both unique columns; tell the caller
+            // which one is already taken.
+            Err(e) if matches!(e.sql_err(), Some(SqlErr::UniqueConstraintViolation(_))) => {
+                if VirtualKeyRepo::find_by_name(self.db, name).await?.is_some() {
+                    Err(VirtualKeyServiceError::NameExists)
+                } else {
+                    Err(VirtualKeyServiceError::KeyExists)
+                }
+            }
+            Err(e) => Err(VirtualKeyServiceError::Other(e.into())),
+        }
+    }
+}

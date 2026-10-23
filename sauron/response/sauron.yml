@@ -1,0 +1,12 @@
+Success:
+  code: 0
+  message: "response.success"
+AuthInvalid:
+  code: 1001
+  message: "response.auth.invalid"
+VirtualKeyNameExists:
+  code: 2001
+  message: "response.virtual_key.name_exists"
+VirtualKeyKeyExists:
+  code: 2002
+  message: "response.virtual_key.key_exists"

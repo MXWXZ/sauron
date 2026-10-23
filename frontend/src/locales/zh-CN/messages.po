@@ -1,0 +1,295 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-10-16 14:11+0800\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: zh-CN\n"
+
+#: src/pages/virtual-keys/index.tsx:289
+msgid "Actions"
+msgstr "操作"
+
+#. placeholder {0}: vk.name
+#: src/pages/virtual-keys/delete-dialog.tsx:38
+msgid "Are you sure you want to delete the virtual key \"{0}\"? This action cannot be undone."
+msgstr "确定要删除密钥「{0}」吗？此操作不可撤销。"
+
+#: src/pages/virtual-keys/create-dialog.tsx:77
+msgid "Auto-generated when left empty"
+msgstr "留空时自动生成"
+
+#: src/pages/not-found/index.tsx:28
+msgid "Back to home"
+msgstr "返回首页"
+
+#: src/pages/virtual-keys/confirm-dialog.tsx:49
+#: src/pages/virtual-keys/create-dialog.tsx:85
+#: src/pages/virtual-keys/edit-dialog.tsx:71
+msgid "Cancel"
+msgstr "取消"
+
+#: src/pages/virtual-keys/copy-button.tsx:26
+msgid "Copied"
+msgstr "已复制"
+
+#: src/pages/virtual-keys/view-dialog.tsx:63
+msgid "Copy ID"
+msgstr "复制 ID"
+
+#: src/pages/virtual-keys/index.tsx:322
+#: src/pages/virtual-keys/view-dialog.tsx:72
+msgid "Copy key"
+msgstr "复制密钥"
+
+#: src/pages/virtual-keys/create-dialog.tsx:94
+msgid "Create"
+msgstr "创建"
+
+#: src/pages/virtual-keys/index.tsx:271
+#: src/pages/virtual-keys/view-dialog.tsx:80
+msgid "Created At"
+msgstr "创建时间"
+
+#: src/layouts/nav.ts:21
+msgid "Dashboard"
+msgstr "仪表盘"
+
+#: src/pages/virtual-keys/delete-dialog.tsx:39
+#: src/pages/virtual-keys/index.tsx:354
+msgid "Delete"
+msgstr "删除"
+
+#: src/pages/virtual-keys/delete-dialog.tsx:37
+msgid "Delete virtual key"
+msgstr "删除密钥"
+
+#: src/pages/virtual-keys/delete-dialog.tsx:27
+msgid "Deleted"
+msgstr "已删除"
+
+#: src/pages/virtual-keys/index.tsx:420
+msgid "Disable"
+msgstr "禁用"
+
+#: src/pages/virtual-keys/index.tsx:416
+msgid "Disable virtual key"
+msgstr "禁用密钥"
+
+#: src/pages/virtual-keys/view-dialog.tsx:77
+msgid "Disabled"
+msgstr "禁用"
+
+#. placeholder {0}: disableTarget.name
+#: src/pages/virtual-keys/index.tsx:418
+msgid "Disabling \"{0}\" takes effect immediately: the key stops authenticating and callers using it will be interrupted."
+msgstr "禁用「{0}」会立即生效：该密钥将无法通过认证，正在使用它的调用方会中断。"
+
+#: src/pages/virtual-keys/index.tsx:349
+msgid "Edit"
+msgstr "编辑"
+
+#: src/pages/virtual-keys/edit-dialog.tsx:53
+msgid "Edit virtual key"
+msgstr "编辑密钥"
+
+#: src/pages/virtual-keys/index.tsx:258
+#: src/pages/virtual-keys/index.tsx:333
+#: src/pages/virtual-keys/view-dialog.tsx:75
+#: src/pages/virtual-keys/view-dialog.tsx:77
+msgid "Enabled"
+msgstr "启用"
+
+#: src/pages/settings/settings-form.tsx:138
+msgid "Enter a whole number of at least {MIN_TOKEN_TTL} seconds."
+msgstr "请输入不小于 {MIN_TOKEN_TTL} 的整数秒数。"
+
+#: src/pages/settings/index.tsx:30
+msgid "Failed to load settings."
+msgstr "加载设置失败。"
+
+#: src/pages/virtual-keys/index.tsx:300
+msgid "Failed to load virtual keys."
+msgstr "加载虚拟密钥失败。"
+
+#: src/pages/virtual-keys/key-value.tsx:28
+msgid "Hide key"
+msgstr "隐藏密钥"
+
+#: src/pages/login/login-form.tsx:112
+msgid "Hide password"
+msgstr "隐藏密码"
+
+#: src/pages/settings/settings-form.tsx:99
+msgid "How long a login token stays valid."
+msgstr "登录令牌的有效时长。"
+
+#: src/pages/virtual-keys/view-dialog.tsx:60
+msgid "ID"
+msgstr "ID"
+
+#: src/pages/virtual-keys/create-dialog.tsx:71
+#: src/pages/virtual-keys/index.tsx:255
+#: src/pages/virtual-keys/view-dialog.tsx:67
+msgid "Key"
+msgstr "密钥"
+
+#: src/pages/virtual-keys/index.tsx:296
+msgid "Loading..."
+msgstr "加载中..."
+
+#: src/pages/login/login-form.tsx:124
+msgid "Login"
+msgstr "登录"
+
+#: src/pages/settings/settings-form.tsx:96
+msgid "Login token"
+msgstr "登录令牌"
+
+#: src/pages/virtual-keys/create-dialog.tsx:60
+#: src/pages/virtual-keys/edit-dialog.tsx:59
+#: src/pages/virtual-keys/index.tsx:252
+#: src/pages/virtual-keys/view-dialog.tsx:66
+msgid "Name"
+msgstr "名称"
+
+#: src/lib/api.ts:97
+msgid "Network error, please try again"
+msgstr "网络错误，请重试"
+
+#: src/pages/virtual-keys/index.tsx:241
+msgid "New"
+msgstr "新建"
+
+#: src/pages/virtual-keys/create-dialog.tsx:54
+msgid "New virtual key"
+msgstr "新建虚拟密钥"
+
+#: src/pages/virtual-keys/pagination.tsx:188
+msgid "Next page"
+msgstr "下一页"
+
+#: src/pages/virtual-keys/index.tsx:311
+msgid "No data"
+msgstr "暂无数据"
+
+#: src/pages/not-found/index.tsx:21
+msgid "Page not found"
+msgstr "页面不存在"
+
+#: src/pages/virtual-keys/pagination.tsx:82
+msgid "Page number"
+msgstr "页码"
+
+#: src/pages/login/login-form.tsx:98
+msgid "Password"
+msgstr "密码"
+
+#: src/pages/virtual-keys/pagination.tsx:132
+msgid "Per page"
+msgstr "每页"
+
+#: src/pages/virtual-keys/pagination.tsx:155
+msgid "Previous page"
+msgstr "上一页"
+
+#: src/pages/virtual-keys/index.tsx:229
+msgid "Refresh"
+msgstr "刷新"
+
+#: src/lib/api.ts:116
+#: src/lib/api.ts:133
+msgid "Request failed"
+msgstr "请求失败"
+
+#: src/lib/api.ts:106
+msgid "Request failed with status {status}"
+msgstr "请求失败，状态码 {status}"
+
+#: src/pages/settings/index.tsx:33
+#: src/pages/virtual-keys/index.tsx:306
+msgid "Retry"
+msgstr "重试"
+
+#: src/pages/settings/settings-form.tsx:147
+#: src/pages/virtual-keys/edit-dialog.tsx:75
+msgid "Save"
+msgstr "保存"
+
+#: src/pages/virtual-keys/index.tsx:221
+msgid "search"
+msgstr "搜索"
+
+#: src/pages/virtual-keys/index.tsx:222
+msgid "Search by name"
+msgstr "按名称搜索"
+
+#: src/pages/settings/settings-form.tsx:129
+msgid "seconds"
+msgstr "秒"
+
+#: src/lib/api.ts:103
+msgid "Session expired, please sign in again"
+msgstr "登录已过期，请重新登录"
+
+#: src/layouts/nav.ts:31
+msgid "Setting"
+msgstr "设置"
+
+#: src/pages/virtual-keys/key-value.tsx:27
+msgid "Show key"
+msgstr "显示密钥"
+
+#: src/pages/login/login-form.tsx:112
+msgid "Show password"
+msgstr "显示密码"
+
+#: src/pages/virtual-keys/index.tsx:275
+msgid "Sort by Created At"
+msgstr "按创建时间排序"
+
+#: src/pages/not-found/index.tsx:24
+msgid "The page you're looking for doesn't exist."
+msgstr "您访问的页面不存在。"
+
+#. placeholder {0}: totalFormat.format(total)
+#: src/pages/virtual-keys/pagination.tsx:149
+msgid "Total {0}"
+msgstr "共 {0} 条"
+
+#: src/pages/settings/settings-form.tsx:114
+msgid "TTL"
+msgstr "有效期"
+
+#: src/lib/api.ts:113
+msgid "Unexpected server response"
+msgstr "服务器响应异常"
+
+#: src/pages/virtual-keys/view-dialog.tsx:83
+msgid "Updated At"
+msgstr "更新时间"
+
+#: src/pages/login/login-form.tsx:85
+msgid "Username"
+msgstr "用户名"
+
+#: src/pages/virtual-keys/index.tsx:344
+msgid "View"
+msgstr "查看"
+
+#: src/layouts/nav.ts:26
+msgid "Virtual Key"
+msgstr "虚拟密钥"
+
+#: src/pages/virtual-keys/view-dialog.tsx:56
+msgid "Virtual key details"
+msgstr "密钥详情"
+
+#: src/pages/virtual-keys/index.tsx:161
+msgid "Virtual key disabled"
+msgstr "密钥已禁用"
+
+#: src/pages/virtual-keys/index.tsx:160
+msgid "Virtual key enabled"
+msgstr "密钥已启用"

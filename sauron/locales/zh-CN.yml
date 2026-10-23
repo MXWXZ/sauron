@@ -1,0 +1,7 @@
+response:
+  success: "成功"
+  auth:
+    invalid: "用户名或密码错误"
+  virtual_key:
+    name_exists: "虚拟密钥名称已存在"
+    key_exists: "虚拟密钥已存在"

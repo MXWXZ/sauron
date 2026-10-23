@@ -1,0 +1,69 @@
+use sea_orm_migration::{prelude::*, schema::*};
+
+#[derive(DeriveIden)]
+enum Settings {
+    Table,
+    ID,
+    Name,
+    Value,
+    CreatedAt,
+    UpdatedAt,
+}
+
+#[derive(DeriveIden)]
+enum VirtualKeys {
+    Table,
+    ID,
+    Name,
+    Key,
+    Enable,
+    CreatedAt,
+    UpdatedAt,
+}
+
+#[derive(DeriveMigrationName)]
+pub struct Migration;
+
+#[async_trait::async_trait]
+impl MigrationTrait for Migration {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .create_table(
+                Table::create()
+                    .table(Settings::Table)
+                    .if_not_exists()
+                    .col(pk_uuid(Settings::ID))
+                    .col(string_len_uniq(Settings::Name, 256))
+                    .col(string(Settings::Value))
+                    .col(timestamp_with_time_zone(Settings::CreatedAt))
+                    .col(timestamp_with_time_zone(Settings::UpdatedAt))
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_table(
+                Table::create()
+                    .table(VirtualKeys::Table)
+                    .if_not_exists()
+                    .col(pk_uuid(VirtualKeys::ID))
+                    .col(string_len_uniq(VirtualKeys::Name, 256))
+                    .col(string_uniq(VirtualKeys::Key))
+                    .col(boolean(VirtualKeys::Enable).default(false))
+                    .col(timestamp_with_time_zone(VirtualKeys::CreatedAt))
+                    .col(timestamp_with_time_zone(VirtualKeys::UpdatedAt))
+                    .to_owned(),
+            )
+            .await?;
+        Ok(())
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .drop_table(Table::drop().table(VirtualKeys::Table).to_owned())
+            .await?;
+        manager
+            .drop_table(Table::drop().table(Settings::Table).to_owned())
+            .await?;
+        Ok(())
+    }
+}

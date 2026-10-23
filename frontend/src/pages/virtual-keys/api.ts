@@ -1,0 +1,94 @@
+import { apiRequest } from "@/lib/api"
+
+/** One virtual key as returned by the backend (snake_case, no renames). */
+export type VirtualKeyData = {
+  id: string
+  name: string
+  key: string
+  enable: boolean
+  created_at: string
+  updated_at: string
+}
+
+/** One page of the virtual-key list. */
+export type VirtualKeyPageData = {
+  total: number
+  data: VirtualKeyData[]
+}
+
+/** Create payload; `key` omitted → the server generates "sk-dl-<uuid>". */
+export type VirtualKeyCreateInput = {
+  name: string
+  key?: string
+}
+
+/** Update payload; omitted fields keep their current value. */
+export type VirtualKeyUpdateInput = {
+  name?: string
+  enable?: boolean
+}
+
+/** Backend bound: maximum length of a name or key, in characters. */
+export const MAX_LENGTH = 256
+
+/** Backend bound: `1 <= size <= 100`. */
+export const MAX_PAGE_SIZE = 100
+
+/** Query-key root; invalidating this prefix refreshes every cached page. */
+export const virtualKeysQueryRoot = ["virtual-keys"] as const
+
+/** Sort expressions accepted by `GET /virtual-keys`. */
+export type VirtualKeySort = "created_at" | "-created_at"
+
+/** Query key for one page of the list; every list filter is part of the key. */
+export function virtualKeysQueryKey(
+  page: number,
+  size: number,
+  q: string,
+  sort: VirtualKeySort | null
+) {
+  return [...virtualKeysQueryRoot, page, size, q, sort]
+}
+
+/** Query key for one virtual key's detail (view dialog). */
+export function virtualKeyQueryKey(id: string) {
+  return [...virtualKeysQueryRoot, "detail", id]
+}
+
+/** List virtual keys; `q` filters by name, no `sort` means newest first. */
+export function getVirtualKeys(
+  page: number,
+  size: number,
+  q = "",
+  sort: VirtualKeySort | null = null
+) {
+  return apiRequest<VirtualKeyPageData>("/virtual-keys", {
+    params: { page, size, q: q || undefined, sort: sort ?? undefined },
+  })
+}
+
+/** Fetch one virtual key by id. */
+export function getVirtualKey(id: string) {
+  return apiRequest<VirtualKeyData>(`/virtual-keys/${id}`)
+}
+
+/** Create a virtual key; returns HTTP 201 + the created item. */
+export function createVirtualKey(values: VirtualKeyCreateInput) {
+  return apiRequest<VirtualKeyData>("/virtual-keys", {
+    method: "POST",
+    json: values,
+  })
+}
+
+/** Update a virtual key; returns the updated item. */
+export function updateVirtualKey(id: string, values: VirtualKeyUpdateInput) {
+  return apiRequest<VirtualKeyData>(`/virtual-keys/${id}`, {
+    method: "PATCH",
+    json: values,
+  })
+}
+
+/** Delete a virtual key; returns HTTP 204 (no body). */
+export function deleteVirtualKey(id: string) {
+  return apiRequest<void>(`/virtual-keys/${id}`, { method: "DELETE" })
+}
