@@ -33,7 +33,7 @@ import {
   type UpstreamLlmUpdateInput,
 } from "./api.ts"
 import { ModelField } from "./model-field.tsx"
-import { chatEndpointUrl } from "./models.ts"
+import { chatEndpointUrl, modelsEndpointUrl } from "./models.ts"
 
 /** Form draft shared by the create and edit dialogs (all values as strings). */
 export type UpstreamLlmDraft = {
@@ -125,7 +125,13 @@ export function UpstreamLlmFields({
   const { t } = useLingui()
   const id = useId()
   const [showApiKey, setShowApiKey] = useState(false)
+  // A dialog-local override of the derived Model URL; never submitted.
+  // Editing the base URL clears it, so the URL follows the base again.
+  const [modelsUrlOverride, setModelsUrlOverride] = useState<string | null>(
+    null
+  )
   const finalUrl = chatEndpointUrl(draft.provider, draft.baseUrl)
+  const modelsUrl = modelsUrlOverride ?? modelsEndpointUrl(draft.baseUrl)
   // The edit form intentionally keeps the API key blank until it is replaced,
   // so auto-fetch falls back to the saved key.
   const effectiveApiKey =
@@ -179,10 +185,24 @@ export function UpstreamLlmFields({
           className="font-mono"
           maxLength={MAX_BASE_URL_LENGTH}
           value={draft.baseUrl}
-          onChange={(e) => onChange({ baseUrl: e.target.value })}
+          onChange={(e) => {
+            onChange({ baseUrl: e.target.value })
+            setModelsUrlOverride(null)
+          }}
         />
         <FieldDescription className="break-all">
           <Trans>Final URL: {finalUrl}</Trans>
+        </FieldDescription>
+        <FieldDescription className="flex flex-wrap items-center gap-1.5">
+          <label htmlFor={`${id}-models-url`} className="shrink-0">
+            <Trans>Model URL:</Trans>
+          </label>
+          <Input
+            id={`${id}-models-url`}
+            className="h-7 min-w-0 flex-1 font-mono text-xs"
+            value={modelsUrl}
+            onChange={(e) => setModelsUrlOverride(e.target.value)}
+          />
         </FieldDescription>
       </Field>
       <Field>
@@ -211,14 +231,14 @@ export function UpstreamLlmFields({
         </InputGroup>
       </Field>
       <ModelField
-        // Fetched models belong to one provider + base URL; remount to drop
+        // Fetched models belong to one provider + Model URL; remount to drop
         // stale suggestions when either changes.
-        key={`${draft.provider}|${draft.baseUrl}`}
+        key={`${draft.provider}|${modelsUrl}`}
         id={`${id}-model`}
         value={draft.model}
         onChange={(model) => onChange({ model })}
         provider={draft.provider}
-        baseUrl={draft.baseUrl}
+        modelsUrl={modelsUrl}
         apiKey={effectiveApiKey}
       />
     </FieldGroup>

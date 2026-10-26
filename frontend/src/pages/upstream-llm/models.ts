@@ -21,16 +21,22 @@ export function chatEndpointUrl(
   )
 }
 
+/** Default Model URL; empty while the base URL is still empty. */
+export function modelsEndpointUrl(baseUrl: string) {
+  return baseUrl.trim() === "" ? "" : providerUrl(baseUrl, "/models")
+}
+
 /**
- * Fetch the model ids listed by `<baseUrl>/models`, directly from the
- * provider rather than through the Sauron backend. Anthropic expects
- * `x-api-key` plus a version header and refuses browser requests unless the
- * direct-browser-access opt-in is sent; OpenAI uses a bearer token. Throws on
- * network/CORS errors, non-2xx responses, or a body without model ids.
+ * Fetch the model ids listed by `modelsUrl` (the form's Model URL,
+ * `<baseUrl>/models` unless edited), directly from the provider rather than
+ * through the Sauron backend. Anthropic expects `x-api-key` plus a version
+ * header and refuses browser requests unless the direct-browser-access opt-in
+ * is sent; OpenAI uses a bearer token. Throws on network/CORS errors, non-2xx
+ * responses, or a body without model ids.
  */
 export async function fetchProviderModels(
   provider: UpstreamLlmProvider,
-  baseUrl: string,
+  modelsUrl: string,
   apiKey: string
 ): Promise<string[]> {
   const key = apiKey.trim()
@@ -43,7 +49,7 @@ export async function fetchProviderModels(
   } else {
     headers.Authorization = `Bearer ${key}`
   }
-  const url = providerUrl(baseUrl, "/models")
+  const url = modelsUrl.trim()
   const response = await fetch(url, { headers })
   if (!response.ok) {
     throw new Error(`Failed to fetch models (HTTP ${response.status})`)

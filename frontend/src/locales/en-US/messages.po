@@ -12,7 +12,7 @@ msgstr ""
 msgid "Actions"
 msgstr "Actions"
 
-#: src/pages/upstream-llm/fields.tsx:190
+#: src/pages/upstream-llm/fields.tsx:210
 #: src/pages/upstream-llm/view-dialog.tsx:76
 msgid "API Key"
 msgstr "API Key"
@@ -27,7 +27,7 @@ msgstr "Are you sure you want to delete the upstream LLM \"{0}\"? This action ca
 msgid "Are you sure you want to delete the virtual key \"{0}\"? This action cannot be undone."
 msgstr "Are you sure you want to delete the virtual key \"{0}\"? This action cannot be undone."
 
-#: src/pages/upstream-llm/model-field.tsx:72
+#: src/pages/upstream-llm/model-field.tsx:74
 msgid "Auto-fetch"
 msgstr "Auto-fetch"
 
@@ -39,7 +39,7 @@ msgstr "Auto-generated when left empty"
 msgid "Back to home"
 msgstr "Back to home"
 
-#: src/pages/upstream-llm/fields.tsx:175
+#: src/pages/upstream-llm/fields.tsx:181
 #: src/pages/upstream-llm/view-dialog.tsx:73
 msgid "Base URL"
 msgstr "Base URL"
@@ -198,7 +198,7 @@ msgstr "Enabled"
 msgid "Enter a whole number of at least {MIN_TOKEN_TTL} seconds."
 msgstr "Enter a whole number of at least {MIN_TOKEN_TTL} seconds."
 
-#: src/pages/upstream-llm/model-field.tsx:51
+#: src/pages/upstream-llm/model-field.tsx:53
 msgid "Failed to fetch models"
 msgstr "Failed to fetch models"
 
@@ -214,11 +214,11 @@ msgstr "Failed to load upstream LLMs."
 msgid "Failed to load virtual keys."
 msgstr "Failed to load virtual keys."
 
-#: src/pages/upstream-llm/fields.tsx:185
+#: src/pages/upstream-llm/fields.tsx:194
 msgid "Final URL: {finalUrl}"
 msgstr "Final URL: {finalUrl}"
 
-#: src/pages/upstream-llm/fields.tsx:205
+#: src/pages/upstream-llm/fields.tsx:225
 msgid "Hide API key"
 msgstr "Hide API key"
 
@@ -271,12 +271,16 @@ msgid "Login token"
 msgstr "Login token"
 
 #: src/pages/upstream-llm/index.tsx:436
-#: src/pages/upstream-llm/model-field.tsx:62
+#: src/pages/upstream-llm/model-field.tsx:64
 #: src/pages/upstream-llm/view-dialog.tsx:82
 msgid "Model"
 msgstr "Model"
 
-#: src/pages/upstream-llm/fields.tsx:138
+#: src/pages/upstream-llm/fields.tsx:198
+msgid "Model URL:"
+msgstr "Model URL:"
+
+#: src/pages/upstream-llm/fields.tsx:144
 #: src/pages/upstream-llm/index.tsx:430
 #: src/pages/upstream-llm/view-dialog.tsx:69
 #: src/pages/virtual-keys/create-dialog.tsx:60
@@ -336,7 +340,7 @@ msgstr "Per page"
 msgid "Previous page"
 msgstr "Previous page"
 
-#: src/pages/upstream-llm/fields.tsx:149
+#: src/pages/upstream-llm/fields.tsx:155
 #: src/pages/upstream-llm/index.tsx:371
 #: src/pages/upstream-llm/index.tsx:433
 #: src/pages/upstream-llm/view-dialog.tsx:70
@@ -407,7 +411,7 @@ msgstr "Session expired, please sign in again"
 msgid "Setting"
 msgstr "Setting"
 
-#: src/pages/upstream-llm/fields.tsx:205
+#: src/pages/upstream-llm/fields.tsx:225
 msgid "Show API key"
 msgstr "Show API key"
 

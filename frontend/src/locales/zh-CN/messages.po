@@ -12,7 +12,7 @@ msgstr ""
 msgid "Actions"
 msgstr "操作"
 
-#: src/pages/upstream-llm/fields.tsx:190
+#: src/pages/upstream-llm/fields.tsx:210
 #: src/pages/upstream-llm/view-dialog.tsx:76
 msgid "API Key"
 msgstr "API 密钥"
@@ -27,7 +27,7 @@ msgstr "确定要删除上游 LLM「{0}」吗？此操作不可撤销。"
 msgid "Are you sure you want to delete the virtual key \"{0}\"? This action cannot be undone."
 msgstr "确定要删除密钥「{0}」吗？此操作不可撤销。"
 
-#: src/pages/upstream-llm/model-field.tsx:72
+#: src/pages/upstream-llm/model-field.tsx:74
 msgid "Auto-fetch"
 msgstr "自动获取"
 
@@ -39,7 +39,7 @@ msgstr "留空时自动生成"
 msgid "Back to home"
 msgstr "返回首页"
 
-#: src/pages/upstream-llm/fields.tsx:175
+#: src/pages/upstream-llm/fields.tsx:181
 #: src/pages/upstream-llm/view-dialog.tsx:73
 msgid "Base URL"
 msgstr "基础 URL"
@@ -198,7 +198,7 @@ msgstr "启用"
 msgid "Enter a whole number of at least {MIN_TOKEN_TTL} seconds."
 msgstr "请输入不小于 {MIN_TOKEN_TTL} 的整数秒数。"
 
-#: src/pages/upstream-llm/model-field.tsx:51
+#: src/pages/upstream-llm/model-field.tsx:53
 msgid "Failed to fetch models"
 msgstr "获取模型失败"
 
@@ -214,11 +214,11 @@ msgstr "加载上游 LLM 失败。"
 msgid "Failed to load virtual keys."
 msgstr "加载虚拟密钥失败。"
 
-#: src/pages/upstream-llm/fields.tsx:185
+#: src/pages/upstream-llm/fields.tsx:194
 msgid "Final URL: {finalUrl}"
 msgstr "最终地址：{finalUrl}"
 
-#: src/pages/upstream-llm/fields.tsx:205
+#: src/pages/upstream-llm/fields.tsx:225
 msgid "Hide API key"
 msgstr "隐藏 API 密钥"
 
@@ -271,12 +271,16 @@ msgid "Login token"
 msgstr "登录令牌"
 
 #: src/pages/upstream-llm/index.tsx:436
-#: src/pages/upstream-llm/model-field.tsx:62
+#: src/pages/upstream-llm/model-field.tsx:64
 #: src/pages/upstream-llm/view-dialog.tsx:82
 msgid "Model"
 msgstr "模型"
 
-#: src/pages/upstream-llm/fields.tsx:138
+#: src/pages/upstream-llm/fields.tsx:198
+msgid "Model URL:"
+msgstr "模型 URL："
+
+#: src/pages/upstream-llm/fields.tsx:144
 #: src/pages/upstream-llm/index.tsx:430
 #: src/pages/upstream-llm/view-dialog.tsx:69
 #: src/pages/virtual-keys/create-dialog.tsx:60
@@ -336,7 +340,7 @@ msgstr "每页"
 msgid "Previous page"
 msgstr "上一页"
 
-#: src/pages/upstream-llm/fields.tsx:149
+#: src/pages/upstream-llm/fields.tsx:155
 #: src/pages/upstream-llm/index.tsx:371
 #: src/pages/upstream-llm/index.tsx:433
 #: src/pages/upstream-llm/view-dialog.tsx:70
@@ -407,7 +411,7 @@ msgstr "登录已过期，请重新登录"
 msgid "Setting"
 msgstr "设置"
 
-#: src/pages/upstream-llm/fields.tsx:205
+#: src/pages/upstream-llm/fields.tsx:225
 msgid "Show API key"
 msgstr "显示 API 密钥"
 

@@ -13,30 +13,32 @@ import { MAX_MODEL_LENGTH, type UpstreamLlmProvider } from "./api.ts"
 import { fetchProviderModels } from "./models.ts"
 
 /**
- * Model input with an "Auto-fetch" button: requests `<baseUrl>/models` from
- * the provider in the browser, then turns the input into a filtered dropdown
- * of the returned ids. The typed value is never discarded on failure.
+ * Model input with an "Auto-fetch" button: requests the form's Model URL
+ * (`<baseUrl>/models` unless edited) from the provider in the browser, then
+ * turns the input into a filtered dropdown of the returned ids. The typed
+ * value is never discarded on failure.
  */
 export function ModelField({
   id,
   value,
   onChange,
   provider,
-  baseUrl,
+  modelsUrl,
   apiKey,
 }: {
   id: string
   value: string
   onChange: (value: string) => void
   provider: UpstreamLlmProvider
-  baseUrl: string
+  /** URL queried by Auto-fetch. */
+  modelsUrl: string
   apiKey: string
 }) {
   const { i18n } = useLingui()
   const [models, setModels] = useState<string[]>([])
   const [fetching, setFetching] = useState(false)
   const [open, setOpen] = useState(false)
-  const canFetch = baseUrl.trim() !== "" && apiKey.trim() !== "" && !fetching
+  const canFetch = modelsUrl.trim() !== "" && apiKey.trim() !== "" && !fetching
 
   async function handleFetch() {
     if (!canFetch) {
@@ -44,7 +46,7 @@ export function ModelField({
     }
     setFetching(true)
     try {
-      setModels(await fetchProviderModels(provider, baseUrl, apiKey))
+      setModels(await fetchProviderModels(provider, modelsUrl, apiKey))
       setOpen(true)
     } catch {
       // Keep the input and any previously fetched suggestions untouched.
