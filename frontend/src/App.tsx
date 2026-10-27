@@ -7,6 +7,7 @@ import { routes } from "@/lib/routes"
 import { DashboardPage } from "@/pages/dashboard/index.tsx"
 import { LoginPage } from "@/pages/login/index.tsx"
 import { NotFoundPage } from "@/pages/not-found/index.tsx"
+import { RouterPoliciesPage } from "@/pages/router-policy/index.tsx"
 import { SettingsPage } from "@/pages/settings/index.tsx"
 import { UpstreamLlmsPage } from "@/pages/upstream-llm/index.tsx"
 import { VirtualKeysPage } from "@/pages/virtual-keys/index.tsx"
@@ -27,6 +28,10 @@ export function App() {
           <Route path={routes.dashboard} element={<DashboardPage />} />
           <Route path={routes.virtualKeys} element={<VirtualKeysPage />} />
           <Route path={routes.upstreamLlms} element={<UpstreamLlmsPage />} />
+          <Route
+            path={routes.routerPolicies}
+            element={<RouterPoliciesPage />}
+          />
           <Route path={routes.setting} element={<SettingsPage />} />
           {authed && <Route path="*" element={<NotFoundPage />} />}
         </Route>

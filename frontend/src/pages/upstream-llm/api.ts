@@ -1,4 +1,4 @@
-import { ApiError, apiRequest } from "@/lib/api"
+import { apiRequest } from "@/lib/api"
 
 /** Provider flavors accepted by the backend. */
 export const PROVIDERS = ["openai", "anthropic"] as const
@@ -10,9 +10,6 @@ export const PROVIDER_LABELS: Record<UpstreamLlmProvider, string> = {
   openai: "OpenAI",
   anthropic: "Anthropic",
 }
-
-/** `last_error` of an upstream that has never been tested. */
-export const UNKNOWN_LAST_ERROR = "Unknown"
 
 /** One upstream LLM as returned by the backend (snake_case, no renames). */
 export type UpstreamLlmData = {
@@ -132,11 +129,7 @@ export function updateUpstreamLlm(id: string, values: UpstreamLlmUpdateInput) {
 }
 
 /** Failure reason carried by a failed test, when the backend attached one. */
-export function testFailureReason(error: unknown) {
-  return error instanceof ApiError && typeof error.data === "string"
-    ? error.data
-    : undefined
-}
+export { apiErrorDetail as testFailureReason } from "@/lib/api"
 
 /**
  * Test an upstream LLM with the backend's probe prompt; the outcome is stored

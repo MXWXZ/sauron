@@ -55,7 +55,7 @@ There is no migration CLI binary yet (`migration` is a library-only crate). Pend
 
 ### HTTP/API layer
 
-Each resource lives in `src/core/<resource>/` (currently `auth`, `setting`, `virtual_key`, `upstream_llm`) with the same four-file split:
+Each resource lives in `src/core/<resource>/` (currently `auth`, `router_policy`, `setting`, `virtual_key`, `upstream_llm`) with the same four-file split:
 
 - `mod.rs` — request/response DTOs (`serde` + `validator`), response types built with `#[partial_entity(entity::Model)]`, module-level constants
 - `api.rs` — actix handlers; extract `Json`/`Query` via `actix_web_validator`, call the service, map domain errors to responses, log and return with macros
@@ -86,7 +86,7 @@ When adding or changing config options, update all three in sync:
 
 - PostgreSQL 18 via `docker-compose.yml`. The image superuser is `postgres`; the low-privilege app user is created on first init by `volume/postgres/init-app-user.sh`, which deliberately has no shebang line (see comments in the script — bind-mount exec quirk). Don't "fix" this.
 - Migrations use `sea-orm-migration` 2.0 (`sqlx-postgres`, `runtime-tokio-rustls`) in `migration/`. Each migration is a module registered in `Migrator::migrations()` (`migration/src/lib.rs`); naming: `m<YYYYMMDD>_<seq>_<description>.rs`. During early development the schema is still folded into `m20260924_000001_init.rs`; editing an already-applied init migration does not change an existing dev database — reset it (or apply the equivalent `ALTER`) to pick up schema changes.
-- Tables: `settings` (uuid pk, unique `name`, text `value`, timestamps; stores admin credentials, `auth.token_ttl`), `virtual_keys` (uuid pk, unique `name` and `key`, `enable`, timestamps), `upstream_llms` (uuid pk, unique `name`, `provider`, `model`, `base_url`, `api_key`, `enable`, nullable `last_error` (default `Unknown`), timestamps).
+- Tables: `settings` (uuid pk, unique `name`, text `value`, timestamps; stores admin credentials, `auth.token_ttl`), `virtual_keys` (uuid pk, unique `name` and `key`, `enable`, timestamps), `upstream_llms` (uuid pk, unique `name`, `provider`, `model`, `base_url`, `api_key`, `enable`, nullable `last_error` (default `Unknown`), timestamps), `router_policies` (uuid pk, unique `name`, unique `priority`, CEL `condition` and `policy` strings, `enable` (default true), nullable `last_error` (default `Unknown`), `continue` (default false), timestamps).
 - Entities live in `src/core/entity/` and use `actix-cloud-extra` macros: `#[entity_id(HyUuid::new())]` (uuid primary keys), `#[entity_timestamp]` (fills `created_at`/`updated_at` on insert/update), `#[entity_behavior]`, and `#[sea_orm::model]` for `ModelEx` relation helpers. Enums stored in varchar columns use `DeriveActiveEnum` (e.g. `Provider` with lowercase values `openai`/`anthropic`, mirrored by serde).
 - Postgres has no unsigned integers: SeaORM decodes `u32` through `i32`, so columns for `Option<u32>` fields must be `integer`/`integer_null` (INT4), not `unsigned_null` (which becomes `bigint`).
 

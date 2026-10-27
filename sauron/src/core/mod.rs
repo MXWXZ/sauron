@@ -4,6 +4,7 @@ use crate::api::{new_admin_checker, new_guest_checker};
 
 pub mod auth;
 pub mod entity;
+pub mod router_policy;
 pub mod setting;
 pub mod upstream_llm;
 pub mod virtual_key;
@@ -25,6 +26,41 @@ pub fn new_api() -> Vec<Router> {
         Router {
             path: "/settings".into(),
             route: web::put().to(setting::api::update_settings),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/router-policies".into(),
+            route: web::get().to(router_policy::api::get_router_policies),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/router-policies".into(),
+            route: web::post().to(router_policy::api::create_router_policy),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/router-policies/batch-delete".into(),
+            route: web::post().to(router_policy::api::batch_delete_router_policies),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/router-policies/check-cel".into(),
+            route: web::post().to(router_policy::api::check_router_policy_cel),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/router-policies/{id}".into(),
+            route: web::get().to(router_policy::api::get_router_policy),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/router-policies/{id}".into(),
+            route: web::patch().to(router_policy::api::update_router_policy),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/router-policies/{id}".into(),
+            route: web::delete().to(router_policy::api::delete_router_policy),
             checker: admin.clone(),
         },
         Router {

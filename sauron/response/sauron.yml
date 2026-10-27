@@ -16,3 +16,12 @@ UpstreamLlmNameExists:
 UpstreamLlmTestFailed:
   code: 3002
   message: "response.upstream_llm.test_failed"
+RouterPolicyNameExists:
+  code: 4001
+  message: "response.router_policy.name_exists"
+RouterPolicyPriorityExists:
+  code: 4002
+  message: "response.router_policy.priority_exists"
+RouterPolicyInvalidCel:
+  code: 4003
+  message: "response.router_policy.invalid_cel"

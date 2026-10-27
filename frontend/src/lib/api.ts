@@ -29,6 +29,13 @@ export class ApiError extends Error {
   }
 }
 
+/** String detail attached to a business error, when the backend sent one. */
+export function apiErrorDetail(error: unknown) {
+  return error instanceof ApiError && typeof error.data === "string"
+    ? error.data
+    : undefined
+}
+
 function getToken() {
   return localStorage.getItem(TOKEN_KEY)
 }

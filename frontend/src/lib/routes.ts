@@ -7,5 +7,6 @@ export const routes = {
   dashboard: "/dashboard",
   virtualKeys: "/virtual-keys",
   upstreamLlms: "/upstream-llms",
+  routerPolicies: "/router-policies",
   setting: "/setting",
 } as const

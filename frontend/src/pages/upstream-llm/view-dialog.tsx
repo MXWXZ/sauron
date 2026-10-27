@@ -5,6 +5,7 @@ import { useEffect } from "react"
 import { CopyButton } from "@/components/copy-button.tsx"
 import { DetailField } from "@/components/detail-field.tsx"
 import { KeyValue } from "@/components/key-value.tsx"
+import { StatusCell } from "@/components/status-cell.tsx"
 import { Badge } from "@/components/ui/badge"
 import {
   Dialog,
@@ -19,7 +20,6 @@ import {
   type UpstreamLlmData,
 } from "./api.ts"
 import { ProviderBadge } from "./provider-badge.tsx"
-import { StatusCell } from "./status-cell.tsx"
 
 /**
  * Read-only upstream-LLM detail dialog: renders the list row immediately and

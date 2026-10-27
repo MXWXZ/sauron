@@ -8,3 +8,7 @@ response:
   upstream_llm:
     name_exists: "上游 LLM 名称已存在"
     test_failed: "上游 LLM 测试失败"
+  router_policy:
+    name_exists: "路由策略名称已存在"
+    priority_exists: "路由策略优先级已存在"
+    invalid_cel: "CEL 表达式无效"

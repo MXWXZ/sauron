@@ -4,6 +4,7 @@ import {
   Bot,
   KeyRound,
   LayoutDashboard,
+  Route,
   Settings,
   type LucideIcon,
 } from "lucide-react"
@@ -32,6 +33,11 @@ export const navMain: NavItem[] = [
     title: msg`Upstream LLM`,
     url: routes.upstreamLlms,
     icon: Bot,
+  },
+  {
+    title: msg`Router Policy`,
+    url: routes.routerPolicies,
+    icon: Route,
   },
   {
     title: msg`Setting`,

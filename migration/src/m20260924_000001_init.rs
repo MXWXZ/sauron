@@ -36,6 +36,21 @@ enum UpstreamLlms {
     UpdatedAt,
 }
 
+#[derive(DeriveIden)]
+enum RouterPolicies {
+    Table,
+    ID,
+    Name,
+    Priority,
+    Condition,
+    Policy,
+    Enable,
+    LastError,
+    Continue,
+    CreatedAt,
+    UpdatedAt,
+}
+
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
@@ -87,10 +102,31 @@ impl MigrationTrait for Migration {
                     .to_owned(),
             )
             .await?;
+        manager
+            .create_table(
+                Table::create()
+                    .table(RouterPolicies::Table)
+                    .if_not_exists()
+                    .col(pk_uuid(RouterPolicies::ID))
+                    .col(string_len_uniq(RouterPolicies::Name, 256))
+                    .col(integer_uniq(RouterPolicies::Priority))
+                    .col(string(RouterPolicies::Condition))
+                    .col(string(RouterPolicies::Policy))
+                    .col(boolean(RouterPolicies::Enable).default(true))
+                    .col(string_null(RouterPolicies::LastError).default("Unknown"))
+                    .col(boolean(RouterPolicies::Continue).default(false))
+                    .col(timestamp_with_time_zone(RouterPolicies::CreatedAt))
+                    .col(timestamp_with_time_zone(RouterPolicies::UpdatedAt))
+                    .to_owned(),
+            )
+            .await?;
         Ok(())
     }
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .drop_table(Table::drop().table(RouterPolicies::Table).to_owned())
+            .await?;
         manager
             .drop_table(Table::drop().table(UpstreamLlms::Table).to_owned())
             .await?;
