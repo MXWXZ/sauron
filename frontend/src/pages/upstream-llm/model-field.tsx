@@ -1,120 +1,182 @@
-import { Autocomplete } from "@base-ui/react/autocomplete"
 import { msg } from "@lingui/core/macro"
 import { Trans, useLingui } from "@lingui/react/macro"
-import { Sparkles } from "lucide-react"
-import { useState } from "react"
+import { Plus, Sparkles } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { Field, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import { Field, FieldTitle } from "@/components/ui/field"
+import { InputGroup } from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
-import { MAX_MODEL_LENGTH, type UpstreamLlmProvider } from "./api.ts"
+import {
+  type UpstreamLlmModelSchema,
+  type UpstreamLlmModelSchemas,
+  type UpstreamLlmProvider,
+} from "./api.ts"
+import { ModelBadges } from "./model-badges.tsx"
+import { ModelSchemaDialog } from "./model-schema-dialog.tsx"
 import { fetchProviderModels } from "./models.ts"
 
 /**
- * Model input with an "Auto-fetch" button: requests the form's Model URL
- * (`<baseUrl>/models` unless edited) from the provider in the browser, then
- * turns the input into a filtered dropdown of the returned ids. The typed
- * value is never discarded on failure.
+ * Model badge box with "New" and "Auto-fetch" buttons: requests the form's
+ * Model URL (`<baseUrl>/models` unless edited) from the provider in the
+ * browser, merges every returned entry into the model schema, and renders each
+ * model id as a badge. Existing badges survive a fetch, open the schema editor
+ * when clicked, and can be removed individually; New opens the same editor
+ * with the provider's default template.
  */
 export function ModelField({
   id,
-  value,
+  schema,
   onChange,
   provider,
   modelsUrl,
   apiKey,
 }: {
   id: string
-  value: string
-  onChange: (value: string) => void
+  schema: UpstreamLlmModelSchemas
+  onChange: (schema: UpstreamLlmModelSchemas) => void
   provider: UpstreamLlmProvider
   /** URL queried by Auto-fetch. */
   modelsUrl: string
   apiKey: string
 }) {
   const { i18n } = useLingui()
-  const [models, setModels] = useState<string[]>([])
   const [fetching, setFetching] = useState(false)
-  const [open, setOpen] = useState(false)
+  const abortRef = useRef<AbortController | null>(null)
+  const [editorOpen, setEditorOpen] = useState(false)
+  // Id of the badge being edited; `null` opens an empty "new model" form.
+  const [editingId, setEditingId] = useState<string | null>(null)
+  // Bumped on every open so the dialog remounts with fresh state.
+  const [editorVersion, setEditorVersion] = useState(0)
   const canFetch = modelsUrl.trim() !== "" && apiKey.trim() !== "" && !fetching
+  const models = Object.keys(schema)
+
+  // Abort an in-flight fetch when the field unmounts (a provider or Model URL
+  // change remounts it), so stale results never reach the new schema.
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort()
+      abortRef.current = null
+    }
+  }, [])
 
   async function handleFetch() {
     if (!canFetch) {
       return
     }
+    const controller = new AbortController()
+    abortRef.current = controller
     setFetching(true)
     try {
-      setModels(await fetchProviderModels(provider, modelsUrl, apiKey))
-      setOpen(true)
+      const fetched = await fetchProviderModels(
+        provider,
+        modelsUrl,
+        apiKey,
+        controller.signal
+      )
+      if (controller.signal.aborted) {
+        return
+      }
+      // Merge rather than replace: same ids get the fresh schema, new ids are
+      // appended, and ids missing from this response stay untouched.
+      const next = { ...schema }
+      for (const model of fetched) {
+        next[model.id] = model
+      }
+      onChange(next)
     } catch {
-      // Keep the input and any previously fetched suggestions untouched.
-      toast.add({ title: i18n._(msg`Failed to fetch models`), type: "error" })
+      if (!controller.signal.aborted) {
+        toast.add({ title: i18n._(msg`Failed to fetch models`), type: "error" })
+      }
     } finally {
-      setFetching(false)
+      if (abortRef.current === controller) {
+        abortRef.current = null
+        setFetching(false)
+      }
     }
   }
 
+  /** Open the schema dialog with the provider template or an existing badge. */
+  function openEditor(model: string | null) {
+    setEditingId(model)
+    setEditorVersion((v) => v + 1)
+    setEditorOpen(true)
+  }
+
+  /** Insert or replace one schema; a changed id renames its map key. */
+  function handleSchemaSubmit(
+    nextId: string,
+    nextSchema: UpstreamLlmModelSchema
+  ) {
+    const next = { ...schema }
+    if (editingId !== null && editingId !== nextId) {
+      delete next[editingId]
+    }
+    next[nextId] = nextSchema
+    onChange(next)
+  }
+
   return (
-    <Field>
-      {/* The action sits on the label row, right-aligned. */}
-      <div className="flex items-center justify-between gap-2">
-        <FieldLabel htmlFor={id}>
-          <Trans>Model</Trans>
-        </FieldLabel>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={!canFetch}
-          onClick={handleFetch}
-        >
-          {fetching ? <Spinner /> : <Sparkles />}
-          <Trans>Auto-fetch</Trans>
-        </Button>
-      </div>
-      <Autocomplete.Root
-        items={models}
-        value={value}
-        onValueChange={onChange}
-        open={open}
-        onOpenChange={setOpen}
-        openOnInputClick
-        autoHighlight
-      >
-        <Autocomplete.Input
-          id={id}
-          maxLength={MAX_MODEL_LENGTH}
-          render={<Input className="font-mono" />}
-        />
-        {models.length > 0 && (
-          <Autocomplete.Portal>
-            <Autocomplete.Positioner
-              side="bottom"
-              sideOffset={4}
-              align="start"
-              // Keep the list below the input instead of flipping upward.
-              collisionAvoidance={{ side: "shift", fallbackAxisSide: "none" }}
-              className="isolate z-50"
+    <>
+      <Field>
+        {/* The actions sit on the label row, right-aligned. */}
+        <div className="flex items-center justify-between gap-2">
+          <FieldTitle id={`${id}-label`} required>
+            <Trans>Model</Trans>
+          </FieldTitle>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => openEditor(null)}
             >
-              <Autocomplete.Popup className="max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-empty:hidden data-[side=bottom]:slide-in-from-top-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95">
-                <Autocomplete.List>
-                  {(model: string) => (
-                    <Autocomplete.Item
-                      key={model}
-                      value={model}
-                      className="cursor-default truncate rounded-md px-2 py-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
-                    >
-                      {model}
-                    </Autocomplete.Item>
-                  )}
-                </Autocomplete.List>
-              </Autocomplete.Popup>
-            </Autocomplete.Positioner>
-          </Autocomplete.Portal>
-        )}
-      </Autocomplete.Root>
-    </Field>
+              <Plus />
+              <Trans>New</Trans>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!canFetch}
+              onClick={handleFetch}
+            >
+              {fetching ? <Spinner /> : <Sparkles />}
+              <Trans>Auto-fetch</Trans>
+            </Button>
+          </div>
+        </div>
+        <InputGroup
+          aria-labelledby={`${id}-label`}
+          className="h-auto min-h-8 flex-wrap gap-1.5 px-2 py-1 text-base md:text-sm"
+        >
+          {models.length > 0 ? (
+            <ModelBadges
+              models={models}
+              onEdit={openEditor}
+              onRemove={(model) => {
+                const next = { ...schema }
+                delete next[model]
+                onChange(next)
+              }}
+            />
+          ) : (
+            <span className="text-muted-foreground">
+              <Trans>No models fetched yet</Trans>
+            </span>
+          )}
+        </InputGroup>
+      </Field>
+      <ModelSchemaDialog
+        key={editorVersion}
+        open={editorOpen}
+        onOpenChange={setEditorOpen}
+        provider={provider}
+        initialId={editingId ?? undefined}
+        modelSchema={schema}
+        onSubmit={handleSchemaSubmit}
+      />
+    </>
   )
 }

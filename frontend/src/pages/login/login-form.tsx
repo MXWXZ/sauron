@@ -81,7 +81,7 @@ export function LoginForm({ className }: { className?: string }) {
           >
             <FieldGroup>
               <Field>
-                <FieldLabel htmlFor="username">
+                <FieldLabel htmlFor="username" required>
                   <Trans>Username</Trans>
                 </FieldLabel>
                 <Input
@@ -94,7 +94,7 @@ export function LoginForm({ className }: { className?: string }) {
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor="password">
+                <FieldLabel htmlFor="password" required>
                   <Trans>Password</Trans>
                 </FieldLabel>
                 <InputGroup>

@@ -3,7 +3,7 @@ use actix_cloud_extra::{HyUuid, macros::partial_entity};
 use serde::{Deserialize, Serialize};
 use validator::Validate;
 
-use crate::core::entity::upstream_llms::{self, Provider};
+use crate::core::entity::upstream_llms::{self, ModelSchemas, Provider};
 
 pub mod api;
 mod repo;
@@ -23,14 +23,48 @@ pub struct UpstreamLlmRespData {
     pub id: HyUuid,
     pub name: String,
     pub provider: Provider,
-    pub model: String,
     pub base_url: String,
     pub api_key: String,
     pub enable: bool,
     /// Error of the most recent test, `None` when it succeeded.
     pub last_error: Option<String>,
+    /// Model schemas supported by the upstream.
+    pub model_schema: ModelSchemas,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+/// Upstream LLM list item returned to the frontend.
+///
+/// Omits `base_url`, `api_key` and `model_schema`; only the model ids (the
+/// keys of `model_schema`) are returned, as `models`.
+#[derive(Debug, Serialize)]
+pub struct UpstreamLlmListRespData {
+    pub id: HyUuid,
+    pub name: String,
+    pub provider: Provider,
+    /// Model ids supported by the upstream.
+    pub models: Vec<String>,
+    pub enable: bool,
+    /// Error of the most recent test, `None` when it succeeded.
+    pub last_error: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+impl From<upstream_llms::Model> for UpstreamLlmListRespData {
+    fn from(val: upstream_llms::Model) -> Self {
+        Self {
+            id: val.id,
+            name: val.name,
+            provider: val.provider,
+            models: val.model_schema.0.keys().cloned().collect(),
+            enable: val.enable,
+            last_error: val.last_error,
+            created_at: val.created_at,
+            updated_at: val.updated_at,
+        }
+    }
 }
 
 /// Optional filters accepted by `GET /upstream-llms`.
@@ -57,17 +91,25 @@ pub struct UpstreamLlmBatchDeleteReqData {
     pub ids: Vec<HyUuid>,
 }
 
+/// Upstream LLM test payload accepted by `POST /upstream-llms/{id}/test`.
+#[derive(Debug, Validate, Deserialize)]
+pub struct UpstreamLlmTestReqData {
+    /// Model id to test, as a key of the upstream model schemas.
+    #[validate(length(min = 1, max = MAX_LEN))]
+    pub model: String,
+}
+
 /// Upstream LLM accepted by `POST /upstream-llms`.
 #[derive(Debug, Validate, Deserialize)]
 pub struct UpstreamLlmCreateReqData {
     #[validate(length(min = 1, max = MAX_LEN))]
     pub name: String,
     pub provider: Provider,
-    #[validate(length(min = 1, max = MAX_LEN))]
-    pub model: String,
+    /// Model schemas supported by the upstream.
+    pub model_schema: ModelSchemas,
     #[validate(length(min = 1, max = MAX_URL_LEN))]
     pub base_url: String,
-    #[validate(length(min = 1))]
+    /// API key; may be empty.
     pub api_key: String,
 }
 
@@ -79,11 +121,11 @@ pub struct UpstreamLlmUpdateReqData {
     #[validate(length(min = 1, max = MAX_LEN))]
     pub name: Option<String>,
     pub provider: Option<Provider>,
-    #[validate(length(min = 1, max = MAX_LEN))]
-    pub model: Option<String>,
+    /// Model schemas supported by the upstream.
+    pub model_schema: Option<ModelSchemas>,
     #[validate(length(min = 1, max = MAX_URL_LEN))]
     pub base_url: Option<String>,
-    #[validate(length(min = 1))]
+    /// API key; may be empty.
     pub api_key: Option<String>,
     pub enable: Option<bool>,
 }

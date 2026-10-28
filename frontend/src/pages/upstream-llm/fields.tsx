@@ -29,6 +29,7 @@ import {
   PROVIDER_LABELS,
   type UpstreamLlmCreateInput,
   type UpstreamLlmData,
+  type UpstreamLlmModelSchemas,
   type UpstreamLlmProvider,
   type UpstreamLlmUpdateInput,
 } from "./api.ts"
@@ -39,7 +40,10 @@ import { chatEndpointUrl, modelsEndpointUrl } from "./models.ts"
 export type UpstreamLlmDraft = {
   name: string
   provider: UpstreamLlmProvider
-  model: string
+  modelSchema: UpstreamLlmModelSchemas
+  /** Set when the user edits the badge box; a background detail refetch
+   *  replaces the schema object and must not count as a user change. */
+  modelSchemaDirty: boolean
   baseUrl: string
   apiKey: string
 }
@@ -49,7 +53,8 @@ export function cloneDraft(llm: UpstreamLlmData): UpstreamLlmDraft {
   return {
     name: "",
     provider: llm.provider,
-    model: llm.model,
+    modelSchema: llm.model_schema,
+    modelSchemaDirty: false,
     baseUrl: llm.base_url,
     apiKey: llm.api_key,
   }
@@ -57,23 +62,22 @@ export function cloneDraft(llm: UpstreamLlmData): UpstreamLlmDraft {
 
 /**
  * Build the create payload from the draft, or `null` while required fields are
- * missing.
+ * missing. At least one model is required; the API key may be empty.
  */
 export function draftToCreateInput(
   draft: UpstreamLlmDraft
 ): UpstreamLlmCreateInput | null {
   if (
     draft.name === "" ||
-    draft.model === "" ||
-    draft.baseUrl === "" ||
-    draft.apiKey === ""
+    Object.keys(draft.modelSchema).length === 0 ||
+    draft.baseUrl === ""
   ) {
     return null
   }
   return {
     name: draft.name,
     provider: draft.provider,
-    model: draft.model,
+    model_schema: draft.modelSchema,
     base_url: draft.baseUrl,
     api_key: draft.apiKey,
   }
@@ -87,7 +91,11 @@ export function draftToUpdateInput(
   draft: UpstreamLlmDraft,
   llm: UpstreamLlmData
 ): UpstreamLlmUpdateInput | null {
-  if (draft.name === "" || draft.model === "" || draft.baseUrl === "") {
+  if (
+    draft.name === "" ||
+    Object.keys(draft.modelSchema).length === 0 ||
+    draft.baseUrl === ""
+  ) {
     return null
   }
   const input: UpstreamLlmUpdateInput = {}
@@ -97,8 +105,8 @@ export function draftToUpdateInput(
   if (draft.provider !== llm.provider) {
     input.provider = draft.provider
   }
-  if (draft.model !== llm.model) {
-    input.model = draft.model
+  if (draft.modelSchemaDirty) {
+    input.model_schema = draft.modelSchema
   }
   if (draft.baseUrl !== llm.base_url) {
     input.base_url = draft.baseUrl
@@ -140,18 +148,19 @@ export function UpstreamLlmFields({
   return (
     <FieldGroup className="gap-4 pt-4">
       <Field>
-        <FieldLabel htmlFor={`${id}-name`}>
+        <FieldLabel htmlFor={`${id}-name`} required>
           <Trans>Name</Trans>
         </FieldLabel>
         <Input
           id={`${id}-name`}
           maxLength={MAX_NAME_LENGTH}
+          aria-required
           value={draft.name}
           onChange={(e) => onChange({ name: e.target.value })}
         />
       </Field>
       <Field>
-        <FieldLabel htmlFor={`${id}-provider`}>
+        <FieldLabel htmlFor={`${id}-provider`} required>
           <Trans>Provider</Trans>
         </FieldLabel>
         <Select
@@ -164,7 +173,7 @@ export function UpstreamLlmFields({
             }
           }}
         >
-          <SelectTrigger id={`${id}-provider`} className="w-full">
+          <SelectTrigger id={`${id}-provider`} className="w-full" aria-required>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -177,13 +186,14 @@ export function UpstreamLlmFields({
         </Select>
       </Field>
       <Field>
-        <FieldLabel htmlFor={`${id}-base-url`}>
+        <FieldLabel htmlFor={`${id}-base-url`} required>
           <Trans>Base URL</Trans>
         </FieldLabel>
         <Input
           id={`${id}-base-url`}
           className="font-mono"
           maxLength={MAX_BASE_URL_LENGTH}
+          aria-required
           value={draft.baseUrl}
           onChange={(e) => {
             onChange({ baseUrl: e.target.value })
@@ -231,12 +241,14 @@ export function UpstreamLlmFields({
         </InputGroup>
       </Field>
       <ModelField
-        // Fetched models belong to one provider + Model URL; remount to drop
-        // stale suggestions when either changes.
+        // Fetched schemas belong to one provider + Model URL; remount to abort
+        // an in-flight fetch and reset its state when either changes.
         key={`${draft.provider}|${modelsUrl}`}
         id={`${id}-model`}
-        value={draft.model}
-        onChange={(model) => onChange({ model })}
+        schema={draft.modelSchema}
+        onChange={(modelSchema) =>
+          onChange({ modelSchema, modelSchemaDirty: true })
+        }
         provider={draft.provider}
         modelsUrl={modelsUrl}
         apiKey={effectiveApiKey}

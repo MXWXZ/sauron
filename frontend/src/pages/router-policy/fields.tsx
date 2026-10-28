@@ -126,12 +126,14 @@ function CelField({
   label,
   value,
   onChange,
+  required = false,
   quickAdd = false,
 }: {
   id: string
   label: ReactNode
   value: string
   onChange: (value: string) => void
+  required?: boolean
   /** Show the statement builder above the textarea (condition field only). */
   quickAdd?: boolean
 }) {
@@ -185,7 +187,9 @@ function CelField({
     <Field>
       {/* The action sits on the label row, right-aligned. */}
       <div className="flex items-center justify-between gap-2">
-        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        <FieldLabel htmlFor={id} required={required}>
+          {label}
+        </FieldLabel>
         <Button
           type="button"
           variant="outline"
@@ -204,6 +208,7 @@ function CelField({
         className="min-h-24 font-mono text-xs"
         value={value}
         placeholder={i18n._(msg`CEL expression`)}
+        aria-required={required}
         onChange={(event) => onChange(event.target.value)}
         onFocus={() => {
           hasFocusedRef.current = true
@@ -231,18 +236,19 @@ export function RouterPolicyFields({
   return (
     <FieldGroup className="gap-4 pt-4">
       <Field>
-        <FieldLabel htmlFor={`${id}-name`}>
+        <FieldLabel htmlFor={`${id}-name`} required>
           <Trans>Name</Trans>
         </FieldLabel>
         <Input
           id={`${id}-name`}
           maxLength={MAX_NAME_LENGTH}
+          aria-required
           value={draft.name}
           onChange={(e) => onChange({ name: e.target.value })}
         />
       </Field>
       <Field data-invalid={priorityInvalid}>
-        <FieldLabel htmlFor={`${id}-priority`}>
+        <FieldLabel htmlFor={`${id}-priority`} required>
           <Trans>Priority</Trans>
         </FieldLabel>
         <Input
@@ -267,6 +273,7 @@ export function RouterPolicyFields({
         label={<Trans>Trigger condition</Trans>}
         value={draft.condition}
         onChange={(condition) => onChange({ condition })}
+        required
         quickAdd
       />
       <CelField
@@ -274,6 +281,7 @@ export function RouterPolicyFields({
         label={<Trans>Policy</Trans>}
         value={draft.policy}
         onChange={(policy) => onChange({ policy })}
+        required
       />
       <Field orientation="horizontal">
         <FieldContent>

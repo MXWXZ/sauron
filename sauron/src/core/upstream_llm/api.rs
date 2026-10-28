@@ -14,7 +14,8 @@ use crate::{
     api::Sauron,
     core::upstream_llm::{
         UpstreamLlmBatchDeleteReqData, UpstreamLlmCreateReqData, UpstreamLlmListQuery,
-        UpstreamLlmRespData, UpstreamLlmUpdateReqData,
+        UpstreamLlmListRespData, UpstreamLlmRespData, UpstreamLlmTestReqData,
+        UpstreamLlmUpdateReqData,
         service::{UpstreamLlmService, UpstreamLlmServiceError},
     },
     finish, finish_created, finish_data, finish_err, finish_ok,
@@ -30,7 +31,7 @@ pub async fn get_upstream_llms(
         .await?;
     finish_data!(PageData::new((
         data.into_iter()
-            .map(UpstreamLlmRespData::from)
+            .map(UpstreamLlmListRespData::from)
             .collect::<Vec<_>>(),
         total
     )));
@@ -94,9 +95,13 @@ pub async fn update_upstream_llm(
 
 pub async fn test_upstream_llm(
     path: Path<HyUuid>,
+    data: Json<UpstreamLlmTestReqData>,
     sauron: Data<Sauron>,
 ) -> RspResult<JsonResponse> {
-    let upstream = match UpstreamLlmService::new(&sauron.db.conn).test(*path).await {
+    let upstream = match UpstreamLlmService::new(&sauron.db.conn)
+        .test(*path, data.into_inner().model)
+        .await
+    {
         Ok(upstream) => upstream,
         Err(UpstreamLlmServiceError::NotFound) => finish!(JsonResponse::not_found()),
         Err(e) => return Err(e.into()),

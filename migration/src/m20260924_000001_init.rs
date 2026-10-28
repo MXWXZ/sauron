@@ -27,11 +27,11 @@ enum UpstreamLlms {
     ID,
     Name,
     Provider,
-    Model,
     BaseUrl,
     ApiKey,
     Enable,
     LastError,
+    ModelSchema,
     CreatedAt,
     UpdatedAt,
 }
@@ -92,11 +92,11 @@ impl MigrationTrait for Migration {
                     .col(pk_uuid(UpstreamLlms::ID))
                     .col(string_len_uniq(UpstreamLlms::Name, 256))
                     .col(string_len(UpstreamLlms::Provider, 64))
-                    .col(string_len(UpstreamLlms::Model, 256))
                     .col(string_len(UpstreamLlms::BaseUrl, 2048))
                     .col(string(UpstreamLlms::ApiKey))
                     .col(boolean(UpstreamLlms::Enable).default(true))
                     .col(string_null(UpstreamLlms::LastError).default("Unknown"))
+                    .col(string(UpstreamLlms::ModelSchema))
                     .col(timestamp_with_time_zone(UpstreamLlms::CreatedAt))
                     .col(timestamp_with_time_zone(UpstreamLlms::UpdatedAt))
                     .to_owned(),

@@ -110,7 +110,7 @@ export function SettingsForm({ settings }: { settings: SettingsData }) {
         >
           <FieldGroup>
             <Field data-invalid={invalid}>
-              <FieldLabel htmlFor="token-ttl">
+              <FieldLabel htmlFor="token-ttl" required>
                 <Trans>TTL</Trans>
               </FieldLabel>
               <InputGroup>

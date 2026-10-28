@@ -1,8 +1,19 @@
-import type { UpstreamLlmProvider } from "./api.ts"
+import type { UpstreamLlmModelSchema, UpstreamLlmProvider } from "./api.ts"
 
-/** Minimal shape shared by the OpenAI and Anthropic model-list responses. */
+/** Body of a provider's model-list response. */
 type ProviderModelsResponse = {
-  data?: Array<{ id?: unknown }>
+  data?: unknown
+}
+
+/** Keep only entries that are objects with a non-empty string `id`. */
+function isProviderModel(value: unknown): value is UpstreamLlmModelSchema {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    typeof (value as { id?: unknown }).id === "string" &&
+    (value as { id: string }).id !== ""
+  )
 }
 
 /** Join a provider base URL and an endpoint path. */
@@ -27,18 +38,20 @@ export function modelsEndpointUrl(baseUrl: string) {
 }
 
 /**
- * Fetch the model ids listed by `modelsUrl` (the form's Model URL,
+ * Fetch the model entries listed by `modelsUrl` (the form's Model URL,
  * `<baseUrl>/models` unless edited), directly from the provider rather than
- * through the Sauron backend. Anthropic expects `x-api-key` plus a version
- * header and refuses browser requests unless the direct-browser-access opt-in
- * is sent; OpenAI uses a bearer token. Throws on network/CORS errors, non-2xx
- * responses, or a body without model ids.
+ * through the Sauron backend. Each entry keeps every field of the response so
+ * it can be stored as the model's schema. Anthropic expects `x-api-key` plus a
+ * version header and refuses browser requests unless the
+ * direct-browser-access opt-in is sent; OpenAI uses a bearer token. Throws on
+ * network/CORS errors, non-2xx responses, or a body without model entries.
  */
 export async function fetchProviderModels(
   provider: UpstreamLlmProvider,
   modelsUrl: string,
-  apiKey: string
-): Promise<string[]> {
+  apiKey: string,
+  signal?: AbortSignal
+): Promise<UpstreamLlmModelSchema[]> {
   const key = apiKey.trim()
   const headers: Record<string, string> = { Accept: "application/json" }
   if (provider === "anthropic") {
@@ -50,19 +63,20 @@ export async function fetchProviderModels(
     headers.Authorization = `Bearer ${key}`
   }
   const url = modelsUrl.trim()
-  const response = await fetch(url, { headers })
+  const response = await fetch(url, { headers, signal })
   if (!response.ok) {
     throw new Error(`Failed to fetch models (HTTP ${response.status})`)
   }
   const body = (await response
     .json()
     .catch(() => null)) as ProviderModelsResponse | null
-  const models = (body?.data ?? [])
-    .map((item) => item?.id)
-    .filter((id): id is string => typeof id === "string" && id !== "")
+  const models = Array.isArray(body?.data)
+    ? body.data.filter(isProviderModel)
+    : []
   if (models.length === 0) {
-    throw new Error("The models response contained no model ids")
+    throw new Error("The models response contained no model entries")
   }
-  // Providers normally return unique ids; deduplicate defensively anyway.
-  return [...new Set(models)]
+  // Providers normally return unique ids; if one repeats, keep its last entry
+  // (the latest schema wins).
+  return [...new Map(models.map((model) => [model.id, model])).values()]
 }

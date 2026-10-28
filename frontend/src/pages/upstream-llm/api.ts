@@ -1,3 +1,5 @@
+import { queryOptions } from "@tanstack/react-query"
+
 import { apiRequest } from "@/lib/api"
 
 /** Provider flavors accepted by the backend. */
@@ -11,14 +13,25 @@ export const PROVIDER_LABELS: Record<UpstreamLlmProvider, string> = {
   anthropic: "Anthropic",
 }
 
-/** One upstream LLM as returned by the backend (snake_case, no renames). */
-export type UpstreamLlmData = {
+/**
+ * One model schema: the model id plus every other field returned by the
+ * provider's model-list endpoint.
+ */
+export type UpstreamLlmModelSchema = {
+  id: string
+  [key: string]: unknown
+}
+
+/** Model schemas of an upstream LLM, keyed by model id. */
+export type UpstreamLlmModelSchemas = Record<string, UpstreamLlmModelSchema>
+
+/** One upstream LLM list row; detail-only fields are fetched by id. */
+export type UpstreamLlmListItem = {
   id: string
   name: string
   provider: UpstreamLlmProvider
-  model: string
-  base_url: string
-  api_key: string
+  /** Model ids supported by the upstream. */
+  models: string[]
   enable: boolean
   /** Error of the most recent upstream test; `null` when it succeeded. */
   last_error: string | null
@@ -26,18 +39,36 @@ export type UpstreamLlmData = {
   updated_at: string
 }
 
+/** One upstream LLM as returned by the detail endpoint (snake_case, no renames). */
+export type UpstreamLlmData = {
+  id: string
+  name: string
+  provider: UpstreamLlmProvider
+  base_url: string
+  /** API key; may be empty for providers that need no credentials. */
+  api_key: string
+  enable: boolean
+  /** Error of the most recent upstream test; `null` when it succeeded. */
+  last_error: string | null
+  /** Model schemas supported by the upstream, keyed by model id. */
+  model_schema: UpstreamLlmModelSchemas
+  created_at: string
+  updated_at: string
+}
+
 /** One page of the upstream LLM list. */
 export type UpstreamLlmPageData = {
   total: number
-  data: UpstreamLlmData[]
+  data: UpstreamLlmListItem[]
 }
 
 /** Create payload; the server enables the upstream and generates the id. */
 export type UpstreamLlmCreateInput = {
   name: string
   provider: UpstreamLlmProvider
-  model: string
+  model_schema: UpstreamLlmModelSchemas
   base_url: string
+  /** API key; may be empty for providers that need no credentials. */
   api_key: string
 }
 
@@ -45,17 +76,32 @@ export type UpstreamLlmCreateInput = {
 export type UpstreamLlmUpdateInput = {
   name?: string
   provider?: UpstreamLlmProvider
-  model?: string
+  model_schema?: UpstreamLlmModelSchemas
   base_url?: string
   api_key?: string
   enable?: boolean
 }
 
-/** Backend bounds: name/model length, base URL length, and page size. */
+/** Backend bounds: name length, base URL length, and page size. */
 export const MAX_NAME_LENGTH = 256
-export const MAX_MODEL_LENGTH = 256
 export const MAX_BASE_URL_LENGTH = 2048
 export const MAX_PAGE_SIZE = 100
+
+/** Project a detail response onto the list-row shape. */
+export function toUpstreamLlmListItem(
+  llm: UpstreamLlmData
+): UpstreamLlmListItem {
+  return {
+    id: llm.id,
+    name: llm.name,
+    provider: llm.provider,
+    models: Object.keys(llm.model_schema),
+    enable: llm.enable,
+    last_error: llm.last_error,
+    created_at: llm.created_at,
+    updated_at: llm.updated_at,
+  }
+}
 
 /** Query-key root; invalidating this prefix refreshes every cached page. */
 export const upstreamLlmsQueryRoot = ["upstream-llms"] as const
@@ -107,9 +153,28 @@ export function getUpstreamLlms(
   })
 }
 
-/** Fetch one upstream LLM by id. */
+/** Fetch one upstream LLM by id, including its model schemas. */
 export function getUpstreamLlm(id: string) {
   return apiRequest<UpstreamLlmData>(`/upstream-llms/${id}`)
+}
+
+/**
+ * Detail is refreshed by the PATCH responses written into the cache, so a
+ * short stale window avoids refetching it when view/edit/clone open in a row.
+ */
+const UPSTREAM_LLM_DETAIL_STALE_TIME = 60_000
+
+/**
+ * Shared detail query options: the view/edit dialogs use it with `useQuery`,
+ * and Clone uses it with `queryClient.fetchQuery` (which also fills the cache
+ * and shares in-flight requests).
+ */
+export function upstreamLlmDetailQuery(id: string) {
+  return queryOptions({
+    queryKey: upstreamLlmQueryKey(id),
+    queryFn: async () => (await getUpstreamLlm(id)).data,
+    staleTime: UPSTREAM_LLM_DETAIL_STALE_TIME,
+  })
 }
 
 /** Create an upstream LLM; returns HTTP 201 + the created item. */
@@ -132,14 +197,15 @@ export function updateUpstreamLlm(id: string, values: UpstreamLlmUpdateInput) {
 export { apiErrorDetail as testFailureReason } from "@/lib/api"
 
 /**
- * Test an upstream LLM with the backend's probe prompt; the outcome is stored
- * in `last_error`. Success returns no data; a failed test is a business error
- * whose `data` is the failure reason (`testFailureReason`). `silent` leaves
- * the toast to the caller.
+ * Test an upstream LLM using `model`; the outcome is stored in `last_error`.
+ * Success returns no data; a failed test is a business error whose `data` is
+ * the failure reason (`testFailureReason`). `silent` leaves the toast to the
+ * caller.
  */
-export function testUpstreamLlm(id: string) {
+export function testUpstreamLlm(id: string, model: string) {
   return apiRequest<void>(`/upstream-llms/${id}/test`, {
     method: "POST",
+    json: { model },
     silent: true,
   })
 }

@@ -96,10 +96,36 @@ function FieldContent({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
+/** Wrap label content with the required marker when requested. */
+function FieldLabelContent({
+  required,
+  children,
+}: {
+  required?: boolean
+  children: React.ReactNode
+}) {
+  if (!required) {
+    return children
+  }
+  return (
+    <span className="flex items-center gap-0.5">
+      {children}
+      <span aria-hidden="true" className="text-destructive">
+        *
+      </span>
+    </span>
+  )
+}
+
 function FieldLabel({
   className,
+  required = false,
+  children,
   ...props
-}: React.ComponentProps<typeof Label>) {
+}: React.ComponentProps<typeof Label> & {
+  /** Append the red asterisk; pair it with `aria-required` on the control. */
+  required?: boolean
+}) {
   return (
     <Label
       data-slot="field-label"
@@ -109,11 +135,21 @@ function FieldLabel({
         className
       )}
       {...props}
-    />
+    >
+      <FieldLabelContent required={required}>{children}</FieldLabelContent>
+    </Label>
   )
 }
 
-function FieldTitle({ className, ...props }: React.ComponentProps<"div">) {
+function FieldTitle({
+  className,
+  required = false,
+  children,
+  ...props
+}: React.ComponentProps<"div"> & {
+  /** Append the red asterisk; pair it with `aria-required` on the control. */
+  required?: boolean
+}) {
   return (
     <div
       data-slot="field-label"
@@ -122,7 +158,9 @@ function FieldTitle({ className, ...props }: React.ComponentProps<"div">) {
         className
       )}
       {...props}
-    />
+    >
+      <FieldLabelContent required={required}>{children}</FieldLabelContent>
+    </div>
   )
 }
 

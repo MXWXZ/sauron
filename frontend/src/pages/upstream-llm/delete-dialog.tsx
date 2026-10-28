@@ -4,7 +4,7 @@ import { useMutation } from "@tanstack/react-query"
 
 import { ConfirmDialog } from "@/components/confirm-dialog.tsx"
 import { toast } from "@/components/ui/toast"
-import { deleteUpstreamLlm, type UpstreamLlmData } from "./api.ts"
+import { deleteUpstreamLlm, type UpstreamLlmListItem } from "./api.ts"
 
 /** Delete-upstream-LLM confirmation dialog. */
 export function DeleteUpstreamLlmDialog({
@@ -15,7 +15,7 @@ export function DeleteUpstreamLlmDialog({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  llm: UpstreamLlmData
+  llm: UpstreamLlmListItem
   onSuccess: () => void
 }) {
   const { i18n, t } = useLingui()

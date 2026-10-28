@@ -75,6 +75,11 @@
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
+    /* JSON editor syntax colors */
+    --syntax-key: oklch(0.55 0.14 250);
+    --syntax-string: oklch(0.52 0.14 155);
+    --syntax-number: oklch(0.58 0.14 70);
+    --syntax-literal: oklch(0.55 0.18 295);
     --radius: 0.625rem;
     --sidebar: oklch(0.985 0 0);
     --sidebar-foreground: oklch(0.145 0 0);
@@ -112,6 +117,10 @@
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
+    --syntax-key: oklch(0.78 0.11 250);
+    --syntax-string: oklch(0.78 0.12 155);
+    --syntax-number: oklch(0.8 0.12 75);
+    --syntax-literal: oklch(0.78 0.12 295);
     --sidebar: oklch(0.205 0 0);
     --sidebar-foreground: oklch(0.985 0 0);
     --sidebar-primary: oklch(0.488 0.243 264.376);

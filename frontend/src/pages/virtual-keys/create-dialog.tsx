@@ -56,12 +56,13 @@ export function CreateVirtualKeyDialog({
         </DialogHeader>
         <FieldGroup className="gap-4 pt-4">
           <Field>
-            <FieldLabel htmlFor="virtual-key-name">
+            <FieldLabel htmlFor="virtual-key-name" required>
               <Trans>Name</Trans>
             </FieldLabel>
             <Input
               id="virtual-key-name"
               maxLength={MAX_LENGTH}
+              aria-required
               value={name}
               onChange={(e) => setName(e.target.value)}
             />

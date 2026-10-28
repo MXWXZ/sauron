@@ -135,11 +135,16 @@ where
         }
     }
 
-    /// Test upstream LLM `id` by sending the test prompt, store the outcome in
-    /// `last_error` (`None` on success), and return the updated model.
-    pub async fn test(&self, id: HyUuid) -> Result<upstream_llms::Model, UpstreamLlmServiceError> {
+    /// Test upstream LLM `id` with `model` by sending the test prompt, store
+    /// the outcome in `last_error` (`None` on success), and return the updated
+    /// model.
+    pub async fn test(
+        &self,
+        id: HyUuid,
+        model: String,
+    ) -> Result<upstream_llms::Model, UpstreamLlmServiceError> {
         let upstream = self.get(id).await?;
-        let last_error = test_upstream(upstream).await;
+        let last_error = test_upstream(upstream, model).await;
         UpstreamLlmRepo::update_last_error(self.db, id, last_error)
             .await
             .map_err(UpstreamLlmServiceError::from_update_err)
@@ -165,12 +170,11 @@ where
     }
 }
 
-/// Send the test prompt to `upstream`. Return `None` when it answers exactly
-/// [`TEST_EXPECTED`], or the failure reason otherwise.
-async fn test_upstream(upstream: upstream_llms::Model) -> Option<String> {
+/// Send the test prompt to `upstream` using `model`. Return `None` when it
+/// answers exactly [`TEST_EXPECTED`], or the failure reason otherwise.
+async fn test_upstream(upstream: upstream_llms::Model, model: String) -> Option<String> {
     let upstream_llms::Model {
         provider,
-        model,
         base_url,
         api_key,
         ..

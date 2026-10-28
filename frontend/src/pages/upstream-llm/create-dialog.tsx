@@ -22,7 +22,8 @@ import {
 const EMPTY_DRAFT: UpstreamLlmDraft = {
   name: "",
   provider: "openai",
-  model: "",
+  modelSchema: {},
+  modelSchemaDirty: false,
   baseUrl: "",
   apiKey: "",
 }

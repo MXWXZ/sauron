@@ -55,13 +55,14 @@ import {
   PROVIDER_LABELS,
   PROVIDERS,
   getUpstreamLlms,
-  testFailureReason,
-  testUpstreamLlm,
+  toUpstreamLlmListItem,
   updateUpstreamLlm,
+  upstreamLlmDetailQuery,
   upstreamLlmQueryKey,
   upstreamLlmsQueryKey,
   upstreamLlmsQueryRoot,
   type UpstreamLlmData,
+  type UpstreamLlmListItem,
   type UpstreamLlmPageData,
   type UpstreamLlmProvider,
   type UpstreamLlmSort,
@@ -72,6 +73,7 @@ import { DeleteUpstreamLlmDialog } from "./delete-dialog.tsx"
 import { EditUpstreamLlmDialog } from "./edit-dialog.tsx"
 import { cloneDraft } from "./fields.tsx"
 import { PROVIDER_BADGE_VARIANTS, ProviderBadge } from "./provider-badge.tsx"
+import { TestUpstreamLlmDialog } from "./test-dialog.tsx"
 import { ViewUpstreamLlmDialog } from "./view-dialog.tsx"
 
 const COLS = 8
@@ -109,17 +111,22 @@ export function UpstreamLlmsPage() {
   // Each dialog's target survives closing (only `open` flips) so the exit
   // animation plays and the dialog keeps rendering its content while
   // animating out.
-  const [viewTarget, setViewTarget] = useState<UpstreamLlmData | null>(null)
+  const [viewTarget, setViewTarget] = useState<UpstreamLlmListItem | null>(null)
   const [viewOpen, setViewOpen] = useState(false)
-  const [editTarget, setEditTarget] = useState<UpstreamLlmData | null>(null)
+  const [editTarget, setEditTarget] = useState<UpstreamLlmListItem | null>(null)
   const [editOpen, setEditOpen] = useState(false)
   // Bumped on every open so the edit dialog remounts with a fresh draft.
   const [editVersion, setEditVersion] = useState(0)
-  const [deleteTarget, setDeleteTarget] = useState<UpstreamLlmData | null>(null)
-  const [deleteOpen, setDeleteOpen] = useState(false)
-  const [disableTarget, setDisableTarget] = useState<UpstreamLlmData | null>(
+  const [testTarget, setTestTarget] = useState<UpstreamLlmListItem | null>(null)
+  const [testOpen, setTestOpen] = useState(false)
+  // Bumped on every open so the model selection resets to the first model.
+  const [testVersion, setTestVersion] = useState(0)
+  const [deleteTarget, setDeleteTarget] = useState<UpstreamLlmListItem | null>(
     null
   )
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [disableTarget, setDisableTarget] =
+    useState<UpstreamLlmListItem | null>(null)
   const [disableOpen, setDisableOpen] = useState(false)
 
   // Debounce the search box; a changed term always restarts from page 1.
@@ -170,10 +177,10 @@ export function UpstreamLlmsPage() {
     setSelected(new Set())
   }
 
-  /** Apply a patch to one row in both the page and the detail cache. */
-  function patchRow(
+  /** Apply a patch to one row in the current list page. */
+  function patchListRow(
     id: string,
-    patch: (row: UpstreamLlmData) => UpstreamLlmData
+    patch: (row: UpstreamLlmListItem) => UpstreamLlmListItem
   ) {
     queryClient.setQueryData<UpstreamLlmPageData>(queryKey, (old) =>
       old
@@ -183,21 +190,27 @@ export function UpstreamLlmsPage() {
           }
         : old
     )
-    queryClient.setQueryData<UpstreamLlmData>(upstreamLlmQueryKey(id), (old) =>
-      old ? patch(old) : old
-    )
   }
 
-  /** Write one updated row into the caches; the PATCH response carries the
-   *  full row, so neither the list page nor the detail view needs a refetch. */
+  /** Write one updated detail row into both caches; the PATCH response carries
+   *  the full entry, so neither the list page nor the detail view needs a
+   *  refetch. */
   function updateRow(updated: UpstreamLlmData) {
-    patchRow(updated.id, () => updated)
+    const item = toUpstreamLlmListItem(updated)
+    patchListRow(item.id, () => item)
+    queryClient.setQueryData<UpstreamLlmData>(
+      upstreamLlmQueryKey(item.id),
+      updated
+    )
   }
 
   /** The backend stores each test outcome in `last_error`; mirror it into the
    *  cached row so the Status column updates without refetching the page. */
   function updateLastError(id: string, lastError: string | null) {
-    patchRow(id, (row) => ({ ...row, last_error: lastError }))
+    patchListRow(id, (row) => ({ ...row, last_error: lastError }))
+    queryClient.setQueryData<UpstreamLlmData>(upstreamLlmQueryKey(id), (old) =>
+      old ? { ...old, last_error: lastError } : old
+    )
   }
 
   function handleCreated() {
@@ -252,23 +265,16 @@ export function UpstreamLlmsPage() {
     },
   })
 
-  const testMutation = useMutation({
-    // The loading toast turns into the result in place, then counts down.
+  /** Clone needs the detail fields the list omits (base URL, API key and model
+   *  schema); fetchQuery reuses cached/in-flight detail data and fills the
+   *  cache, then the create dialog opens seeded from it. */
+  const cloneMutation = useMutation({
     mutationFn: (id: string) =>
-      toast.promise(testUpstreamLlm(id), {
-        loading: { title: i18n._(msg`LLM test in progress`) },
-        success: { title: i18n._(msg`LLM test succeeded`) },
-        error: (error: Error) => ({
-          title: error.message,
-          description: testFailureReason(error),
-        }),
-      }),
-    onSuccess: (_result, id) => updateLastError(id, null),
-    onError: (error, id) => {
-      const reason = testFailureReason(error)
-      if (reason !== undefined) {
-        updateLastError(id, reason)
-      }
+      queryClient.fetchQuery(upstreamLlmDetailQuery(id)),
+    onSuccess: (detail) => {
+      setCloneSource(detail)
+      setCreateVersion((v) => v + 1)
+      setCreateOpen(true)
     },
   })
 
@@ -286,7 +292,7 @@ export function UpstreamLlmsPage() {
   }
 
   /** Enabling applies directly; disabling asks for confirmation first. */
-  function handleToggle(llm: UpstreamLlmData, enable: boolean) {
+  function handleToggle(llm: UpstreamLlmListItem, enable: boolean) {
     if (enable) {
       toggleMutation.mutate({ id: llm.id, enable: true })
     } else {
@@ -295,27 +301,26 @@ export function UpstreamLlmsPage() {
     }
   }
 
-  function openView(llm: UpstreamLlmData) {
+  function openView(llm: UpstreamLlmListItem) {
     setViewTarget(llm)
     setViewOpen(true)
   }
 
-  function openEdit(llm: UpstreamLlmData) {
+  function openEdit(llm: UpstreamLlmListItem) {
     setEditTarget(llm)
     setEditVersion((v) => v + 1)
     setEditOpen(true)
   }
 
-  function openDelete(llm: UpstreamLlmData) {
-    setDeleteTarget(llm)
-    setDeleteOpen(true)
+  function openTest(llm: UpstreamLlmListItem) {
+    setTestTarget(llm)
+    setTestVersion((v) => v + 1)
+    setTestOpen(true)
   }
 
-  /** Clone reopens the create dialog with every value except the name. */
-  function openClone(llm: UpstreamLlmData) {
-    setCloneSource(llm)
-    setCreateVersion((v) => v + 1)
-    setCreateOpen(true)
+  function openDelete(llm: UpstreamLlmListItem) {
+    setDeleteTarget(llm)
+    setDeleteOpen(true)
   }
 
   /** Any filter change restarts from page 1 and drops the page-scoped
@@ -521,7 +526,7 @@ export function UpstreamLlmsPage() {
                     <ProviderBadge provider={llm.provider} />
                   </TableCell>
                   <TableCell>
-                    <TruncatedTooltip text={llm.model} />
+                    <TruncatedTooltip text={llm.models.join(", ")} />
                   </TableCell>
                   <TableCell>
                     <span className="flex items-center justify-center">
@@ -555,7 +560,12 @@ export function UpstreamLlmsPage() {
                       <RowAction
                         icon={CopyPlus}
                         label={i18n._(msg`Clone`)}
-                        onClick={() => openClone(llm)}
+                        loading={
+                          cloneMutation.isPending &&
+                          cloneMutation.variables === llm.id
+                        }
+                        disabled={cloneMutation.isPending}
+                        onClick={() => cloneMutation.mutate(llm.id)}
                       />
                       <RowAction
                         icon={Pencil}
@@ -565,12 +575,7 @@ export function UpstreamLlmsPage() {
                       <RowAction
                         icon={Play}
                         label={i18n._(msg`Test`)}
-                        loading={
-                          testMutation.isPending &&
-                          testMutation.variables === llm.id
-                        }
-                        disabled={testMutation.isPending}
-                        onClick={() => testMutation.mutate(llm.id)}
+                        onClick={() => openTest(llm)}
                       />
                       <RowAction
                         icon={Trash2}
@@ -626,6 +631,16 @@ export function UpstreamLlmsPage() {
           onOpenChange={setEditOpen}
           llm={editTarget}
           onSuccess={updateRow}
+        />
+      )}
+
+      {testTarget && (
+        <TestUpstreamLlmDialog
+          key={testVersion}
+          open={testOpen}
+          onOpenChange={setTestOpen}
+          llm={testTarget}
+          onTested={(lastError) => updateLastError(testTarget.id, lastError)}
         />
       )}
 

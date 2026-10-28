@@ -55,12 +55,13 @@ export function EditVirtualKeyDialog({
         </DialogHeader>
         <FieldGroup className="pt-4">
           <Field>
-            <FieldLabel htmlFor="edit-virtual-key-name">
+            <FieldLabel htmlFor="edit-virtual-key-name" required>
               <Trans>Name</Trans>
             </FieldLabel>
             <Input
               id="edit-virtual-key-name"
               maxLength={MAX_LENGTH}
+              aria-required
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
