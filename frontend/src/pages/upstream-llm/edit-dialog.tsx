@@ -1,5 +1,4 @@
-import { msg } from "@lingui/core/macro"
-import { Trans, useLingui } from "@lingui/react/macro"
+import { Trans } from "@lingui/react/macro"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 
@@ -29,9 +28,10 @@ import {
 /**
  * Edit-upstream-LLM dialog. The parent remounts it (key) on every open. The
  * list row only carries model ids, so the dialog fetches the detail first to
- * seed the model schema, base URL and API key. Only changed fields are
- * submitted, and the API key is never prefilled (empty means unchanged);
- * failures are toasted by `apiRequest`.
+ * seed the model schema, base URL and API key. All fields, the API key
+ * included, are prefilled; only changed fields are submitted, so clearing the
+ * key sends an empty string while an untouched key is omitted; failures are
+ * toasted by `apiRequest`.
  */
 export function EditUpstreamLlmDialog({
   open,
@@ -88,14 +88,13 @@ function EditUpstreamLlmForm({
   onClose: () => void
   onSuccess: (updated: UpstreamLlmData) => void
 }) {
-  const { i18n } = useLingui()
   const [draft, setDraft] = useState<UpstreamLlmDraft>({
     name: llm.name,
     provider: llm.provider,
     modelSchema: llm.model_schema,
     modelSchemaDirty: false,
     baseUrl: llm.base_url,
-    apiKey: "",
+    apiKey: llm.api_key,
   })
 
   const mutation = useMutation({
@@ -123,8 +122,6 @@ function EditUpstreamLlmForm({
       <UpstreamLlmFields
         draft={draft}
         onChange={(patch) => setDraft((prev) => ({ ...prev, ...patch }))}
-        apiKeyPlaceholder={i18n._(msg`Leave empty to keep unchanged`)}
-        storedApiKey={llm.api_key}
       />
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>

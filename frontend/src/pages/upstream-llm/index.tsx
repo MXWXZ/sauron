@@ -72,6 +72,7 @@ import { CreateUpstreamLlmDialog } from "./create-dialog.tsx"
 import { DeleteUpstreamLlmDialog } from "./delete-dialog.tsx"
 import { EditUpstreamLlmDialog } from "./edit-dialog.tsx"
 import { cloneDraft } from "./fields.tsx"
+import { ModelBadgeCell } from "./model-badge-cell.tsx"
 import { PROVIDER_BADGE_VARIANTS, ProviderBadge } from "./provider-badge.tsx"
 import { TestUpstreamLlmDialog } from "./test-dialog.tsx"
 import { ViewUpstreamLlmDialog } from "./view-dialog.tsx"
@@ -416,7 +417,7 @@ export function UpstreamLlmsPage() {
 
       {/* List */}
       <div className="rounded-lg border">
-        <Table>
+        <Table className="table-fixed">
           <TableHeader>
             <TableRow>
               <TableHead className="w-10">
@@ -431,7 +432,7 @@ export function UpstreamLlmsPage() {
                   aria-label={i18n._(msg`Select all`)}
                 />
               </TableHead>
-              <TableHead>
+              <TableHead className="w-40">
                 <Trans>Name</Trans>
               </TableHead>
               <TableHead className="w-28">
@@ -474,7 +475,7 @@ export function UpstreamLlmsPage() {
                   </Button>
                 </span>
               </TableHead>
-              <TableHead className="w-28">
+              <TableHead className="w-36">
                 <Trans>Actions</Trans>
               </TableHead>
             </TableRow>
@@ -526,7 +527,13 @@ export function UpstreamLlmsPage() {
                     <ProviderBadge provider={llm.provider} />
                   </TableCell>
                   <TableCell>
-                    <TruncatedTooltip text={llm.models.join(", ")} />
+                    {llm.models.length > 0 ? (
+                      <ModelBadgeCell models={llm.models} />
+                    ) : (
+                      <span className="flex justify-center text-muted-foreground">
+                        <Trans>No models</Trans>
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell>
                     <span className="flex items-center justify-center">

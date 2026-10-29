@@ -49,7 +49,9 @@ export function ModelField({
   const [editingId, setEditingId] = useState<string | null>(null)
   // Bumped on every open so the dialog remounts with fresh state.
   const [editorVersion, setEditorVersion] = useState(0)
-  const canFetch = modelsUrl.trim() !== "" && apiKey.trim() !== "" && !fetching
+  // The key may be empty (providers without authentication); the request then
+  // carries an empty credential and the provider decides whether to accept it.
+  const canFetch = modelsUrl.trim() !== "" && !fetching
   const models = Object.keys(schema)
 
   // Abort an in-flight fetch when the field unmounts (a provider or Model URL
@@ -85,9 +87,13 @@ export function ModelField({
         next[model.id] = model
       }
       onChange(next)
-    } catch {
+    } catch (error) {
       if (!controller.signal.aborted) {
-        toast.add({ title: i18n._(msg`Failed to fetch models`), type: "error" })
+        toast.add({
+          title: i18n._(msg`Failed to fetch models`),
+          description: error instanceof Error ? error.message : undefined,
+          type: "error",
+        })
       }
     } finally {
       if (abortRef.current === controller) {

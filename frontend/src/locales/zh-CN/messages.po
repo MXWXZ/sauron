@@ -28,7 +28,7 @@ msgid "A model with this ID already exists."
 msgstr "该 ID 的模型已存在。"
 
 #: src/pages/router-policy/index.tsx:436
-#: src/pages/upstream-llm/index.tsx:478
+#: src/pages/upstream-llm/index.tsx:479
 #: src/pages/virtual-keys/index.tsx:385
 msgid "Actions"
 msgstr "操作"
@@ -37,7 +37,7 @@ msgstr "操作"
 msgid "Add \"{name}\""
 msgstr "添加「{name}」"
 
-#: src/pages/upstream-llm/fields.tsx:220
+#: src/pages/upstream-llm/fields.tsx:212
 #: src/pages/upstream-llm/view-dialog.tsx:83
 msgid "API Key"
 msgstr "API 密钥"
@@ -57,7 +57,7 @@ msgstr "确定要删除上游 LLM「{0}」吗？此操作不可撤销。"
 msgid "Are you sure you want to delete the virtual key \"{0}\"? This action cannot be undone."
 msgstr "确定要删除密钥「{0}」吗？此操作不可撤销。"
 
-#: src/pages/upstream-llm/model-field.tsx:146
+#: src/pages/upstream-llm/model-field.tsx:152
 msgid "Auto-fetch"
 msgstr "自动获取"
 
@@ -69,7 +69,7 @@ msgstr "留空时自动生成"
 msgid "Back to home"
 msgstr "返回首页"
 
-#: src/pages/upstream-llm/fields.tsx:190
+#: src/pages/upstream-llm/fields.tsx:182
 #: src/pages/upstream-llm/view-dialog.tsx:76
 msgid "Base URL"
 msgstr "基础 URL"
@@ -78,7 +78,7 @@ msgstr "基础 URL"
 #: src/pages/router-policy/create-dialog.tsx:85
 #: src/pages/router-policy/edit-dialog.tsx:85
 #: src/pages/upstream-llm/create-dialog.tsx:85
-#: src/pages/upstream-llm/edit-dialog.tsx:131
+#: src/pages/upstream-llm/edit-dialog.tsx:128
 #: src/pages/upstream-llm/model-schema-dialog.tsx:440
 #: src/pages/upstream-llm/test-dialog.tsx:128
 #: src/pages/virtual-keys/create-dialog.tsx:86
@@ -103,7 +103,7 @@ msgid "Clear filters"
 msgstr "清除筛选"
 
 #: src/pages/router-policy/index.tsx:524
-#: src/pages/upstream-llm/index.tsx:562
+#: src/pages/upstream-llm/index.tsx:569
 msgid "Clone"
 msgstr "克隆"
 
@@ -138,6 +138,10 @@ msgstr "复制 ID"
 msgid "Copy key"
 msgstr "复制密钥"
 
+#: src/pages/upstream-llm/models.ts:95
+msgid "Could not reach the provider. Check the Model URL and network access."
+msgstr "无法连接提供商，请检查模型 URL 和网络访问。"
+
 #: src/pages/router-policy/create-dialog.tsx:89
 #: src/pages/upstream-llm/create-dialog.tsx:89
 #: src/pages/upstream-llm/model-schema-dialog.tsx:444
@@ -147,7 +151,7 @@ msgstr "创建"
 
 #: src/pages/router-policy/index.tsx:418
 #: src/pages/router-policy/view-dialog.tsx:94
-#: src/pages/upstream-llm/index.tsx:460
+#: src/pages/upstream-llm/index.tsx:461
 #: src/pages/upstream-llm/view-dialog.tsx:118
 #: src/pages/virtual-keys/index.tsx:367
 #: src/pages/virtual-keys/view-dialog.tsx:79
@@ -163,7 +167,7 @@ msgstr "仪表盘"
 #: src/pages/router-policy/index.tsx:534
 #: src/pages/upstream-llm/batch-delete-dialog.tsx:39
 #: src/pages/upstream-llm/delete-dialog.tsx:39
-#: src/pages/upstream-llm/index.tsx:582
+#: src/pages/upstream-llm/index.tsx:589
 #: src/pages/virtual-keys/batch-delete-dialog.tsx:39
 #: src/pages/virtual-keys/delete-dialog.tsx:39
 #: src/pages/virtual-keys/index.tsx:467
@@ -171,7 +175,7 @@ msgid "Delete"
 msgstr "删除"
 
 #: src/pages/router-policy/index.tsx:329
-#: src/pages/upstream-llm/index.tsx:396
+#: src/pages/upstream-llm/index.tsx:397
 #: src/pages/virtual-keys/index.tsx:310
 msgid "Delete All ({selectedCount})"
 msgstr "删除全部 ({selectedCount})"
@@ -222,7 +226,7 @@ msgid "Deleting {0} virtual keys takes effect immediately: they stop authenticat
 msgstr "删除 {0} 个虚拟密钥会立即生效：它们将无法通过认证，正在使用它们的调用方会中断。"
 
 #: src/pages/router-policy/index.tsx:606
-#: src/pages/upstream-llm/index.tsx:664
+#: src/pages/upstream-llm/index.tsx:671
 #: src/pages/virtual-keys/index.tsx:538
 msgid "Disable"
 msgstr "禁用"
@@ -231,7 +235,7 @@ msgstr "禁用"
 msgid "Disable router policy"
 msgstr "禁用路由策略"
 
-#: src/pages/upstream-llm/index.tsx:660
+#: src/pages/upstream-llm/index.tsx:667
 msgid "Disable upstream LLM"
 msgstr "禁用上游 LLM"
 
@@ -253,17 +257,17 @@ msgstr "禁用「{0}」会立即生效：该密钥将无法通过认证，正在
 
 #. placeholder {0}: disableTarget.name
 #: src/pages/router-policy/index.tsx:604
-#: src/pages/upstream-llm/index.tsx:662
+#: src/pages/upstream-llm/index.tsx:669
 msgid "Disabling \"{0}\" takes effect immediately."
 msgstr "禁用「{0}」会立即生效。"
 
 #: src/pages/router-policy/index.tsx:529
-#: src/pages/upstream-llm/index.tsx:572
+#: src/pages/upstream-llm/index.tsx:579
 #: src/pages/virtual-keys/index.tsx:462
 msgid "Edit"
 msgstr "编辑"
 
-#: src/pages/upstream-llm/model-badges.tsx:37
+#: src/pages/upstream-llm/model-badges.tsx:45
 msgid "Edit {model}"
 msgstr "编辑 {model}"
 
@@ -289,8 +293,8 @@ msgstr "编辑密钥"
 #: src/pages/router-policy/index.tsx:508
 #: src/pages/router-policy/view-dialog.tsx:89
 #: src/pages/router-policy/view-dialog.tsx:91
-#: src/pages/upstream-llm/index.tsx:447
-#: src/pages/upstream-llm/index.tsx:546
+#: src/pages/upstream-llm/index.tsx:448
+#: src/pages/upstream-llm/index.tsx:553
 #: src/pages/upstream-llm/view-dialog.tsx:113
 #: src/pages/upstream-llm/view-dialog.tsx:115
 #: src/pages/virtual-keys/index.tsx:354
@@ -313,7 +317,7 @@ msgstr "请输入 32 位有符号整数。"
 msgid "Enter a whole number of at least {MIN_TOKEN_TTL} seconds."
 msgstr "请输入不小于 {MIN_TOKEN_TTL} 的整数秒数。"
 
-#: src/pages/upstream-llm/model-field.tsx:90
+#: src/pages/upstream-llm/model-field.tsx:93
 msgid "Failed to fetch models"
 msgstr "获取模型失败"
 
@@ -325,7 +329,7 @@ msgstr "加载路由策略失败。"
 msgid "Failed to load settings."
 msgstr "加载设置失败。"
 
-#: src/pages/upstream-llm/index.tsx:489
+#: src/pages/upstream-llm/index.tsx:490
 msgid "Failed to load upstream LLMs."
 msgstr "加载上游 LLM 失败。"
 
@@ -337,7 +341,7 @@ msgstr "加载虚拟密钥失败。"
 msgid "Field"
 msgstr "字段"
 
-#: src/pages/upstream-llm/fields.tsx:204
+#: src/pages/upstream-llm/fields.tsx:196
 msgid "Final URL: {finalUrl}"
 msgstr "最终地址：{finalUrl}"
 
@@ -345,7 +349,7 @@ msgstr "最终地址：{finalUrl}"
 msgid "Format JSON"
 msgstr "格式化 JSON"
 
-#: src/pages/upstream-llm/fields.tsx:235
+#: src/pages/upstream-llm/fields.tsx:226
 msgid "Hide API key"
 msgstr "隐藏 API 密钥"
 
@@ -382,10 +386,6 @@ msgstr "JSON 无效。"
 msgid "Key"
 msgstr "密钥"
 
-#: src/pages/upstream-llm/edit-dialog.tsx:126
-msgid "Leave empty to keep unchanged"
-msgstr "留空表示不修改"
-
 #: src/pages/upstream-llm/test-dialog.tsx:61
 msgid "LLM test in progress"
 msgstr "LLM 测试中"
@@ -395,7 +395,7 @@ msgid "LLM test succeeded"
 msgstr "LLM 测试成功"
 
 #: src/pages/router-policy/index.tsx:443
-#: src/pages/upstream-llm/index.tsx:485
+#: src/pages/upstream-llm/index.tsx:486
 #: src/pages/virtual-keys/index.tsx:392
 msgid "Loading..."
 msgstr "加载中..."
@@ -412,8 +412,8 @@ msgstr "登录令牌"
 msgid "Max Output Tokens"
 msgstr "最大输出 Token 数"
 
-#: src/pages/upstream-llm/index.tsx:441
-#: src/pages/upstream-llm/model-field.tsx:126
+#: src/pages/upstream-llm/index.tsx:442
+#: src/pages/upstream-llm/model-field.tsx:132
 #: src/pages/upstream-llm/test-dialog.tsx:93
 #: src/pages/upstream-llm/view-dialog.tsx:99
 msgid "Model"
@@ -428,7 +428,7 @@ msgstr "模型名称"
 msgid "Model names"
 msgstr "模型名称"
 
-#: src/pages/upstream-llm/fields.tsx:208
+#: src/pages/upstream-llm/fields.tsx:200
 msgid "Model URL:"
 msgstr "模型 URL："
 
@@ -439,8 +439,8 @@ msgstr "更多未显示"
 #: src/pages/router-policy/fields.tsx:240
 #: src/pages/router-policy/index.tsx:368
 #: src/pages/router-policy/view-dialog.tsx:67
-#: src/pages/upstream-llm/fields.tsx:152
-#: src/pages/upstream-llm/index.tsx:435
+#: src/pages/upstream-llm/fields.tsx:144
+#: src/pages/upstream-llm/index.tsx:436
 #: src/pages/upstream-llm/model-schema-dialog.tsx:350
 #: src/pages/upstream-llm/view-dialog.tsx:72
 #: src/pages/virtual-keys/create-dialog.tsx:60
@@ -455,8 +455,8 @@ msgid "Network error, please try again"
 msgstr "网络错误，请重试"
 
 #: src/pages/router-policy/index.tsx:345
-#: src/pages/upstream-llm/index.tsx:412
-#: src/pages/upstream-llm/model-field.tsx:136
+#: src/pages/upstream-llm/index.tsx:413
+#: src/pages/upstream-llm/model-field.tsx:142
 #: src/pages/virtual-keys/index.tsx:325
 msgid "New"
 msgstr "新建"
@@ -487,16 +487,17 @@ msgid "No"
 msgstr "否"
 
 #: src/pages/router-policy/index.tsx:458
-#: src/pages/upstream-llm/index.tsx:500
+#: src/pages/upstream-llm/index.tsx:501
 #: src/pages/virtual-keys/index.tsx:407
 msgid "No data"
 msgstr "暂无数据"
 
+#: src/pages/upstream-llm/index.tsx:534
 #: src/pages/upstream-llm/view-dialog.tsx:106
 msgid "No models"
 msgstr "暂无模型"
 
-#: src/pages/upstream-llm/model-field.tsx:166
+#: src/pages/upstream-llm/model-field.tsx:172
 msgid "No models fetched yet"
 msgstr "尚未获取模型"
 
@@ -543,15 +544,15 @@ msgstr "上一页"
 msgid "Priority"
 msgstr "优先级"
 
-#: src/pages/upstream-llm/fields.tsx:164
-#: src/pages/upstream-llm/index.tsx:376
-#: src/pages/upstream-llm/index.tsx:438
+#: src/pages/upstream-llm/fields.tsx:156
+#: src/pages/upstream-llm/index.tsx:377
+#: src/pages/upstream-llm/index.tsx:439
 #: src/pages/upstream-llm/view-dialog.tsx:73
 msgid "Provider"
 msgstr "提供商"
 
 #: src/pages/router-policy/index.tsx:334
-#: src/pages/upstream-llm/index.tsx:401
+#: src/pages/upstream-llm/index.tsx:402
 #: src/pages/virtual-keys/index.tsx:315
 msgid "Refresh"
 msgstr "刷新"
@@ -564,7 +565,7 @@ msgstr "regex表达式"
 msgid "Regular expression"
 msgstr "正则表达式"
 
-#: src/pages/upstream-llm/model-badges.tsx:52
+#: src/pages/upstream-llm/model-badges.tsx:60
 msgid "Remove {model}"
 msgstr "移除 {model}"
 
@@ -582,12 +583,13 @@ msgid "Request failed"
 msgstr "请求失败"
 
 #: src/lib/api.ts:154
+#: src/pages/upstream-llm/models.ts:107
 msgid "Request failed with status {status}"
 msgstr "请求失败，状态码 {status}"
 
 #: src/pages/router-policy/index.tsx:453
 #: src/pages/settings/index.tsx:33
-#: src/pages/upstream-llm/index.tsx:495
+#: src/pages/upstream-llm/index.tsx:496
 #: src/pages/virtual-keys/index.tsx:402
 msgid "Retry"
 msgstr "重试"
@@ -614,7 +616,7 @@ msgstr "路由策略已启用"
 
 #: src/pages/router-policy/edit-dialog.tsx:89
 #: src/pages/settings/settings-form.tsx:147
-#: src/pages/upstream-llm/edit-dialog.tsx:135
+#: src/pages/upstream-llm/edit-dialog.tsx:132
 #: src/pages/upstream-llm/model-schema-dialog.tsx:446
 #: src/pages/virtual-keys/edit-dialog.tsx:76
 msgid "Save"
@@ -630,13 +632,13 @@ msgid "Schema must be a JSON object."
 msgstr "Schema 必须是 JSON 对象。"
 
 #: src/pages/router-policy/index.tsx:310
-#: src/pages/upstream-llm/index.tsx:371
+#: src/pages/upstream-llm/index.tsx:372
 #: src/pages/virtual-keys/index.tsx:291
 msgid "search"
 msgstr "搜索"
 
 #: src/pages/router-policy/index.tsx:311
-#: src/pages/upstream-llm/index.tsx:372
+#: src/pages/upstream-llm/index.tsx:373
 #: src/pages/virtual-keys/index.tsx:292
 msgid "Search by name"
 msgstr "按名称搜索"
@@ -654,13 +656,13 @@ msgstr "秒"
 #. placeholder {0}: policy.name
 #. placeholder {0}: vk.name
 #: src/pages/router-policy/index.tsx:479
-#: src/pages/upstream-llm/index.tsx:519
+#: src/pages/upstream-llm/index.tsx:520
 #: src/pages/virtual-keys/index.tsx:426
 msgid "Select {0}"
 msgstr "选择 {0}"
 
 #: src/pages/router-policy/index.tsx:364
-#: src/pages/upstream-llm/index.tsx:431
+#: src/pages/upstream-llm/index.tsx:432
 #: src/pages/virtual-keys/index.tsx:344
 msgid "Select all"
 msgstr "全选"
@@ -673,7 +675,7 @@ msgstr "登录已过期，请重新登录"
 msgid "Setting"
 msgstr "设置"
 
-#: src/pages/upstream-llm/fields.tsx:235
+#: src/pages/upstream-llm/fields.tsx:226
 msgid "Show API key"
 msgstr "显示 API 密钥"
 
@@ -686,7 +688,7 @@ msgid "Show password"
 msgstr "显示密码"
 
 #: src/pages/router-policy/index.tsx:422
-#: src/pages/upstream-llm/index.tsx:464
+#: src/pages/upstream-llm/index.tsx:465
 #: src/pages/virtual-keys/index.tsx:371
 msgid "Sort by Created At"
 msgstr "按创建时间排序"
@@ -697,12 +699,12 @@ msgstr "按优先级排序"
 
 #: src/pages/router-policy/index.tsx:402
 #: src/pages/router-policy/view-dialog.tsx:86
-#: src/pages/upstream-llm/index.tsx:444
+#: src/pages/upstream-llm/index.tsx:445
 #: src/pages/upstream-llm/view-dialog.tsx:110
 msgid "Status"
 msgstr "状态"
 
-#: src/pages/upstream-llm/index.tsx:577
+#: src/pages/upstream-llm/index.tsx:584
 #: src/pages/upstream-llm/test-dialog.tsx:132
 msgid "Test"
 msgstr "测试"
@@ -718,6 +720,10 @@ msgstr "文本"
 #: src/pages/not-found/index.tsx:24
 msgid "The page you're looking for doesn't exist."
 msgstr "您访问的页面不存在。"
+
+#: src/pages/upstream-llm/models.ts:119
+msgid "The provider returned no model entries."
+msgstr "提供商未返回任何模型条目。"
 
 #: src/pages/upstream-llm/test-dialog.tsx:121
 msgid "This upstream has no models."
@@ -759,11 +765,11 @@ msgstr "上游 LLM"
 msgid "Upstream LLM details"
 msgstr "上游 LLM 详情"
 
-#: src/pages/upstream-llm/index.tsx:260
+#: src/pages/upstream-llm/index.tsx:261
 msgid "Upstream LLM disabled"
 msgstr "上游 LLM 已禁用"
 
-#: src/pages/upstream-llm/index.tsx:259
+#: src/pages/upstream-llm/index.tsx:260
 msgid "Upstream LLM enabled"
 msgstr "上游 LLM 已启用"
 
@@ -784,7 +790,7 @@ msgid "Value"
 msgstr "值"
 
 #: src/pages/router-policy/index.tsx:519
-#: src/pages/upstream-llm/index.tsx:557
+#: src/pages/upstream-llm/index.tsx:564
 #: src/pages/virtual-keys/index.tsx:457
 msgid "View"
 msgstr "查看"

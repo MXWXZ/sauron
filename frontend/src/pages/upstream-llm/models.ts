@@ -1,3 +1,6 @@
+import { msg } from "@lingui/core/macro"
+
+import { i18n } from "@/lib/i18n"
 import type { UpstreamLlmModelSchema, UpstreamLlmProvider } from "./api.ts"
 
 /** Body of a provider's model-list response. */
@@ -37,14 +40,30 @@ export function modelsEndpointUrl(baseUrl: string) {
   return baseUrl.trim() === "" ? "" : providerUrl(baseUrl, "/models")
 }
 
+/** Provider error message from a failed response body, when one is present. */
+function providerErrorMessage(body: unknown): string | null {
+  if (typeof body !== "object" || body === null) {
+    return null
+  }
+  const error = (body as { error?: unknown }).error
+  if (typeof error !== "object" || error === null) {
+    return null
+  }
+  const message = (error as { message?: unknown }).message
+  return typeof message === "string" && message !== "" ? message : null
+}
+
 /**
  * Fetch the model entries listed by `modelsUrl` (the form's Model URL,
  * `<baseUrl>/models` unless edited), directly from the provider rather than
  * through the Sauron backend. Each entry keeps every field of the response so
  * it can be stored as the model's schema. Anthropic expects `x-api-key` plus a
  * version header and refuses browser requests unless the
- * direct-browser-access opt-in is sent; OpenAI uses a bearer token. Throws on
- * network/CORS errors, non-2xx responses, or a body without model entries.
+ * direct-browser-access opt-in is sent; OpenAI uses a bearer token. The key may
+ * be empty, in which case an empty credential is sent and the provider decides
+ * whether to accept it. Throws on network/CORS errors, non-2xx responses, or a
+ * body without model entries, with a localized reason in the error message
+ * (including the provider's own message when it sent one).
  */
 export async function fetchProviderModels(
   provider: UpstreamLlmProvider,
@@ -63,9 +82,32 @@ export async function fetchProviderModels(
     headers.Authorization = `Bearer ${key}`
   }
   const url = modelsUrl.trim()
-  const response = await fetch(url, { headers, signal })
+  let response: Response
+  try {
+    response = await fetch(url, { headers, signal })
+  } catch (error) {
+    // Preserve aborts so the caller can ignore stale requests.
+    if (signal?.aborted) {
+      throw error
+    }
+    throw new Error(
+      i18n._(
+        msg`Could not reach the provider. Check the Model URL and network access.`
+      ),
+      { cause: error }
+    )
+  }
   if (!response.ok) {
-    throw new Error(`Failed to fetch models (HTTP ${response.status})`)
+    const isJson = response.headers
+      .get("content-type")
+      ?.includes("application/json")
+    const body = isJson ? await response.json().catch(() => null) : null
+    const reason = providerErrorMessage(body)
+    const { status } = response
+    const statusMessage = i18n._(msg`Request failed with status ${status}`)
+    throw new Error(
+      reason === null ? statusMessage : `${statusMessage}: ${reason}`
+    )
   }
   const body = (await response
     .json()
@@ -74,7 +116,7 @@ export async function fetchProviderModels(
     ? body.data.filter(isProviderModel)
     : []
   if (models.length === 0) {
-    throw new Error("The models response contained no model entries")
+    throw new Error(i18n._(msg`The provider returned no model entries.`))
   }
   // Providers normally return unique ids; if one repeats, keep its last entry
   // (the latest schema wins).

@@ -85,7 +85,8 @@ export function draftToCreateInput(
 
 /**
  * Build the PATCH payload with only the changed fields, or `null` when the
- * form is invalid or nothing changed. An untouched API key is never sent.
+ * form is invalid or nothing changed. The API key is prefilled from the saved
+ * entry, so an untouched key is never sent while clearing it sends `""`.
  */
 export function draftToUpdateInput(
   draft: UpstreamLlmDraft,
@@ -111,7 +112,7 @@ export function draftToUpdateInput(
   if (draft.baseUrl !== llm.base_url) {
     input.base_url = draft.baseUrl
   }
-  if (draft.apiKey !== "") {
+  if (draft.apiKey !== llm.api_key) {
     input.api_key = draft.apiKey
   }
   return Object.keys(input).length > 0 ? input : null
@@ -121,14 +122,9 @@ export function draftToUpdateInput(
 export function UpstreamLlmFields({
   draft,
   onChange,
-  apiKeyPlaceholder,
-  storedApiKey,
 }: {
   draft: UpstreamLlmDraft
   onChange: (patch: Partial<UpstreamLlmDraft>) => void
-  apiKeyPlaceholder?: string
-  /** Saved key used for auto-fetch when the edit form leaves the field empty. */
-  storedApiKey?: string
 }) {
   const { t } = useLingui()
   const id = useId()
@@ -140,10 +136,6 @@ export function UpstreamLlmFields({
   )
   const finalUrl = chatEndpointUrl(draft.provider, draft.baseUrl)
   const modelsUrl = modelsUrlOverride ?? modelsEndpointUrl(draft.baseUrl)
-  // The edit form intentionally keeps the API key blank until it is replaced,
-  // so auto-fetch falls back to the saved key.
-  const effectiveApiKey =
-    draft.apiKey.trim() === "" ? (storedApiKey ?? "") : draft.apiKey
 
   return (
     <FieldGroup className="gap-4 pt-4">
@@ -225,7 +217,6 @@ export function UpstreamLlmFields({
             className="font-mono"
             type={showApiKey ? "text" : "password"}
             autoComplete="off"
-            placeholder={apiKeyPlaceholder}
             value={draft.apiKey}
             onChange={(e) => onChange({ apiKey: e.target.value })}
           />
@@ -251,7 +242,7 @@ export function UpstreamLlmFields({
         }
         provider={draft.provider}
         modelsUrl={modelsUrl}
-        apiKey={effectiveApiKey}
+        apiKey={draft.apiKey}
       />
     </FieldGroup>
   )
