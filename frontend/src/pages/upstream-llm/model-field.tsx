@@ -1,8 +1,9 @@
 import { msg } from "@lingui/core/macro"
 import { Trans, useLingui } from "@lingui/react/macro"
-import { Plus, Sparkles } from "lucide-react"
+import { Plus, Sparkles, XIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
+import { IconButton } from "@/components/icon-button.tsx"
 import { Button } from "@/components/ui/button"
 import { Field, FieldTitle } from "@/components/ui/field"
 import { InputGroup } from "@/components/ui/input-group"
@@ -13,17 +14,19 @@ import {
   type UpstreamLlmModelSchemas,
   type UpstreamLlmProvider,
 } from "./api.ts"
+import { AutoFetchDialog } from "./auto-fetch-dialog.tsx"
 import { ModelBadges } from "./model-badges.tsx"
 import { ModelSchemaDialog } from "./model-schema-dialog.tsx"
 import { fetchProviderModels } from "./models.ts"
 
 /**
- * Model badge box with "New" and "Auto-fetch" buttons: requests the form's
- * Model URL (`<baseUrl>/models` unless edited) from the provider in the
- * browser, merges every returned entry into the model schema, and renders each
- * model id as a badge. Existing badges survive a fetch, open the schema editor
- * when clicked, and can be removed individually; New opens the same editor
- * with the provider's default template.
+ * Model badge box with "New" and "Auto-fetch" buttons and an in-box clear-all
+ * control: Auto-fetch requests the form's Model URL (`<baseUrl>/models` unless
+ * edited) from the provider in the browser, then opens a picker where some of
+ * the returned entries can be merged into the model schema. Existing badges
+ * survive a fetch, open the schema editor when clicked, and can be removed
+ * individually; New opens the same editor with the provider's default
+ * template.
  */
 export function ModelField({
   id,
@@ -43,6 +46,8 @@ export function ModelField({
 }) {
   const { i18n } = useLingui()
   const [fetching, setFetching] = useState(false)
+  /** Provider models waiting for the user to pick which ones to add. */
+  const [fetched, setFetched] = useState<UpstreamLlmModelSchema[] | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const [editorOpen, setEditorOpen] = useState(false)
   // Id of the badge being edited; `null` opens an empty "new model" form.
@@ -71,7 +76,7 @@ export function ModelField({
     abortRef.current = controller
     setFetching(true)
     try {
-      const fetched = await fetchProviderModels(
+      const results = await fetchProviderModels(
         provider,
         modelsUrl,
         apiKey,
@@ -80,13 +85,7 @@ export function ModelField({
       if (controller.signal.aborted) {
         return
       }
-      // Merge rather than replace: same ids get the fresh schema, new ids are
-      // appended, and ids missing from this response stay untouched.
-      const next = { ...schema }
-      for (const model of fetched) {
-        next[model.id] = model
-      }
-      onChange(next)
+      setFetched(results)
     } catch (error) {
       if (!controller.signal.aborted) {
         toast.add({
@@ -123,6 +122,15 @@ export function ModelField({
     onChange(next)
   }
 
+  /** Merge the models picked in the Auto-fetch dialog into the schema. */
+  function handleAddFetched(picked: UpstreamLlmModelSchema[]) {
+    const next = { ...schema }
+    for (const model of picked) {
+      next[model.id] = model
+    }
+    onChange(next)
+  }
+
   return (
     <>
       <Field>
@@ -155,7 +163,7 @@ export function ModelField({
         </div>
         <InputGroup
           aria-labelledby={`${id}-label`}
-          className="h-auto min-h-8 flex-wrap gap-1.5 px-2 py-1 text-base md:text-sm"
+          className="h-auto min-h-8 flex-wrap gap-1.5 py-1 pr-9 pl-2 text-base md:text-sm"
         >
           {models.length > 0 ? (
             <ModelBadges
@@ -172,6 +180,16 @@ export function ModelField({
               <Trans>No models fetched yet</Trans>
             </span>
           )}
+          {models.length > 0 && (
+            <IconButton
+              icon={XIcon}
+              label={i18n._(msg`Clear all models`)}
+              variant="ghost"
+              size="icon-xs"
+              className="absolute inset-y-0 right-1.5 my-auto"
+              onClick={() => onChange({})}
+            />
+          )}
         </InputGroup>
       </Field>
       <ModelSchemaDialog
@@ -183,6 +201,18 @@ export function ModelField({
         modelSchema={schema}
         onSubmit={handleSchemaSubmit}
       />
+      {fetched !== null && (
+        <AutoFetchDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setFetched(null)
+            }
+          }}
+          models={fetched}
+          onAdd={handleAddFetched}
+        />
+      )}
     </>
   )
 }

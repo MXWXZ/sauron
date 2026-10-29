@@ -33,8 +33,7 @@ import { ContinueMatchingLabel } from "./continue-matching-label.tsx"
 import { CelQuickAdd } from "./quick-add.tsx"
 
 /** Shared content sizing for the create and edit dialogs. */
-export const ROUTER_POLICY_DIALOG_CLASS =
-  "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl"
+export const ROUTER_POLICY_DIALOG_CLASS = "sm:max-w-xl"
 
 /** Form draft shared by the create and edit dialogs (priority as a string). */
 export type RouterPolicyDraft = {

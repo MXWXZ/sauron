@@ -37,6 +37,10 @@ msgstr "操作"
 msgid "Add \"{name}\""
 msgstr "添加「{name}」"
 
+#: src/pages/upstream-llm/auto-fetch-dialog.tsx:175
+msgid "Add selected"
+msgstr "添加所选"
+
 #: src/pages/upstream-llm/fields.tsx:212
 #: src/pages/upstream-llm/view-dialog.tsx:83
 msgid "API Key"
@@ -57,7 +61,7 @@ msgstr "确定要删除上游 LLM「{0}」吗？此操作不可撤销。"
 msgid "Are you sure you want to delete the virtual key \"{0}\"? This action cannot be undone."
 msgstr "确定要删除密钥「{0}」吗？此操作不可撤销。"
 
-#: src/pages/upstream-llm/model-field.tsx:152
+#: src/pages/upstream-llm/model-field.tsx:160
 msgid "Auto-fetch"
 msgstr "自动获取"
 
@@ -77,6 +81,7 @@ msgstr "基础 URL"
 #: src/components/confirm-dialog.tsx:49
 #: src/pages/router-policy/create-dialog.tsx:85
 #: src/pages/router-policy/edit-dialog.tsx:85
+#: src/pages/upstream-llm/auto-fetch-dialog.tsx:172
 #: src/pages/upstream-llm/create-dialog.tsx:85
 #: src/pages/upstream-llm/edit-dialog.tsx:128
 #: src/pages/upstream-llm/model-schema-dialog.tsx:440
@@ -86,17 +91,21 @@ msgstr "基础 URL"
 msgid "Cancel"
 msgstr "取消"
 
-#: src/pages/router-policy/fields.tsx:210
+#: src/pages/router-policy/fields.tsx:209
 msgid "CEL expression"
 msgstr "CEL 表达式"
 
-#: src/pages/router-policy/fields.tsx:167
+#: src/pages/router-policy/fields.tsx:166
 msgid "CEL expression is valid"
 msgstr "CEL 表达式有效"
 
-#: src/pages/router-policy/fields.tsx:166
+#: src/pages/router-policy/fields.tsx:165
 msgid "Checking CEL expression"
 msgstr "正在检查 CEL 表达式"
+
+#: src/pages/upstream-llm/model-field.tsx:186
+msgid "Clear all models"
+msgstr "清除全部模型"
 
 #: src/components/multi-select-filter.tsx:97
 msgid "Clear filters"
@@ -113,7 +122,7 @@ msgstr "上下文窗口"
 
 #: src/pages/router-policy/continue-matching-label.tsx:18
 #: src/pages/router-policy/continue-matching-label.tsx:24
-#: src/pages/router-policy/fields.tsx:294
+#: src/pages/router-policy/fields.tsx:293
 #: src/pages/router-policy/index.tsx:399
 #: src/pages/router-policy/view-dialog.tsx:81
 msgid "Continue matching"
@@ -309,7 +318,7 @@ msgstr "启用"
 msgid "Enter a non-negative integer."
 msgstr "请输入非负整数。"
 
-#: src/pages/router-policy/fields.tsx:267
+#: src/pages/router-policy/fields.tsx:266
 msgid "Enter a signed 32-bit integer."
 msgstr "请输入 32 位有符号整数。"
 
@@ -317,7 +326,7 @@ msgstr "请输入 32 位有符号整数。"
 msgid "Enter a whole number of at least {MIN_TOKEN_TTL} seconds."
 msgstr "请输入不小于 {MIN_TOKEN_TTL} 的整数秒数。"
 
-#: src/pages/upstream-llm/model-field.tsx:93
+#: src/pages/upstream-llm/model-field.tsx:92
 msgid "Failed to fetch models"
 msgstr "获取模型失败"
 
@@ -413,7 +422,7 @@ msgid "Max Output Tokens"
 msgstr "最大输出 Token 数"
 
 #: src/pages/upstream-llm/index.tsx:442
-#: src/pages/upstream-llm/model-field.tsx:132
+#: src/pages/upstream-llm/model-field.tsx:140
 #: src/pages/upstream-llm/test-dialog.tsx:93
 #: src/pages/upstream-llm/view-dialog.tsx:99
 msgid "Model"
@@ -436,7 +445,7 @@ msgstr "模型 URL："
 msgid "More not shown"
 msgstr "更多未显示"
 
-#: src/pages/router-policy/fields.tsx:240
+#: src/pages/router-policy/fields.tsx:239
 #: src/pages/router-policy/index.tsx:368
 #: src/pages/router-policy/view-dialog.tsx:67
 #: src/pages/upstream-llm/fields.tsx:144
@@ -456,7 +465,7 @@ msgstr "网络错误，请重试"
 
 #: src/pages/router-policy/index.tsx:345
 #: src/pages/upstream-llm/index.tsx:413
-#: src/pages/upstream-llm/model-field.tsx:142
+#: src/pages/upstream-llm/model-field.tsx:150
 #: src/pages/virtual-keys/index.tsx:325
 msgid "New"
 msgstr "新建"
@@ -497,9 +506,13 @@ msgstr "暂无数据"
 msgid "No models"
 msgstr "暂无模型"
 
-#: src/pages/upstream-llm/model-field.tsx:172
+#: src/pages/upstream-llm/model-field.tsx:180
 msgid "No models fetched yet"
 msgstr "尚未获取模型"
+
+#: src/pages/upstream-llm/auto-fetch-dialog.tsx:132
+msgid "No models found"
+msgstr "未找到模型"
 
 #: src/components/status-cell.tsx:22
 msgid "Normal"
@@ -529,7 +542,7 @@ msgstr "密码"
 msgid "Per page"
 msgstr "每页"
 
-#: src/pages/router-policy/fields.tsx:281
+#: src/pages/router-policy/fields.tsx:280
 #: src/pages/router-policy/view-dialog.tsx:76
 msgid "Policy"
 msgstr "策略"
@@ -538,7 +551,7 @@ msgstr "策略"
 msgid "Previous page"
 msgstr "上一页"
 
-#: src/pages/router-policy/fields.tsx:252
+#: src/pages/router-policy/fields.tsx:251
 #: src/pages/router-policy/index.tsx:381
 #: src/pages/router-policy/view-dialog.tsx:68
 msgid "Priority"
@@ -645,6 +658,8 @@ msgstr "按名称搜索"
 
 #: src/pages/router-policy/quick-add.tsx:162
 #: src/pages/router-policy/quick-add.tsx:268
+#: src/pages/upstream-llm/auto-fetch-dialog.tsx:122
+#: src/pages/upstream-llm/auto-fetch-dialog.tsx:123
 msgid "Search models"
 msgstr "搜索模型……"
 
@@ -662,10 +677,16 @@ msgid "Select {0}"
 msgstr "选择 {0}"
 
 #: src/pages/router-policy/index.tsx:364
+#: src/pages/upstream-llm/auto-fetch-dialog.tsx:137
+#: src/pages/upstream-llm/auto-fetch-dialog.tsx:148
 #: src/pages/upstream-llm/index.tsx:432
 #: src/pages/virtual-keys/index.tsx:344
 msgid "Select all"
 msgstr "全选"
+
+#: src/pages/upstream-llm/auto-fetch-dialog.tsx:113
+msgid "Select models"
+msgstr "选择模型"
 
 #: src/lib/api.ts:151
 msgid "Session expired, please sign in again"
@@ -734,7 +755,7 @@ msgstr "该上游没有可用模型。"
 msgid "Total {0}"
 msgstr "共 {0} 条"
 
-#: src/pages/router-policy/fields.tsx:273
+#: src/pages/router-policy/fields.tsx:272
 #: src/pages/router-policy/view-dialog.tsx:71
 msgid "Trigger condition"
 msgstr "触发条件"
@@ -781,7 +802,7 @@ msgstr "上游 LLM 已删除"
 msgid "Username"
 msgstr "用户名"
 
-#: src/pages/router-policy/fields.tsx:201
+#: src/pages/router-policy/fields.tsx:200
 msgid "Validate"
 msgstr "校验"
 
