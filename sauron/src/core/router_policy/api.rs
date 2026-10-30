@@ -14,7 +14,8 @@ use crate::{
     api::Sauron,
     core::router_policy::{
         RouterPolicyBatchDeleteReqData, RouterPolicyCheckCelReqData, RouterPolicyCreateReqData,
-        RouterPolicyListQuery, RouterPolicyRespData, RouterPolicyUpdateReqData,
+        RouterPolicyListQuery, RouterPolicyListRespData, RouterPolicyRespData,
+        RouterPolicyUpdateReqData,
         service::{RouterPolicyService, RouterPolicyServiceError, check_cel},
     },
     finish, finish_created, finish_data, finish_ok,
@@ -48,7 +49,7 @@ pub async fn get_router_policies(
         .await?;
     finish_data!(PageData::new((
         data.into_iter()
-            .map(RouterPolicyRespData::from)
+            .map(RouterPolicyListRespData::from)
             .collect::<Vec<_>>(),
         total
     )));

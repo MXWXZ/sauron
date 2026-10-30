@@ -1,9 +1,10 @@
 import { Trans, useLingui } from "@lingui/react/macro"
 import { Search } from "lucide-react"
-import { useMemo, useState, type ReactNode } from "react"
+import { useMemo, useState } from "react"
 
+import { CheckRow } from "@/components/check-row.tsx"
+import type { ModelSchema } from "@/components/model-schema/types.ts"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
@@ -16,40 +17,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/components/ui/input-group"
-import type { UpstreamLlmModelSchema } from "./api.ts"
-
-/** One selectable row of the picker list. */
-function CheckRow({
-  ariaLabel,
-  checked,
-  indeterminate,
-  onToggle,
-  children,
-}: {
-  ariaLabel: string
-  checked: boolean
-  indeterminate?: boolean
-  onToggle: (checked: boolean) => void
-  children: ReactNode
-}) {
-  return (
-    <li>
-      <div
-        className="flex cursor-pointer items-center gap-2 px-3 py-2 hover:bg-muted"
-        onClick={() => onToggle(!checked)}
-      >
-        <Checkbox
-          checked={checked}
-          indeterminate={indeterminate}
-          onCheckedChange={onToggle}
-          onClick={(event) => event.stopPropagation()}
-          aria-label={ariaLabel}
-        />
-        {children}
-      </div>
-    </li>
-  )
-}
+import { useSelectionSet } from "@/lib/use-selection-set.ts"
 
 /**
  * Model picker opened by Auto-fetch: filters the fetched provider models by id
@@ -66,39 +34,22 @@ export function AutoFetchDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Models returned by the provider, in response order. */
-  models: UpstreamLlmModelSchema[]
-  onAdd: (models: UpstreamLlmModelSchema[]) => void
+  models: ModelSchema[]
+  onAdd: (models: ModelSchema[]) => void
 }) {
   const { t } = useLingui()
   const [search, setSearch] = useState("")
-  // Everything is selected by default; the top checkbox narrows the pick.
-  const [selected, setSelected] = useState<Set<string>>(
-    () => new Set(models.map((model) => model.id))
-  )
 
   const query = search.trim().toLowerCase()
   const filtered = useMemo(
     () => models.filter((model) => model.id.toLowerCase().includes(query)),
     [models, query]
   )
-  const allFilteredSelected =
-    filtered.length > 0 && filtered.every((model) => selected.has(model.id))
-  const someFilteredSelected =
-    !allFilteredSelected && filtered.some((model) => selected.has(model.id))
-
-  function setSelection(ids: string[], checked: boolean) {
-    setSelected((prev) => {
-      const next = new Set(prev)
-      for (const id of ids) {
-        if (checked) {
-          next.add(id)
-        } else {
-          next.delete(id)
-        }
-      }
-      return next
-    })
-  }
+  // Everything is selected by default; the top checkbox narrows the pick.
+  const { selected, allSelected, someSelected, setSelection } = useSelectionSet(
+    filtered.map((model) => model.id),
+    models.map((model) => model.id)
+  )
 
   function handleAdd() {
     onAdd(models.filter((model) => selected.has(model.id)))
@@ -135,8 +86,8 @@ export function AutoFetchDialog({
               <ul className="divide-y">
                 <CheckRow
                   ariaLabel={t`Select all`}
-                  checked={allFilteredSelected}
-                  indeterminate={someFilteredSelected}
+                  checked={allSelected}
+                  indeterminate={someSelected}
                   onToggle={(checked) =>
                     setSelection(
                       filtered.map((model) => model.id),

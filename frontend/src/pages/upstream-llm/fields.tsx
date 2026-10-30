@@ -2,6 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro"
 import { EyeIcon, EyeOffIcon } from "lucide-react"
 import { useId, useState } from "react"
 
+import type { ModelSchemas } from "@/components/model-schema/types.ts"
 import {
   Field,
   FieldDescription,
@@ -29,7 +30,6 @@ import {
   PROVIDER_LABELS,
   type UpstreamLlmCreateInput,
   type UpstreamLlmData,
-  type UpstreamLlmModelSchemas,
   type UpstreamLlmProvider,
   type UpstreamLlmUpdateInput,
 } from "./api.ts"
@@ -40,7 +40,7 @@ import { chatEndpointUrl, modelsEndpointUrl } from "./models.ts"
 export type UpstreamLlmDraft = {
   name: string
   provider: UpstreamLlmProvider
-  modelSchema: UpstreamLlmModelSchemas
+  modelSchema: ModelSchemas
   /** Set when the user edits the badge box; a background detail refetch
    *  replaces the schema object and must not count as a user change. */
   modelSchemaDirty: boolean
@@ -183,7 +183,6 @@ export function UpstreamLlmFields({
         </FieldLabel>
         <Input
           id={`${id}-base-url`}
-          className="font-mono"
           maxLength={MAX_BASE_URL_LENGTH}
           aria-required
           value={draft.baseUrl}
@@ -201,7 +200,7 @@ export function UpstreamLlmFields({
           </label>
           <Input
             id={`${id}-models-url`}
-            className="h-7 min-w-0 flex-1 font-mono text-xs"
+            className="h-7 min-w-0 flex-1"
             value={modelsUrl}
             onChange={(e) => setModelsUrlOverride(e.target.value)}
           />
@@ -214,7 +213,7 @@ export function UpstreamLlmFields({
         <InputGroup>
           <InputGroupInput
             id={`${id}-api-key`}
-            className="font-mono"
+            className="font-mono text-xs"
             type={showApiKey ? "text" : "password"}
             autoComplete="off"
             value={draft.apiKey}

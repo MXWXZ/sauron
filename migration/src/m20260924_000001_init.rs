@@ -42,11 +42,11 @@ enum RouterPolicies {
     ID,
     Name,
     Priority,
+    ModelSchema,
     Condition,
     Policy,
     Enable,
     LastError,
-    Continue,
     CreatedAt,
     UpdatedAt,
 }
@@ -110,11 +110,11 @@ impl MigrationTrait for Migration {
                     .col(pk_uuid(RouterPolicies::ID))
                     .col(string_len_uniq(RouterPolicies::Name, 256))
                     .col(integer_uniq(RouterPolicies::Priority))
+                    .col(string(RouterPolicies::ModelSchema))
                     .col(string(RouterPolicies::Condition))
                     .col(string(RouterPolicies::Policy))
                     .col(boolean(RouterPolicies::Enable).default(true))
                     .col(string_null(RouterPolicies::LastError).default("Unknown"))
-                    .col(boolean(RouterPolicies::Continue).default(false))
                     .col(timestamp_with_time_zone(RouterPolicies::CreatedAt))
                     .col(timestamp_with_time_zone(RouterPolicies::UpdatedAt))
                     .to_owned(),

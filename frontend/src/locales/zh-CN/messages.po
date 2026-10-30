@@ -7,41 +7,45 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: zh-CN\n"
 
-#: src/pages/upstream-llm/model-schema-dialog.tsx:239
+#: src/components/model-schema/model-schema-dialog.tsx:236
 msgid "\"context_window\" must be a non-negative integer."
 msgstr "\"context_window\" 必须是非负整数。"
 
-#: src/pages/upstream-llm/model-schema-dialog.tsx:230
+#: src/components/model-schema/model-schema-dialog.tsx:227
 msgid "\"id\" must be a string."
 msgstr "\"id\" 必须是字符串。"
 
-#: src/pages/upstream-llm/model-schema-dialog.tsx:245
+#: src/components/model-schema/model-schema-dialog.tsx:242
 msgid "\"max_output_tokens\" must be a non-negative integer."
 msgstr "\"max_output_tokens\" 必须是非负整数。"
 
-#: src/pages/upstream-llm/model-schema-dialog.tsx:233
+#: src/components/model-schema/model-schema-dialog.tsx:230
 msgid "\"name\" must be a string."
 msgstr "\"name\" 必须是字符串。"
 
-#: src/pages/upstream-llm/model-schema-dialog.tsx:344
+#: src/pages/router-policy/quick-add.tsx:311
+msgid "{selectedCount} selected"
+msgstr "{selectedCount}项已选择"
+
+#: src/components/model-schema/model-schema-dialog.tsx:341
 msgid "A model with this ID already exists."
 msgstr "该 ID 的模型已存在。"
 
-#: src/pages/router-policy/index.tsx:436
+#: src/pages/router-policy/index.tsx:441
 #: src/pages/upstream-llm/index.tsx:479
 #: src/pages/virtual-keys/index.tsx:385
 msgid "Actions"
 msgstr "操作"
 
-#: src/pages/router-policy/quick-add.tsx:296
-msgid "Add \"{name}\""
-msgstr "添加「{name}」"
+#: src/pages/router-policy/quick-add.tsx:337
+msgid "Add \"{option}\""
+msgstr "添加「{option}」"
 
-#: src/pages/upstream-llm/auto-fetch-dialog.tsx:175
+#: src/pages/upstream-llm/auto-fetch-dialog.tsx:126
 msgid "Add selected"
 msgstr "添加所选"
 
-#: src/pages/upstream-llm/fields.tsx:212
+#: src/pages/upstream-llm/fields.tsx:211
 #: src/pages/upstream-llm/view-dialog.tsx:83
 msgid "API Key"
 msgstr "API 密钥"
@@ -61,7 +65,7 @@ msgstr "确定要删除上游 LLM「{0}」吗？此操作不可撤销。"
 msgid "Are you sure you want to delete the virtual key \"{0}\"? This action cannot be undone."
 msgstr "确定要删除密钥「{0}」吗？此操作不可撤销。"
 
-#: src/pages/upstream-llm/model-field.tsx:160
+#: src/pages/upstream-llm/model-field.tsx:120
 msgid "Auto-fetch"
 msgstr "自动获取"
 
@@ -79,31 +83,32 @@ msgid "Base URL"
 msgstr "基础 URL"
 
 #: src/components/confirm-dialog.tsx:49
-#: src/pages/router-policy/create-dialog.tsx:85
-#: src/pages/router-policy/edit-dialog.tsx:85
-#: src/pages/upstream-llm/auto-fetch-dialog.tsx:172
+#: src/components/model-schema/model-schema-dialog.tsx:437
+#: src/pages/router-policy/create-dialog.tsx:86
+#: src/pages/router-policy/edit-dialog.tsx:127
+#: src/pages/router-policy/option-picker-dialog.tsx:88
+#: src/pages/upstream-llm/auto-fetch-dialog.tsx:123
 #: src/pages/upstream-llm/create-dialog.tsx:85
 #: src/pages/upstream-llm/edit-dialog.tsx:128
-#: src/pages/upstream-llm/model-schema-dialog.tsx:440
 #: src/pages/upstream-llm/test-dialog.tsx:128
 #: src/pages/virtual-keys/create-dialog.tsx:86
 #: src/pages/virtual-keys/edit-dialog.tsx:72
 msgid "Cancel"
 msgstr "取消"
 
-#: src/pages/router-policy/fields.tsx:209
+#: src/pages/router-policy/fields.tsx:215
 msgid "CEL expression"
 msgstr "CEL 表达式"
 
-#: src/pages/router-policy/fields.tsx:166
+#: src/pages/router-policy/fields.tsx:170
 msgid "CEL expression is valid"
 msgstr "CEL 表达式有效"
 
-#: src/pages/router-policy/fields.tsx:165
+#: src/pages/router-policy/fields.tsx:169
 msgid "Checking CEL expression"
 msgstr "正在检查 CEL 表达式"
 
-#: src/pages/upstream-llm/model-field.tsx:186
+#: src/components/model-schema/model-schema-field.tsx:113
 msgid "Clear all models"
 msgstr "清除全部模型"
 
@@ -111,22 +116,14 @@ msgstr "清除全部模型"
 msgid "Clear filters"
 msgstr "清除筛选"
 
-#: src/pages/router-policy/index.tsx:524
-#: src/pages/upstream-llm/index.tsx:569
+#: src/pages/router-policy/index.tsx:527
+#: src/pages/upstream-llm/index.tsx:563
 msgid "Clone"
 msgstr "克隆"
 
-#: src/pages/upstream-llm/model-schema-dialog.tsx:360
+#: src/components/model-schema/model-schema-dialog.tsx:357
 msgid "Context Window"
 msgstr "上下文窗口"
-
-#: src/pages/router-policy/continue-matching-label.tsx:18
-#: src/pages/router-policy/continue-matching-label.tsx:24
-#: src/pages/router-policy/fields.tsx:293
-#: src/pages/router-policy/index.tsx:399
-#: src/pages/router-policy/view-dialog.tsx:81
-msgid "Continue matching"
-msgstr "继续匹配"
 
 #: src/components/copy-button.tsx:26
 msgid "Copied"
@@ -136,7 +133,7 @@ msgstr "已复制"
 msgid "Copy API key"
 msgstr "复制 API 密钥"
 
-#: src/pages/router-policy/view-dialog.tsx:64
+#: src/pages/router-policy/view-dialog.tsx:59
 #: src/pages/upstream-llm/view-dialog.tsx:69
 #: src/pages/virtual-keys/view-dialog.tsx:64
 msgid "Copy ID"
@@ -147,21 +144,21 @@ msgstr "复制 ID"
 msgid "Copy key"
 msgstr "复制密钥"
 
-#: src/pages/upstream-llm/models.ts:95
+#: src/pages/upstream-llm/models.ts:96
 msgid "Could not reach the provider. Check the Model URL and network access."
 msgstr "无法连接提供商，请检查模型 URL 和网络访问。"
 
-#: src/pages/router-policy/create-dialog.tsx:89
+#: src/components/model-schema/model-schema-dialog.tsx:441
+#: src/pages/router-policy/create-dialog.tsx:90
 #: src/pages/upstream-llm/create-dialog.tsx:89
-#: src/pages/upstream-llm/model-schema-dialog.tsx:444
 #: src/pages/virtual-keys/create-dialog.tsx:95
 msgid "Create"
 msgstr "创建"
 
-#: src/pages/router-policy/index.tsx:418
-#: src/pages/router-policy/view-dialog.tsx:94
+#: src/pages/router-policy/index.tsx:423
+#: src/pages/router-policy/view-dialog.tsx:87
 #: src/pages/upstream-llm/index.tsx:461
-#: src/pages/upstream-llm/view-dialog.tsx:118
+#: src/pages/upstream-llm/view-dialog.tsx:110
 #: src/pages/virtual-keys/index.tsx:367
 #: src/pages/virtual-keys/view-dialog.tsx:79
 msgid "Created At"
@@ -173,17 +170,17 @@ msgstr "仪表盘"
 
 #: src/pages/router-policy/batch-delete-dialog.tsx:42
 #: src/pages/router-policy/delete-dialog.tsx:39
-#: src/pages/router-policy/index.tsx:534
+#: src/pages/router-policy/index.tsx:542
 #: src/pages/upstream-llm/batch-delete-dialog.tsx:39
 #: src/pages/upstream-llm/delete-dialog.tsx:39
-#: src/pages/upstream-llm/index.tsx:589
+#: src/pages/upstream-llm/index.tsx:583
 #: src/pages/virtual-keys/batch-delete-dialog.tsx:39
 #: src/pages/virtual-keys/delete-dialog.tsx:39
 #: src/pages/virtual-keys/index.tsx:467
 msgid "Delete"
 msgstr "删除"
 
-#: src/pages/router-policy/index.tsx:329
+#: src/pages/router-policy/index.tsx:334
 #: src/pages/upstream-llm/index.tsx:397
 #: src/pages/virtual-keys/index.tsx:310
 msgid "Delete All ({selectedCount})"
@@ -234,17 +231,17 @@ msgstr "删除 {0} 个上游 LLM 会立即生效。"
 msgid "Deleting {0} virtual keys takes effect immediately: they stop authenticating and callers using them will be interrupted."
 msgstr "删除 {0} 个虚拟密钥会立即生效：它们将无法通过认证，正在使用它们的调用方会中断。"
 
-#: src/pages/router-policy/index.tsx:606
-#: src/pages/upstream-llm/index.tsx:671
+#: src/pages/router-policy/index.tsx:614
+#: src/pages/upstream-llm/index.tsx:665
 #: src/pages/virtual-keys/index.tsx:538
 msgid "Disable"
 msgstr "禁用"
 
-#: src/pages/router-policy/index.tsx:602
+#: src/pages/router-policy/index.tsx:610
 msgid "Disable router policy"
 msgstr "禁用路由策略"
 
-#: src/pages/upstream-llm/index.tsx:667
+#: src/pages/upstream-llm/index.tsx:661
 msgid "Disable upstream LLM"
 msgstr "禁用上游 LLM"
 
@@ -253,8 +250,8 @@ msgid "Disable virtual key"
 msgstr "禁用密钥"
 
 #: src/components/enabled-filter.tsx:22
-#: src/pages/router-policy/view-dialog.tsx:91
-#: src/pages/upstream-llm/view-dialog.tsx:115
+#: src/pages/router-policy/view-dialog.tsx:84
+#: src/pages/upstream-llm/view-dialog.tsx:107
 #: src/pages/virtual-keys/view-dialog.tsx:76
 msgid "Disabled"
 msgstr "禁用"
@@ -265,28 +262,32 @@ msgid "Disabling \"{0}\" takes effect immediately: the key stops authenticating 
 msgstr "禁用「{0}」会立即生效：该密钥将无法通过认证，正在使用它的调用方会中断。"
 
 #. placeholder {0}: disableTarget.name
-#: src/pages/router-policy/index.tsx:604
-#: src/pages/upstream-llm/index.tsx:669
+#: src/pages/router-policy/index.tsx:612
+#: src/pages/upstream-llm/index.tsx:663
 msgid "Disabling \"{0}\" takes effect immediately."
 msgstr "禁用「{0}」会立即生效。"
 
-#: src/pages/router-policy/index.tsx:529
-#: src/pages/upstream-llm/index.tsx:579
+#: src/pages/router-policy/index.tsx:537
+#: src/pages/upstream-llm/index.tsx:573
 #: src/pages/virtual-keys/index.tsx:462
 msgid "Edit"
 msgstr "编辑"
 
-#: src/pages/upstream-llm/model-badges.tsx:45
+#: src/components/model-schema/model-badges.tsx:45
 msgid "Edit {model}"
 msgstr "编辑 {model}"
 
-#: src/pages/upstream-llm/model-schema-dialog.tsx:323
+#: src/components/model-schema/model-schema-dialog.tsx:320
 msgid "Edit model"
 msgstr "编辑模型"
 
-#: src/pages/router-policy/edit-dialog.tsx:76
+#: src/pages/router-policy/edit-dialog.tsx:62
 msgid "Edit router policy"
 msgstr "编辑路由策略"
+
+#: src/pages/router-policy/option-picker-dialog.tsx:54
+msgid "Edit selection"
+msgstr "编辑选择"
 
 #: src/pages/upstream-llm/edit-dialog.tsx:63
 msgid "Edit upstream LLM"
@@ -298,14 +299,14 @@ msgstr "编辑密钥"
 
 #: src/components/enabled-filter.tsx:19
 #: src/components/enabled-filter.tsx:22
-#: src/pages/router-policy/index.tsx:405
-#: src/pages/router-policy/index.tsx:508
-#: src/pages/router-policy/view-dialog.tsx:89
-#: src/pages/router-policy/view-dialog.tsx:91
+#: src/pages/router-policy/index.tsx:410
+#: src/pages/router-policy/index.tsx:511
+#: src/pages/router-policy/view-dialog.tsx:82
+#: src/pages/router-policy/view-dialog.tsx:84
 #: src/pages/upstream-llm/index.tsx:448
-#: src/pages/upstream-llm/index.tsx:553
-#: src/pages/upstream-llm/view-dialog.tsx:113
-#: src/pages/upstream-llm/view-dialog.tsx:115
+#: src/pages/upstream-llm/index.tsx:547
+#: src/pages/upstream-llm/view-dialog.tsx:105
+#: src/pages/upstream-llm/view-dialog.tsx:107
 #: src/pages/virtual-keys/index.tsx:354
 #: src/pages/virtual-keys/index.tsx:446
 #: src/pages/virtual-keys/view-dialog.tsx:74
@@ -313,12 +314,12 @@ msgstr "编辑密钥"
 msgid "Enabled"
 msgstr "启用"
 
-#: src/pages/upstream-llm/model-schema-dialog.tsx:376
-#: src/pages/upstream-llm/model-schema-dialog.tsx:398
+#: src/components/model-schema/model-schema-dialog.tsx:373
+#: src/components/model-schema/model-schema-dialog.tsx:395
 msgid "Enter a non-negative integer."
 msgstr "请输入非负整数。"
 
-#: src/pages/router-policy/fields.tsx:266
+#: src/pages/router-policy/fields.tsx:272
 msgid "Enter a signed 32-bit integer."
 msgstr "请输入 32 位有符号整数。"
 
@@ -326,11 +327,11 @@ msgstr "请输入 32 位有符号整数。"
 msgid "Enter a whole number of at least {MIN_TOKEN_TTL} seconds."
 msgstr "请输入不小于 {MIN_TOKEN_TTL} 的整数秒数。"
 
-#: src/pages/upstream-llm/model-field.tsx:92
+#: src/pages/upstream-llm/model-field.tsx:80
 msgid "Failed to fetch models"
 msgstr "获取模型失败"
 
-#: src/pages/router-policy/index.tsx:447
+#: src/pages/router-policy/index.tsx:452
 msgid "Failed to load router policies."
 msgstr "加载路由策略失败。"
 
@@ -346,19 +347,24 @@ msgstr "加载上游 LLM 失败。"
 msgid "Failed to load virtual keys."
 msgstr "加载虚拟密钥失败。"
 
-#: src/pages/router-policy/quick-add.tsx:501
+#: src/pages/router-policy/quick-add.tsx:637
+#: src/pages/router-policy/quick-add.tsx:766
 msgid "Field"
 msgstr "字段"
 
-#: src/pages/upstream-llm/fields.tsx:196
+#: src/pages/upstream-llm/fields.tsx:195
 msgid "Final URL: {finalUrl}"
 msgstr "最终地址：{finalUrl}"
 
-#: src/pages/upstream-llm/model-schema-dialog.tsx:413
+#: src/components/model-schema/model-schema-dialog.tsx:410
 msgid "Format JSON"
 msgstr "格式化 JSON"
 
-#: src/pages/upstream-llm/fields.tsx:226
+#: src/pages/router-policy/quick-add.tsx:653
+msgid "Header key"
+msgstr "请求头名称"
+
+#: src/pages/upstream-llm/fields.tsx:225
 msgid "Hide API key"
 msgstr "隐藏 API 密钥"
 
@@ -374,20 +380,24 @@ msgstr "隐藏密码"
 msgid "How long a login token stays valid."
 msgstr "登录令牌的有效时长。"
 
-#: src/pages/router-policy/view-dialog.tsx:61
-#: src/pages/upstream-llm/model-schema-dialog.tsx:331
+#: src/components/model-schema/model-schema-dialog.tsx:328
+#: src/pages/router-policy/view-dialog.tsx:56
 #: src/pages/upstream-llm/view-dialog.tsx:66
 #: src/pages/virtual-keys/view-dialog.tsx:61
 msgid "ID"
 msgstr "ID"
 
-#: src/pages/router-policy/quick-add.tsx:564
+#: src/pages/router-policy/quick-add.tsx:561
 msgid "Insert"
 msgstr "插入"
 
-#: src/pages/upstream-llm/model-schema-dialog.tsx:261
+#: src/components/model-schema/model-schema-dialog.tsx:258
 msgid "Invalid JSON."
 msgstr "JSON 无效。"
+
+#: src/pages/router-policy/quick-add.tsx:652
+msgid "key"
+msgstr "键"
 
 #: src/pages/virtual-keys/create-dialog.tsx:72
 #: src/pages/virtual-keys/index.tsx:351
@@ -403,7 +413,7 @@ msgstr "LLM 测试中"
 msgid "LLM test succeeded"
 msgstr "LLM 测试成功"
 
-#: src/pages/router-policy/index.tsx:443
+#: src/pages/router-policy/index.tsx:448
 #: src/pages/upstream-llm/index.tsx:486
 #: src/pages/virtual-keys/index.tsx:392
 msgid "Loading..."
@@ -417,40 +427,39 @@ msgstr "登录"
 msgid "Login token"
 msgstr "登录令牌"
 
-#: src/pages/upstream-llm/model-schema-dialog.tsx:382
+#: src/components/model-schema/model-schema-dialog.tsx:379
 msgid "Max Output Tokens"
 msgstr "最大输出 Token 数"
 
+#: src/components/model-schema/model-schema-field.tsx:76
+#: src/pages/router-policy/index.tsx:404
+#: src/pages/router-policy/model-hint.tsx:12
+#: src/pages/router-policy/view-dialog.tsx:66
 #: src/pages/upstream-llm/index.tsx:442
-#: src/pages/upstream-llm/model-field.tsx:140
 #: src/pages/upstream-llm/test-dialog.tsx:93
 #: src/pages/upstream-llm/view-dialog.tsx:99
 msgid "Model"
 msgstr "模型"
 
-#: src/pages/router-policy/quick-add.tsx:163
-#: src/pages/router-policy/quick-add.tsx:269
+#: src/pages/router-policy/quick-add.tsx:212
+#: src/pages/router-policy/quick-add.tsx:299
 msgid "Model name"
 msgstr "模型名称"
 
-#: src/pages/router-policy/quick-add.tsx:237
-msgid "Model names"
-msgstr "模型名称"
-
-#: src/pages/upstream-llm/fields.tsx:200
+#: src/pages/upstream-llm/fields.tsx:199
 msgid "Model URL:"
 msgstr "模型 URL："
 
-#: src/pages/router-policy/quick-add.tsx:127
+#: src/pages/router-policy/quick-add.tsx:173
 msgid "More not shown"
 msgstr "更多未显示"
 
-#: src/pages/router-policy/fields.tsx:239
-#: src/pages/router-policy/index.tsx:368
-#: src/pages/router-policy/view-dialog.tsx:67
+#: src/components/model-schema/model-schema-dialog.tsx:347
+#: src/pages/router-policy/fields.tsx:245
+#: src/pages/router-policy/index.tsx:373
+#: src/pages/router-policy/view-dialog.tsx:62
 #: src/pages/upstream-llm/fields.tsx:144
 #: src/pages/upstream-llm/index.tsx:436
-#: src/pages/upstream-llm/model-schema-dialog.tsx:350
 #: src/pages/upstream-llm/view-dialog.tsx:72
 #: src/pages/virtual-keys/create-dialog.tsx:60
 #: src/pages/virtual-keys/edit-dialog.tsx:59
@@ -463,18 +472,18 @@ msgstr "名称"
 msgid "Network error, please try again"
 msgstr "网络错误，请重试"
 
-#: src/pages/router-policy/index.tsx:345
+#: src/components/model-schema/model-schema-field.tsx:88
+#: src/pages/router-policy/index.tsx:350
 #: src/pages/upstream-llm/index.tsx:413
-#: src/pages/upstream-llm/model-field.tsx:150
 #: src/pages/virtual-keys/index.tsx:325
 msgid "New"
 msgstr "新建"
 
-#: src/pages/upstream-llm/model-schema-dialog.tsx:321
+#: src/components/model-schema/model-schema-dialog.tsx:318
 msgid "New model"
 msgstr "新建模型"
 
-#: src/pages/router-policy/create-dialog.tsx:76
+#: src/pages/router-policy/create-dialog.tsx:77
 msgid "New router policy"
 msgstr "新建路由策略"
 
@@ -490,27 +499,23 @@ msgstr "新建虚拟密钥"
 msgid "Next page"
 msgstr "下一页"
 
-#: src/pages/router-policy/index.tsx:490
-#: src/pages/router-policy/view-dialog.tsx:83
-msgid "No"
-msgstr "否"
-
-#: src/pages/router-policy/index.tsx:458
+#: src/pages/router-policy/index.tsx:463
 #: src/pages/upstream-llm/index.tsx:501
 #: src/pages/virtual-keys/index.tsx:407
 msgid "No data"
 msgstr "暂无数据"
 
-#: src/pages/upstream-llm/index.tsx:534
-#: src/pages/upstream-llm/view-dialog.tsx:106
+#: src/components/model-schema/model-badge-cell.tsx:184
+#: src/components/model-schema/model-summary.tsx:10
+#: src/pages/router-policy/fields.tsx:284
 msgid "No models"
 msgstr "暂无模型"
 
-#: src/pages/upstream-llm/model-field.tsx:180
+#: src/pages/upstream-llm/model-field.tsx:110
 msgid "No models fetched yet"
 msgstr "尚未获取模型"
 
-#: src/pages/upstream-llm/auto-fetch-dialog.tsx:132
+#: src/pages/upstream-llm/auto-fetch-dialog.tsx:83
 msgid "No models found"
 msgstr "未找到模型"
 
@@ -522,7 +527,11 @@ msgstr "正常"
 msgid "Not set"
 msgstr "未设置"
 
-#: src/pages/router-policy/quick-add.tsx:521
+#: src/pages/router-policy/model-hint.tsx:13
+msgid "Only affects the value returned by the /models endpoint."
+msgstr "只影响/models接口取值"
+
+#: src/pages/router-policy/quick-add.tsx:525
 msgid "Operator"
 msgstr "操作符"
 
@@ -542,8 +551,8 @@ msgstr "密码"
 msgid "Per page"
 msgstr "每页"
 
-#: src/pages/router-policy/fields.tsx:280
-#: src/pages/router-policy/view-dialog.tsx:76
+#: src/pages/router-policy/fields.tsx:297
+#: src/pages/router-policy/view-dialog.tsx:74
 msgid "Policy"
 msgstr "策略"
 
@@ -551,9 +560,9 @@ msgstr "策略"
 msgid "Previous page"
 msgstr "上一页"
 
-#: src/pages/router-policy/fields.tsx:251
-#: src/pages/router-policy/index.tsx:381
-#: src/pages/router-policy/view-dialog.tsx:68
+#: src/pages/router-policy/fields.tsx:257
+#: src/pages/router-policy/index.tsx:386
+#: src/pages/router-policy/view-dialog.tsx:63
 msgid "Priority"
 msgstr "优先级"
 
@@ -564,27 +573,23 @@ msgstr "优先级"
 msgid "Provider"
 msgstr "提供商"
 
-#: src/pages/router-policy/index.tsx:334
+#: src/pages/router-policy/index.tsx:339
 #: src/pages/upstream-llm/index.tsx:402
 #: src/pages/virtual-keys/index.tsx:315
 msgid "Refresh"
 msgstr "刷新"
 
-#: src/pages/router-policy/quick-add.tsx:360
+#: src/pages/router-policy/quick-add.tsx:412
 msgid "Regex expression"
 msgstr "regex表达式"
 
-#: src/pages/router-policy/quick-add.tsx:361
+#: src/pages/router-policy/quick-add.tsx:413
 msgid "Regular expression"
 msgstr "正则表达式"
 
-#: src/pages/upstream-llm/model-badges.tsx:60
+#: src/components/model-schema/model-badges.tsx:60
 msgid "Remove {model}"
 msgstr "移除 {model}"
-
-#: src/pages/router-policy/quick-add.tsx:258
-msgid "Remove {name}"
-msgstr "移除 {name}"
 
 #: src/components/multi-select-filter.tsx:83
 msgid "Remove filter"
@@ -596,11 +601,11 @@ msgid "Request failed"
 msgstr "请求失败"
 
 #: src/lib/api.ts:154
-#: src/pages/upstream-llm/models.ts:107
+#: src/pages/upstream-llm/models.ts:108
 msgid "Request failed with status {status}"
 msgstr "请求失败，状态码 {status}"
 
-#: src/pages/router-policy/index.tsx:453
+#: src/pages/router-policy/index.tsx:458
 #: src/pages/settings/index.tsx:33
 #: src/pages/upstream-llm/index.tsx:496
 #: src/pages/virtual-keys/index.tsx:402
@@ -615,7 +620,7 @@ msgstr "路由策略已删除"
 msgid "Router Policy"
 msgstr "路由策略"
 
-#: src/pages/router-policy/view-dialog.tsx:57
+#: src/pages/router-policy/view-dialog.tsx:52
 msgid "Router policy details"
 msgstr "路由策略详情"
 
@@ -627,39 +632,40 @@ msgstr "路由策略已禁用"
 msgid "Router policy enabled"
 msgstr "路由策略已启用"
 
-#: src/pages/router-policy/edit-dialog.tsx:89
+#: src/components/model-schema/model-schema-dialog.tsx:443
+#: src/pages/router-policy/edit-dialog.tsx:131
+#: src/pages/router-policy/option-picker-dialog.tsx:91
 #: src/pages/settings/settings-form.tsx:147
 #: src/pages/upstream-llm/edit-dialog.tsx:132
-#: src/pages/upstream-llm/model-schema-dialog.tsx:446
 #: src/pages/virtual-keys/edit-dialog.tsx:76
 msgid "Save"
 msgstr "保存"
 
-#: src/pages/upstream-llm/model-schema-dialog.tsx:409
-#: src/pages/upstream-llm/model-schema-dialog.tsx:428
+#: src/components/model-schema/model-schema-dialog.tsx:406
+#: src/components/model-schema/model-schema-dialog.tsx:425
 msgid "Schema"
 msgstr "模型 Schema"
 
-#: src/pages/upstream-llm/model-schema-dialog.tsx:272
+#: src/components/model-schema/model-schema-dialog.tsx:269
 msgid "Schema must be a JSON object."
 msgstr "Schema 必须是 JSON 对象。"
 
-#: src/pages/router-policy/index.tsx:310
+#: src/pages/router-policy/index.tsx:315
 #: src/pages/upstream-llm/index.tsx:372
 #: src/pages/virtual-keys/index.tsx:291
 msgid "search"
 msgstr "搜索"
 
-#: src/pages/router-policy/index.tsx:311
+#: src/pages/router-policy/index.tsx:316
 #: src/pages/upstream-llm/index.tsx:373
 #: src/pages/virtual-keys/index.tsx:292
 msgid "Search by name"
 msgstr "按名称搜索"
 
-#: src/pages/router-policy/quick-add.tsx:162
-#: src/pages/router-policy/quick-add.tsx:268
-#: src/pages/upstream-llm/auto-fetch-dialog.tsx:122
-#: src/pages/upstream-llm/auto-fetch-dialog.tsx:123
+#: src/pages/router-policy/quick-add.tsx:211
+#: src/pages/router-policy/quick-add.tsx:298
+#: src/pages/upstream-llm/auto-fetch-dialog.tsx:73
+#: src/pages/upstream-llm/auto-fetch-dialog.tsx:74
 msgid "Search models"
 msgstr "搜索模型……"
 
@@ -670,21 +676,23 @@ msgstr "秒"
 #. placeholder {0}: llm.name
 #. placeholder {0}: policy.name
 #. placeholder {0}: vk.name
-#: src/pages/router-policy/index.tsx:479
+#: src/pages/router-policy/index.tsx:484
 #: src/pages/upstream-llm/index.tsx:520
 #: src/pages/virtual-keys/index.tsx:426
 msgid "Select {0}"
 msgstr "选择 {0}"
 
-#: src/pages/router-policy/index.tsx:364
-#: src/pages/upstream-llm/auto-fetch-dialog.tsx:137
-#: src/pages/upstream-llm/auto-fetch-dialog.tsx:148
+#: src/pages/router-policy/index.tsx:369
+#: src/pages/router-policy/option-picker-dialog.tsx:60
+#: src/pages/router-policy/option-picker-dialog.tsx:66
+#: src/pages/upstream-llm/auto-fetch-dialog.tsx:88
+#: src/pages/upstream-llm/auto-fetch-dialog.tsx:99
 #: src/pages/upstream-llm/index.tsx:432
 #: src/pages/virtual-keys/index.tsx:344
 msgid "Select all"
 msgstr "全选"
 
-#: src/pages/upstream-llm/auto-fetch-dialog.tsx:113
+#: src/pages/upstream-llm/auto-fetch-dialog.tsx:64
 msgid "Select models"
 msgstr "选择模型"
 
@@ -696,7 +704,7 @@ msgstr "登录已过期，请重新登录"
 msgid "Setting"
 msgstr "设置"
 
-#: src/pages/upstream-llm/fields.tsx:226
+#: src/pages/upstream-llm/fields.tsx:225
 msgid "Show API key"
 msgstr "显示 API 密钥"
 
@@ -708,24 +716,24 @@ msgstr "显示密钥"
 msgid "Show password"
 msgstr "显示密码"
 
-#: src/pages/router-policy/index.tsx:422
+#: src/pages/router-policy/index.tsx:427
 #: src/pages/upstream-llm/index.tsx:465
 #: src/pages/virtual-keys/index.tsx:371
 msgid "Sort by Created At"
 msgstr "按创建时间排序"
 
-#: src/pages/router-policy/index.tsx:385
+#: src/pages/router-policy/index.tsx:390
 msgid "Sort by Priority"
 msgstr "按优先级排序"
 
-#: src/pages/router-policy/index.tsx:402
-#: src/pages/router-policy/view-dialog.tsx:86
+#: src/pages/router-policy/index.tsx:407
+#: src/pages/router-policy/view-dialog.tsx:79
 #: src/pages/upstream-llm/index.tsx:445
-#: src/pages/upstream-llm/view-dialog.tsx:110
+#: src/pages/upstream-llm/view-dialog.tsx:102
 msgid "Status"
 msgstr "状态"
 
-#: src/pages/upstream-llm/index.tsx:584
+#: src/pages/upstream-llm/index.tsx:578
 #: src/pages/upstream-llm/test-dialog.tsx:132
 msgid "Test"
 msgstr "测试"
@@ -734,7 +742,7 @@ msgstr "测试"
 msgid "Test upstream LLM"
 msgstr "测试上游 LLM"
 
-#: src/pages/router-policy/quick-add.tsx:334
+#: src/pages/router-policy/quick-add.tsx:386
 msgid "Text"
 msgstr "文本"
 
@@ -742,7 +750,7 @@ msgstr "文本"
 msgid "The page you're looking for doesn't exist."
 msgstr "您访问的页面不存在。"
 
-#: src/pages/upstream-llm/models.ts:119
+#: src/pages/upstream-llm/models.ts:120
 msgid "The provider returned no model entries."
 msgstr "提供商未返回任何模型条目。"
 
@@ -755,10 +763,15 @@ msgstr "该上游没有可用模型。"
 msgid "Total {0}"
 msgstr "共 {0} 条"
 
-#: src/pages/router-policy/fields.tsx:272
-#: src/pages/router-policy/view-dialog.tsx:71
+#: src/pages/router-policy/condition-label.tsx:13
+#: src/pages/router-policy/condition-label.tsx:14
+#: src/pages/router-policy/view-dialog.tsx:69
 msgid "Trigger condition"
 msgstr "触发条件"
+
+#: src/pages/router-policy/condition-label.tsx:15
+msgid "Triggered when the value is true."
+msgstr "当取值为true时触发"
 
 #: src/pages/settings/settings-form.tsx:114
 msgid "TTL"
@@ -772,8 +785,8 @@ msgstr "服务器响应异常"
 msgid "Unknown"
 msgstr "未知"
 
-#: src/pages/router-policy/view-dialog.tsx:97
-#: src/pages/upstream-llm/view-dialog.tsx:121
+#: src/pages/router-policy/view-dialog.tsx:90
+#: src/pages/upstream-llm/view-dialog.tsx:113
 #: src/pages/virtual-keys/view-dialog.tsx:82
 msgid "Updated At"
 msgstr "更新时间"
@@ -802,16 +815,16 @@ msgstr "上游 LLM 已删除"
 msgid "Username"
 msgstr "用户名"
 
-#: src/pages/router-policy/fields.tsx:200
+#: src/pages/router-policy/fields.tsx:204
 msgid "Validate"
 msgstr "校验"
 
-#: src/pages/router-policy/quick-add.tsx:335
+#: src/pages/router-policy/quick-add.tsx:387
 msgid "Value"
 msgstr "值"
 
-#: src/pages/router-policy/index.tsx:519
-#: src/pages/upstream-llm/index.tsx:564
+#: src/pages/router-policy/index.tsx:522
+#: src/pages/upstream-llm/index.tsx:558
 #: src/pages/virtual-keys/index.tsx:457
 msgid "View"
 msgstr "查看"
@@ -835,12 +848,3 @@ msgstr "密钥已启用"
 #: src/pages/virtual-keys/batch-delete-dialog.tsx:27
 msgid "Virtual keys deleted"
 msgstr "虚拟密钥已删除"
-
-#: src/pages/router-policy/continue-matching-label.tsx:32
-msgid "Whether to continue evaluating subsequent policies."
-msgstr "是否继续匹配后续策略。"
-
-#: src/pages/router-policy/index.tsx:490
-#: src/pages/router-policy/view-dialog.tsx:83
-msgid "Yes"
-msgstr "是"

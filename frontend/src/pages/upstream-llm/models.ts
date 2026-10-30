@@ -1,7 +1,8 @@
 import { msg } from "@lingui/core/macro"
 
+import type { ModelSchema } from "@/components/model-schema/types.ts"
 import { i18n } from "@/lib/i18n"
-import type { UpstreamLlmModelSchema, UpstreamLlmProvider } from "./api.ts"
+import type { UpstreamLlmProvider } from "./api.ts"
 
 /** Body of a provider's model-list response. */
 type ProviderModelsResponse = {
@@ -9,7 +10,7 @@ type ProviderModelsResponse = {
 }
 
 /** Keep only entries that are objects with a non-empty string `id`. */
-function isProviderModel(value: unknown): value is UpstreamLlmModelSchema {
+function isProviderModel(value: unknown): value is ModelSchema {
   return (
     typeof value === "object" &&
     value !== null &&
@@ -70,7 +71,7 @@ export async function fetchProviderModels(
   modelsUrl: string,
   apiKey: string,
   signal?: AbortSignal
-): Promise<UpstreamLlmModelSchema[]> {
+): Promise<ModelSchema[]> {
   const key = apiKey.trim()
   const headers: Record<string, string> = { Accept: "application/json" }
   if (provider === "anthropic") {

@@ -1,12 +1,17 @@
+import { queryOptions } from "@tanstack/react-query"
+
+import type { ModelSchemas } from "@/components/model-schema/types.ts"
 import { apiRequest } from "@/lib/api"
 import { getUpstreamLlms, upstreamLlmsQueryRoot } from "../upstream-llm/api.ts"
 
-/** One router policy as returned by the backend (snake_case, no renames). */
-export type RouterPolicyData = {
+/** One router policy list row; detail-only fields are fetched by id. */
+export type RouterPolicyListItem = {
   id: string
   name: string
   /** Evaluation priority; unique across policies. */
   priority: number
+  /** Model ids supported by the policy. */
+  models: string[]
   /** CEL expression deciding whether the policy applies. */
   condition: string
   /** CEL expression producing the routing decision. */
@@ -14,35 +19,47 @@ export type RouterPolicyData = {
   enable: boolean
   /** Error of the most recent evaluation; `null` when it succeeded. */
   last_error: string | null
-  /** Whether to continue evaluating subsequent policies. */
-  continue: boolean
   created_at: string
   updated_at: string
+}
+
+/** One router policy as returned by the detail endpoint (snake_case). */
+export type RouterPolicyData = Omit<RouterPolicyListItem, "models"> & {
+  /** Model schemas supported by the policy, keyed by model id. */
+  model_schema: ModelSchemas
+}
+
+/** Project a detail response onto the list-row shape. */
+export function toRouterPolicyListItem(
+  policy: RouterPolicyData
+): RouterPolicyListItem {
+  const { model_schema, ...row } = policy
+  return { ...row, models: Object.keys(model_schema) }
 }
 
 /** One page of the router policy list. */
 export type RouterPolicyPageData = {
   total: number
-  data: RouterPolicyData[]
+  data: RouterPolicyListItem[]
 }
 
 /** Create payload; the server enables the policy and generates the id. */
 export type RouterPolicyCreateInput = {
   name: string
   priority: number
+  model_schema: ModelSchemas
   condition: string
   policy: string
-  continue: boolean
 }
 
 /** Update payload; omitted fields keep their current value. */
 export type RouterPolicyUpdateInput = {
   name?: string
   priority?: number
+  model_schema?: ModelSchemas
   condition?: string
   policy?: string
   enable?: boolean
-  continue?: boolean
 }
 
 /** Backend bounds: name length and page size. */
@@ -100,9 +117,28 @@ export function getRouterPolicies(
   })
 }
 
-/** Fetch one router policy by id. */
+/** Fetch one router policy by id, including its model schemas. */
 export function getRouterPolicy(id: string) {
   return apiRequest<RouterPolicyData>(`/router-policies/${id}`)
+}
+
+/**
+ * Detail is refreshed by the PATCH responses written into the cache, so a
+ * short stale window avoids refetching it when view/edit/clone open in a row.
+ */
+const ROUTER_POLICY_DETAIL_STALE_TIME = 60_000
+
+/**
+ * Shared detail query options: the view/edit dialogs use it with `useQuery`,
+ * and Clone uses it with `queryClient.fetchQuery` (which also fills the cache
+ * and shares in-flight requests).
+ */
+export function routerPolicyDetailQuery(id: string) {
+  return queryOptions({
+    queryKey: routerPolicyQueryKey(id),
+    queryFn: async () => (await getRouterPolicy(id)).data,
+    staleTime: ROUTER_POLICY_DETAIL_STALE_TIME,
+  })
 }
 
 /** Create a router policy; returns HTTP 201 + the created item. */
@@ -163,38 +199,45 @@ export function checkRouterPolicyCel(expr: string) {
   })
 }
 
-/** Maximum number of upstream LLM names offered by the quick-add lookup. */
-export const UPSTREAM_LLM_OPTION_LIMIT = 10
-
 /** Narrowed lookup result kept in the query cache (no full upstream rows). */
 export type UpstreamLlmOptions = {
-  total: number
-  names: string[]
+  /** Distinct model ids across the scanned upstreams, sorted. */
+  models: string[]
+  /** `<upstream name>.<model id>` routing targets across the scanned
+   *  upstreams, sorted. */
+  targets: string[]
+  /** Whether more upstreams exist beyond the scanned window. */
+  hasMore: boolean
 }
 
 /**
- * Query key for the quick-add name lookup, keyed by the search term. Sharing
- * the upstream list's root prefix lets its invalidations refresh suggestions.
+ * Query key for the quick-add model lookup. Sharing the upstream list's root
+ * prefix lets its invalidations refresh suggestions.
  */
-export function upstreamLlmOptionsQueryKey(q: string) {
-  return [...upstreamLlmsQueryRoot, "options", q] as const
-}
+export const upstreamLlmOptionsQueryKey = [
+  ...upstreamLlmsQueryRoot,
+  "options",
+] as const
 
 /**
- * Search enabled upstream LLM names for the quick-add control: default server
- * order (newest first), at most `UPSTREAM_LLM_OPTION_LIMIT` rows. Only the
- * names and total are retained; `total` tells whether more matches exist.
+ * Model ids and routing targets offered by the quick-add controls: scans up to
+ * `MAX_PAGE_SIZE` enabled upstreams in default server order (newest first) and
+ * flattens their model lists. `hasMore` tells whether more upstreams exist
+ * beyond the scanned window.
  */
-export async function getUpstreamLlmOptions(
-  q = ""
-): Promise<UpstreamLlmOptions> {
-  const { data } = await getUpstreamLlms(
-    1,
-    UPSTREAM_LLM_OPTION_LIMIT,
-    q,
-    null,
-    [],
-    [true]
-  )
-  return { total: data.total, names: data.data.map((item) => item.name) }
+export async function getUpstreamLlmOptions(): Promise<UpstreamLlmOptions> {
+  const { data } = await getUpstreamLlms(1, MAX_PAGE_SIZE, "", null, [], [true])
+  const models = new Set<string>()
+  const targets = new Set<string>()
+  for (const item of data.data) {
+    for (const model of item.models) {
+      models.add(model)
+      targets.add(`${item.name}.${model}`)
+    }
+  }
+  return {
+    models: [...models].sort(),
+    targets: [...targets].sort(),
+    hasMore: data.total > data.data.length,
+  }
 }

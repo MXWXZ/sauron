@@ -5,6 +5,7 @@ import { useEffect } from "react"
 import { CopyButton } from "@/components/copy-button.tsx"
 import { DetailField } from "@/components/detail-field.tsx"
 import { KeyValue } from "@/components/key-value.tsx"
+import { ModelSummary } from "@/components/model-schema/model-summary.tsx"
 import { StatusCell } from "@/components/status-cell.tsx"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -15,7 +16,6 @@ import {
 } from "@/components/ui/dialog"
 import { formatDateTime } from "@/lib/format.ts"
 import { upstreamLlmDetailQuery, type UpstreamLlmListItem } from "./api.ts"
-import { ModelBadges } from "./model-badges.tsx"
 import { ProviderBadge } from "./provider-badge.tsx"
 
 /** Placeholder for detail-only fields while the full entry is loading. */
@@ -75,7 +75,7 @@ export function ViewUpstreamLlmDialog({
           </DetailField>
           <DetailField label={t`Base URL`}>
             {detail ? (
-              <span className="font-mono break-all">{detail.base_url}</span>
+              <span className="break-all">{detail.base_url}</span>
             ) : (
               <LoadingValue />
             )}
@@ -97,15 +97,7 @@ export function ViewUpstreamLlmDialog({
             )}
           </DetailField>
           <DetailField label={t`Model`}>
-            {models.length > 0 ? (
-              <span className="inline-flex flex-wrap items-center gap-1">
-                <ModelBadges models={models} />
-              </span>
-            ) : (
-              <span className="text-muted-foreground">
-                <Trans>No models</Trans>
-              </span>
-            )}
+            <ModelSummary models={models} />
           </DetailField>
           <DetailField label={t`Status`}>
             <StatusCell lastError={summary.last_error} />

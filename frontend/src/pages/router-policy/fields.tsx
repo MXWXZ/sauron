@@ -4,18 +4,17 @@ import { useMutation } from "@tanstack/react-query"
 import { ShieldCheck } from "lucide-react"
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react"
 
+import { ModelSchemaField } from "@/components/model-schema/model-schema-field.tsx"
+import type { ModelSchemas } from "@/components/model-schema/types.ts"
 import { Button } from "@/components/ui/button"
 import {
   Field,
-  FieldContent,
   FieldError,
   FieldGroup,
   FieldLabel,
-  FieldTitle,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
-import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { apiErrorDetail } from "@/lib/api"
@@ -29,8 +28,9 @@ import {
   type RouterPolicyData,
   type RouterPolicyUpdateInput,
 } from "./api.ts"
-import { ContinueMatchingLabel } from "./continue-matching-label.tsx"
-import { CelQuickAdd } from "./quick-add.tsx"
+import { ConditionLabel } from "./condition-label.tsx"
+import { ModelHint } from "./model-hint.tsx"
+import { CelQuickAdd, PolicyQuickAdd } from "./quick-add.tsx"
 
 /** Shared content sizing for the create and edit dialogs. */
 export const ROUTER_POLICY_DIALOG_CLASS = "sm:max-w-xl"
@@ -39,9 +39,12 @@ export const ROUTER_POLICY_DIALOG_CLASS = "sm:max-w-xl"
 export type RouterPolicyDraft = {
   name: string
   priority: string
+  modelSchema: ModelSchemas
+  /** Set when the user edits the badge box; a background detail refetch
+   *  replaces the schema object and must not count as a user change. */
+  modelSchemaDirty: boolean
   condition: string
   policy: string
-  continue: boolean
 }
 
 /**
@@ -52,9 +55,10 @@ export function cloneDraft(policy: RouterPolicyData): RouterPolicyDraft {
   return {
     name: "",
     priority: String(policy.priority + 1),
+    modelSchema: policy.model_schema,
+    modelSchemaDirty: false,
     condition: policy.condition,
     policy: policy.policy,
-    continue: policy.continue,
   }
 }
 
@@ -77,9 +81,9 @@ export function draftToCreateInput(
   return {
     name: draft.name,
     priority,
+    model_schema: draft.modelSchema,
     condition: draft.condition,
     policy: draft.policy,
-    continue: draft.continue,
   }
 }
 
@@ -107,14 +111,14 @@ export function draftToUpdateInput(
   if (priority !== policy.priority) {
     input.priority = priority
   }
+  if (draft.modelSchemaDirty) {
+    input.model_schema = draft.modelSchema
+  }
   if (draft.condition !== policy.condition) {
     input.condition = draft.condition
   }
   if (draft.policy !== policy.policy) {
     input.policy = draft.policy
-  }
-  if (draft.continue !== policy.continue) {
-    input.continue = draft.continue
   }
   return Object.keys(input).length > 0 ? input : null
 }
@@ -126,15 +130,15 @@ function CelField({
   value,
   onChange,
   required = false,
-  quickAdd = false,
+  quickAdd,
 }: {
   id: string
   label: ReactNode
   value: string
   onChange: (value: string) => void
   required?: boolean
-  /** Show the statement builder above the textarea (condition field only). */
-  quickAdd?: boolean
+  /** Show the matching statement builder above the textarea. */
+  quickAdd?: "condition" | "policy"
 }) {
   const { i18n } = useLingui()
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -200,11 +204,13 @@ function CelField({
           <Trans>Validate</Trans>
         </Button>
       </div>
-      {quickAdd && <CelQuickAdd onInsert={insert} />}
+      {quickAdd === "condition" && <CelQuickAdd onInsert={insert} />}
+      {quickAdd === "policy" && <PolicyQuickAdd onInsert={insert} />}
       <Textarea
         ref={textareaRef}
         id={id}
-        className="min-h-24 font-mono text-xs"
+        rows={3}
+        className="font-mono text-xs"
         value={value}
         placeholder={i18n._(msg`CEL expression`)}
         aria-required={required}
@@ -225,7 +231,6 @@ export function RouterPolicyFields({
   draft: RouterPolicyDraft
   onChange: (patch: Partial<RouterPolicyDraft>) => void
 }) {
-  const { i18n } = useLingui()
   const id = useId()
   // An empty priority is incomplete rather than invalid; only a non-empty
   // value that does not parse shows an error.
@@ -234,46 +239,58 @@ export function RouterPolicyFields({
 
   return (
     <FieldGroup className="gap-4 pt-4">
-      <Field>
-        <FieldLabel htmlFor={`${id}-name`} required>
-          <Trans>Name</Trans>
-        </FieldLabel>
-        <Input
-          id={`${id}-name`}
-          maxLength={MAX_NAME_LENGTH}
-          aria-required
-          value={draft.name}
-          onChange={(e) => onChange({ name: e.target.value })}
-        />
-      </Field>
-      <Field data-invalid={priorityInvalid}>
-        <FieldLabel htmlFor={`${id}-priority`} required>
-          <Trans>Priority</Trans>
-        </FieldLabel>
-        <Input
-          id={`${id}-priority`}
-          type="number"
-          min={MIN_PRIORITY}
-          max={MAX_PRIORITY}
-          step={1}
-          required
-          value={draft.priority}
-          aria-invalid={priorityInvalid}
-          onChange={(e) => onChange({ priority: e.target.value })}
-        />
-        {priorityInvalid && (
-          <FieldError>
-            <Trans>Enter a signed 32-bit integer.</Trans>
-          </FieldError>
-        )}
-      </Field>
+      <div className="grid grid-cols-2 gap-4">
+        <Field>
+          <FieldLabel htmlFor={`${id}-name`} required>
+            <Trans>Name</Trans>
+          </FieldLabel>
+          <Input
+            id={`${id}-name`}
+            maxLength={MAX_NAME_LENGTH}
+            aria-required
+            value={draft.name}
+            onChange={(e) => onChange({ name: e.target.value })}
+          />
+        </Field>
+        <Field data-invalid={priorityInvalid}>
+          <FieldLabel htmlFor={`${id}-priority`} required>
+            <Trans>Priority</Trans>
+          </FieldLabel>
+          <Input
+            id={`${id}-priority`}
+            type="number"
+            min={MIN_PRIORITY}
+            max={MAX_PRIORITY}
+            step={1}
+            required
+            value={draft.priority}
+            aria-invalid={priorityInvalid}
+            onChange={(e) => onChange({ priority: e.target.value })}
+          />
+          {priorityInvalid && (
+            <FieldError>
+              <Trans>Enter a signed 32-bit integer.</Trans>
+            </FieldError>
+          )}
+        </Field>
+      </div>
+      <ModelSchemaField
+        id={`${id}-model`}
+        schema={draft.modelSchema}
+        onChange={(modelSchema) =>
+          onChange({ modelSchema, modelSchemaDirty: true })
+        }
+        defaultOwner="sauron"
+        emptyLabel={<Trans>No models</Trans>}
+        help={<ModelHint />}
+      />
       <CelField
         id={`${id}-condition`}
-        label={<Trans>Trigger condition</Trans>}
+        label={<ConditionLabel />}
         value={draft.condition}
         onChange={(condition) => onChange({ condition })}
         required
-        quickAdd
+        quickAdd="condition"
       />
       <CelField
         id={`${id}-policy`}
@@ -281,19 +298,8 @@ export function RouterPolicyFields({
         value={draft.policy}
         onChange={(policy) => onChange({ policy })}
         required
+        quickAdd="policy"
       />
-      <Field orientation="horizontal">
-        <FieldContent>
-          <FieldTitle>
-            <ContinueMatchingLabel />
-          </FieldTitle>
-        </FieldContent>
-        <Switch
-          checked={draft.continue}
-          aria-label={i18n._(msg`Continue matching`)}
-          onCheckedChange={(checked) => onChange({ continue: checked })}
-        />
-      </Field>
     </FieldGroup>
   )
 }

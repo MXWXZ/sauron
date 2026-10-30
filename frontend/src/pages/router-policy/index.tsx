@@ -24,12 +24,12 @@ import { useEffect, useState } from "react"
 import { ConfirmDialog } from "@/components/confirm-dialog.tsx"
 import { EnabledFilter } from "@/components/enabled-filter.tsx"
 import { IconButton } from "@/components/icon-button.tsx"
+import { ModelBadgeCell } from "@/components/model-schema/model-badge-cell.tsx"
 import { PaginationControl } from "@/components/pagination-control.tsx"
 import { RowAction } from "@/components/row-action.tsx"
 import { StatusCell } from "@/components/status-cell.tsx"
 import { StatusRow } from "@/components/status-row.tsx"
 import { TruncatedTooltip } from "@/components/truncated-tooltip.tsx"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -54,9 +54,12 @@ import {
   getRouterPolicies,
   routerPoliciesQueryKey,
   routerPoliciesQueryRoot,
+  routerPolicyDetailQuery,
   routerPolicyQueryKey,
+  toRouterPolicyListItem,
   updateRouterPolicy,
   type RouterPolicyData,
+  type RouterPolicyListItem,
   type RouterPolicyPageData,
   type RouterPolicySort,
 } from "./api.ts"
@@ -87,24 +90,27 @@ export function RouterPoliciesPage() {
   const [createOpen, setCreateOpen] = useState(false)
   // Bumped on every open so the dialog remounts with a fresh draft.
   const [createVersion, setCreateVersion] = useState(0)
-  // Row whose values feed the create dialog when cloning.
+  // Row copied into the create dialog; `null` opens an empty create form.
   const [cloneSource, setCloneSource] = useState<RouterPolicyData | null>(null)
   // Each dialog's target survives closing (only `open` flips) so the exit
   // animation plays and the dialog keeps rendering its content while
   // animating out.
-  const [viewTarget, setViewTarget] = useState<RouterPolicyData | null>(null)
+  const [viewTarget, setViewTarget] = useState<RouterPolicyListItem | null>(
+    null
+  )
   const [viewOpen, setViewOpen] = useState(false)
-  const [editTarget, setEditTarget] = useState<RouterPolicyData | null>(null)
+  const [editTarget, setEditTarget] = useState<RouterPolicyListItem | null>(
+    null
+  )
   const [editOpen, setEditOpen] = useState(false)
   // Bumped on every open so the edit dialog remounts with a fresh draft.
   const [editVersion, setEditVersion] = useState(0)
-  const [deleteTarget, setDeleteTarget] = useState<RouterPolicyData | null>(
+  const [deleteTarget, setDeleteTarget] = useState<RouterPolicyListItem | null>(
     null
   )
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const [disableTarget, setDisableTarget] = useState<RouterPolicyData | null>(
-    null
-  )
+  const [disableTarget, setDisableTarget] =
+    useState<RouterPolicyListItem | null>(null)
   const [disableOpen, setDisableOpen] = useState(false)
 
   // Debounce the search box; a changed term always restarts from page 1.
@@ -147,29 +153,23 @@ export function RouterPoliciesPage() {
     setSelected(new Set())
   }
 
-  /** Apply a patch to one row in both the page and the detail cache. */
-  function patchRow(
-    id: string,
-    patch: (row: RouterPolicyData) => RouterPolicyData
-  ) {
+  /** Write one updated detail row into both caches; the PATCH response carries
+   *  the full entry, so neither the list page nor the detail view needs a
+   *  refetch. */
+  function updateRow(updated: RouterPolicyData) {
+    const item = toRouterPolicyListItem(updated)
     queryClient.setQueryData<RouterPolicyPageData>(queryKey, (old) =>
       old
         ? {
             ...old,
-            data: old.data.map((row) => (row.id === id ? patch(row) : row)),
+            data: old.data.map((row) => (row.id === item.id ? item : row)),
           }
         : old
     )
     queryClient.setQueryData<RouterPolicyData>(
-      routerPolicyQueryKey(id),
-      (old) => (old ? patch(old) : old)
+      routerPolicyQueryKey(item.id),
+      updated
     )
-  }
-
-  /** Write one updated row into the caches; the PATCH response carries the
-   *  full row, so neither the list page nor the detail view needs a refetch. */
-  function updateRow(updated: RouterPolicyData) {
-    patchRow(updated.id, () => updated)
   }
 
   function handleCreated() {
@@ -224,6 +224,19 @@ export function RouterPoliciesPage() {
     },
   })
 
+  /** Clone needs the model schemas the list omits; fetchQuery reuses cached or
+   *  in-flight detail data and fills the cache, then the create dialog opens
+   *  seeded from it. */
+  const cloneMutation = useMutation({
+    mutationFn: (id: string) =>
+      queryClient.fetchQuery(routerPolicyDetailQuery(id)),
+    onSuccess: (detail) => {
+      setCloneSource(detail)
+      setCreateVersion((v) => v + 1)
+      setCreateOpen(true)
+    },
+  })
+
   /** Add or remove one row id from the selection. */
   function toggleRow(id: string, checked: boolean) {
     setSelected((prev) => {
@@ -238,7 +251,7 @@ export function RouterPoliciesPage() {
   }
 
   /** Enabling applies directly; disabling asks for confirmation first. */
-  function handleToggle(policy: RouterPolicyData, enable: boolean) {
+  function handleToggle(policy: RouterPolicyListItem, enable: boolean) {
     if (enable) {
       toggleMutation.mutate({ id: policy.id, enable: true })
     } else {
@@ -247,28 +260,20 @@ export function RouterPoliciesPage() {
     }
   }
 
-  function openView(policy: RouterPolicyData) {
+  function openView(policy: RouterPolicyListItem) {
     setViewTarget(policy)
     setViewOpen(true)
   }
 
-  function openEdit(policy: RouterPolicyData) {
+  function openEdit(policy: RouterPolicyListItem) {
     setEditTarget(policy)
     setEditVersion((v) => v + 1)
     setEditOpen(true)
   }
 
-  function openDelete(policy: RouterPolicyData) {
+  function openDelete(policy: RouterPolicyListItem) {
     setDeleteTarget(policy)
     setDeleteOpen(true)
-  }
-
-  /** Clone reopens the create dialog with the row's values, a blank name and
-   *  the next priority. */
-  function openClone(policy: RouterPolicyData) {
-    setCloneSource(policy)
-    setCreateVersion((v) => v + 1)
-    setCreateOpen(true)
   }
 
   /** Any filter change restarts from page 1 and drops the page-scoped
@@ -349,7 +354,7 @@ export function RouterPoliciesPage() {
 
       {/* List */}
       <div className="rounded-lg border">
-        <Table>
+        <Table className="table-fixed">
           <TableHeader>
             <TableRow>
               <TableHead className="w-10">
@@ -364,7 +369,7 @@ export function RouterPoliciesPage() {
                   aria-label={i18n._(msg`Select all`)}
                 />
               </TableHead>
-              <TableHead>
+              <TableHead className="w-40">
                 <Trans>Name</Trans>
               </TableHead>
               <TableHead
@@ -395,8 +400,8 @@ export function RouterPoliciesPage() {
                   </Button>
                 </span>
               </TableHead>
-              <TableHead className="w-36">
-                <Trans>Continue matching</Trans>
+              <TableHead>
+                <Trans>Model</Trans>
               </TableHead>
               <TableHead className="w-20">
                 <Trans>Status</Trans>
@@ -432,7 +437,7 @@ export function RouterPoliciesPage() {
                   </Button>
                 </span>
               </TableHead>
-              <TableHead className="w-28">
+              <TableHead className="w-36">
                 <Trans>Actions</Trans>
               </TableHead>
             </TableRow>
@@ -486,9 +491,7 @@ export function RouterPoliciesPage() {
                     <span className="font-mono">{policy.priority}</span>
                   </TableCell>
                   <TableCell>
-                    <Badge variant={policy.continue ? "green" : "gray"}>
-                      {policy.continue ? i18n._(msg`Yes`) : i18n._(msg`No`)}
-                    </Badge>
+                    <ModelBadgeCell models={policy.models} />
                   </TableCell>
                   <TableCell>
                     <span className="flex items-center justify-center">
@@ -522,7 +525,12 @@ export function RouterPoliciesPage() {
                       <RowAction
                         icon={CopyPlus}
                         label={i18n._(msg`Clone`)}
-                        onClick={() => openClone(policy)}
+                        loading={
+                          cloneMutation.isPending &&
+                          cloneMutation.variables === policy.id
+                        }
+                        disabled={cloneMutation.isPending}
+                        onClick={() => cloneMutation.mutate(policy.id)}
                       />
                       <RowAction
                         icon={Pencil}

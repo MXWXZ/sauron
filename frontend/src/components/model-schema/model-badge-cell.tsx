@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from "react"
+import { Trans } from "@lingui/react/macro"
+import { memo, useLayoutEffect, useRef, useState } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { ModelBadges } from "./model-badges.tsx"
@@ -106,7 +107,11 @@ function computeLayout(metrics: BadgeMetrics, available: number): BadgeLayout {
  * ellipsis badge listing the hidden ids in its title. Leftover space is shared
  * evenly before badges truncate.
  */
-export function ModelBadgeCell({ models }: { models: string[] }) {
+export const ModelBadgeCell = memo(function ModelBadgeCell({
+  models,
+}: {
+  models: string[]
+}) {
   const containerRef = useRef<HTMLSpanElement>(null)
   const [layout, setLayout] = useState<BadgeLayout | null>(null)
 
@@ -173,6 +178,14 @@ export function ModelBadgeCell({ models }: { models: string[] }) {
     active === null ? models : models.slice(0, models.length - active.hidden)
   const hiddenModels = active === null ? [] : models.slice(visible.length)
 
+  if (models.length === 0) {
+    return (
+      <span className="flex justify-center text-muted-foreground">
+        <Trans>No models</Trans>
+      </span>
+    )
+  }
+
   return (
     <span
       ref={containerRef}
@@ -191,4 +204,4 @@ export function ModelBadgeCell({ models }: { models: string[] }) {
       )}
     </span>
   )
-}
+})

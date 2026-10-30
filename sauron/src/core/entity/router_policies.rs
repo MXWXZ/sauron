@@ -5,8 +5,10 @@ use actix_cloud_extra::{
 };
 use sea_orm::entity::prelude::*;
 
+use super::ModelSchemas;
+
 #[sea_orm::model]
-#[derive(Clone, Debug, PartialEq, Eq, Default, DeriveEntityModel)]
+#[derive(Clone, Debug, PartialEq, Default, DeriveEntityModel)]
 #[sea_orm(table_name = "router_policies")]
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
@@ -14,6 +16,8 @@ pub struct Model {
     pub name: String,
     /// Unique evaluation priority.
     pub priority: i32,
+    /// Model schemas supported by the policy, keyed by model id.
+    pub model_schema: ModelSchemas,
     /// CEL condition expression.
     pub condition: String,
     /// CEL policy expression.
@@ -21,8 +25,6 @@ pub struct Model {
     pub enable: bool,
     /// Error of the most recent evaluation, `None` when it succeeded.
     pub last_error: Option<String>,
-    /// Whether to continue evaluating subsequent policies.
-    pub r#continue: bool,
     pub created_at: DateTimeUtc,
     pub updated_at: DateTimeUtc,
 }

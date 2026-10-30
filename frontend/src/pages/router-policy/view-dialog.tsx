@@ -4,6 +4,7 @@ import { useEffect } from "react"
 
 import { CopyButton } from "@/components/copy-button.tsx"
 import { DetailField } from "@/components/detail-field.tsx"
+import { ModelSummary } from "@/components/model-schema/model-summary.tsx"
 import { StatusCell } from "@/components/status-cell.tsx"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -13,16 +14,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { formatDateTime } from "@/lib/format.ts"
-import {
-  getRouterPolicy,
-  routerPolicyQueryKey,
-  type RouterPolicyData,
-} from "./api.ts"
+import { routerPolicyDetailQuery, type RouterPolicyListItem } from "./api.ts"
 
 /**
  * Read-only router-policy detail dialog: renders the list row immediately and
- * refetches the entry by id while open, closing itself on failure
- * (`apiRequest` has already toasted it).
+ * fetches the detail for the model schemas while open, closing itself on
+ * failure (`apiRequest` has already toasted it).
  */
 export function ViewRouterPolicyDialog({
   open,
@@ -31,17 +28,15 @@ export function ViewRouterPolicyDialog({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  policy: RouterPolicyData
+  policy: RouterPolicyListItem
 }) {
   const { i18n, t } = useLingui()
-  const { data, isError } = useQuery({
-    queryKey: routerPolicyQueryKey(policy.id),
-    queryFn: async () => (await getRouterPolicy(policy.id)).data,
+  const { data: detail, isError } = useQuery({
+    ...routerPolicyDetailQuery(policy.id),
     enabled: open,
-    // Render the row from the list until the fresh fetch lands.
-    placeholderData: policy,
   })
-  const detail = data ?? policy
+  const summary = detail ?? policy
+  const models = detail ? Object.keys(detail.model_schema) : policy.models
 
   useEffect(() => {
     if (isError) {
@@ -60,42 +55,40 @@ export function ViewRouterPolicyDialog({
         <div className="flex flex-col gap-3 py-4 text-sm">
           <DetailField label={t`ID`}>
             <span className="inline-flex items-center gap-1">
-              <span className="font-mono text-xs break-all">{detail.id}</span>
-              <CopyButton text={detail.id} label={t`Copy ID`} />
+              <span className="font-mono text-xs break-all">{summary.id}</span>
+              <CopyButton text={summary.id} label={t`Copy ID`} />
             </span>
           </DetailField>
-          <DetailField label={t`Name`}>{detail.name}</DetailField>
+          <DetailField label={t`Name`}>{summary.name}</DetailField>
           <DetailField label={t`Priority`}>
-            <span className="font-mono">{detail.priority}</span>
+            <span className="font-mono">{summary.priority}</span>
+          </DetailField>
+          <DetailField label={t`Model`}>
+            <ModelSummary models={models} />
           </DetailField>
           <DetailField label={t`Trigger condition`}>
             <span className="font-mono text-xs whitespace-pre-wrap">
-              {detail.condition}
+              {summary.condition}
             </span>
           </DetailField>
           <DetailField label={t`Policy`}>
             <span className="font-mono text-xs whitespace-pre-wrap">
-              {detail.policy}
+              {summary.policy}
             </span>
           </DetailField>
-          <DetailField label={t`Continue matching`}>
-            <Badge variant={detail.continue ? "green" : "gray"}>
-              {detail.continue ? t`Yes` : t`No`}
-            </Badge>
-          </DetailField>
           <DetailField label={t`Status`}>
-            <StatusCell lastError={detail.last_error} />
+            <StatusCell lastError={summary.last_error} />
           </DetailField>
           <DetailField label={t`Enabled`}>
-            <Badge variant={detail.enable ? "green" : "gray"}>
-              {detail.enable ? t`Enabled` : t`Disabled`}
+            <Badge variant={summary.enable ? "green" : "gray"}>
+              {summary.enable ? t`Enabled` : t`Disabled`}
             </Badge>
           </DetailField>
           <DetailField label={t`Created At`}>
-            {formatDateTime(i18n.locale, detail.created_at)}
+            {formatDateTime(i18n.locale, summary.created_at)}
           </DetailField>
           <DetailField label={t`Updated At`}>
-            {formatDateTime(i18n.locale, detail.updated_at)}
+            {formatDateTime(i18n.locale, summary.updated_at)}
           </DetailField>
         </div>
       </DialogContent>

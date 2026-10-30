@@ -3,7 +3,7 @@ use actix_cloud_extra::{HyUuid, macros::partial_entity};
 use serde::{Deserialize, Serialize};
 use validator::Validate;
 
-use crate::core::entity::router_policies;
+use crate::core::entity::{ModelSchemas, router_policies};
 
 pub mod api;
 mod repo;
@@ -19,15 +19,52 @@ pub struct RouterPolicyRespData {
     pub id: HyUuid,
     pub name: String,
     pub priority: i32,
+    /// Model schemas supported by the policy.
+    pub model_schema: ModelSchemas,
     pub condition: String,
     pub policy: String,
     pub enable: bool,
     /// Error of the most recent evaluation, `None` when it succeeded.
     pub last_error: Option<String>,
-    /// Whether to continue evaluating subsequent policies.
-    pub r#continue: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+/// Router policy list item returned to the frontend.
+///
+/// Omits `model_schema`; only the model ids (the keys of `model_schema`) are
+/// returned, as `models`.
+#[derive(Debug, Serialize)]
+pub struct RouterPolicyListRespData {
+    pub id: HyUuid,
+    pub name: String,
+    pub priority: i32,
+    /// Model ids supported by the policy.
+    pub models: Vec<String>,
+    pub condition: String,
+    pub policy: String,
+    pub enable: bool,
+    /// Error of the most recent evaluation, `None` when it succeeded.
+    pub last_error: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+impl From<router_policies::Model> for RouterPolicyListRespData {
+    fn from(val: router_policies::Model) -> Self {
+        Self {
+            id: val.id,
+            name: val.name,
+            priority: val.priority,
+            models: val.model_schema.0.keys().cloned().collect(),
+            condition: val.condition,
+            policy: val.policy,
+            enable: val.enable,
+            last_error: val.last_error,
+            created_at: val.created_at,
+            updated_at: val.updated_at,
+        }
+    }
 }
 
 /// Optional filters accepted by `GET /router-policies`.
@@ -50,15 +87,15 @@ pub struct RouterPolicyCreateReqData {
     pub name: String,
     /// Evaluation priority.
     pub priority: i32,
+    /// Model schemas supported by the policy; defaults to an empty map.
+    #[serde(default)]
+    pub model_schema: ModelSchemas,
     /// CEL condition expression.
     #[validate(length(min = 1))]
     pub condition: String,
     /// CEL policy expression.
     #[validate(length(min = 1))]
     pub policy: String,
-    /// Whether to continue evaluating subsequent policies, defaults to false.
-    #[serde(default)]
-    pub r#continue: bool,
 }
 
 /// Batch delete payload accepted by `POST /router-policies/batch-delete`.
@@ -83,6 +120,8 @@ pub struct RouterPolicyUpdateReqData {
     #[validate(length(min = 1, max = MAX_LEN))]
     pub name: Option<String>,
     pub priority: Option<i32>,
+    /// Model schemas supported by the policy.
+    pub model_schema: Option<ModelSchemas>,
     /// CEL condition expression.
     #[validate(length(min = 1))]
     pub condition: Option<String>,
@@ -90,6 +129,4 @@ pub struct RouterPolicyUpdateReqData {
     #[validate(length(min = 1))]
     pub policy: Option<String>,
     pub enable: Option<bool>,
-    /// Whether to continue evaluating subsequent policies.
-    pub r#continue: Option<bool>,
 }

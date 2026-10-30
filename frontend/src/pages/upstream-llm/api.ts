@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query"
 
+import type { ModelSchemas } from "@/components/model-schema/types.ts"
 import { apiRequest } from "@/lib/api"
 
 /** Provider flavors accepted by the backend. */
@@ -12,18 +13,6 @@ export const PROVIDER_LABELS: Record<UpstreamLlmProvider, string> = {
   openai: "OpenAI",
   anthropic: "Anthropic",
 }
-
-/**
- * One model schema: the model id plus every other field returned by the
- * provider's model-list endpoint.
- */
-export type UpstreamLlmModelSchema = {
-  id: string
-  [key: string]: unknown
-}
-
-/** Model schemas of an upstream LLM, keyed by model id. */
-export type UpstreamLlmModelSchemas = Record<string, UpstreamLlmModelSchema>
 
 /** One upstream LLM list row; detail-only fields are fetched by id. */
 export type UpstreamLlmListItem = {
@@ -51,7 +40,7 @@ export type UpstreamLlmData = {
   /** Error of the most recent upstream test; `null` when it succeeded. */
   last_error: string | null
   /** Model schemas supported by the upstream, keyed by model id. */
-  model_schema: UpstreamLlmModelSchemas
+  model_schema: ModelSchemas
   created_at: string
   updated_at: string
 }
@@ -66,7 +55,7 @@ export type UpstreamLlmPageData = {
 export type UpstreamLlmCreateInput = {
   name: string
   provider: UpstreamLlmProvider
-  model_schema: UpstreamLlmModelSchemas
+  model_schema: ModelSchemas
   base_url: string
   /** API key; may be empty for providers that need no credentials. */
   api_key: string
@@ -76,7 +65,7 @@ export type UpstreamLlmCreateInput = {
 export type UpstreamLlmUpdateInput = {
   name?: string
   provider?: UpstreamLlmProvider
-  model_schema?: UpstreamLlmModelSchemas
+  model_schema?: ModelSchemas
   base_url?: string
   api_key?: string
   enable?: boolean

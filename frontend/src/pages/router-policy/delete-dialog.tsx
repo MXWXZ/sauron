@@ -4,7 +4,7 @@ import { useMutation } from "@tanstack/react-query"
 
 import { ConfirmDialog } from "@/components/confirm-dialog.tsx"
 import { toast } from "@/components/ui/toast"
-import { deleteRouterPolicy, type RouterPolicyData } from "./api.ts"
+import { deleteRouterPolicy, type RouterPolicyListItem } from "./api.ts"
 
 /** Delete-router-policy confirmation dialog. */
 export function DeleteRouterPolicyDialog({
@@ -15,7 +15,7 @@ export function DeleteRouterPolicyDialog({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  policy: RouterPolicyData
+  policy: RouterPolicyListItem
   onSuccess: () => void
 }) {
   const { i18n, t } = useLingui()

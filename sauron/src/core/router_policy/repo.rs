@@ -18,10 +18,10 @@ impl From<RouterPolicyUpdateReqData> for router_policies::ActiveModel {
         Self {
             name: data.name.map_or(NotSet, Set),
             priority: data.priority.map_or(NotSet, Set),
+            model_schema: data.model_schema.map_or(NotSet, Set),
             condition: data.condition.map_or(NotSet, Set),
             policy: data.policy.map_or(NotSet, Set),
             enable: data.enable.map_or(NotSet, Set),
-            r#continue: data.r#continue.map_or(NotSet, Set),
             ..Default::default()
         }
     }
@@ -53,10 +53,10 @@ impl RouterPolicyRepo {
         router_policies::ActiveModel {
             name: Set(data.name),
             priority: Set(data.priority),
+            model_schema: Set(data.model_schema),
             condition: Set(data.condition),
             policy: Set(data.policy),
             enable: Set(true),
-            r#continue: Set(data.r#continue),
             ..Default::default()
         }
         .insert(db)

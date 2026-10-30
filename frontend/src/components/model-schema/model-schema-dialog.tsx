@@ -22,11 +22,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { InputGroup } from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
-import type {
-  UpstreamLlmModelSchema,
-  UpstreamLlmModelSchemas,
-  UpstreamLlmProvider,
-} from "./api.ts"
+import type { ModelSchema, ModelSchemas } from "./types.ts"
 
 // CodeMirror is heavy; load the editor only when the dialog is first opened.
 const JsonEditor = lazy(() =>
@@ -58,12 +54,12 @@ type SchemaFields = {
   maxOutputTokens: string
 }
 
-/** Default schema shown when creating a model, adapted to the provider. */
-function defaultSchema(provider: UpstreamLlmProvider): UpstreamLlmModelSchema {
+/** Default schema shown when creating a model, tagged with its owner. */
+function defaultSchema(defaultOwner: string): ModelSchema {
   return {
     id: "",
     object: "model",
-    owned_by: provider,
+    owned_by: defaultOwner,
     input_modalities: ["text"],
     output_modalities: ["text"],
     effort: {
@@ -78,20 +74,20 @@ function defaultSchema(provider: UpstreamLlmProvider): UpstreamLlmModelSchema {
   }
 }
 
-/** Initial editor schema: the existing entry, or the provider template. */
+/** Initial editor schema: the existing entry, or the owner template. */
 function initialEditorSchema(
-  provider: UpstreamLlmProvider,
-  existing: UpstreamLlmModelSchema | undefined,
+  defaultOwner: string,
+  existing: ModelSchema | undefined,
   initialId: string | undefined
-): UpstreamLlmModelSchema {
+): ModelSchema {
   if (!existing) {
-    return defaultSchema(provider)
+    return defaultSchema(defaultOwner)
   }
-  return initialId === undefined ? existing : { ...existing, id: initialId }
+  return { ...existing, id: initialId ?? existing.id }
 }
 
 /** Read the four editable fields out of a schema. */
-function fieldsOf(schema: UpstreamLlmModelSchema): SchemaFields {
+function fieldsOf(schema: ModelSchema): SchemaFields {
   return {
     id: schema.id,
     name: typeof schema.name === "string" ? schema.name : "",
@@ -106,10 +102,10 @@ function fieldsOf(schema: UpstreamLlmModelSchema): SchemaFields {
 
 /** Apply the four editable fields to `schema`, preserving every other key. */
 function schemaWithFields(
-  schema: UpstreamLlmModelSchema,
+  schema: ModelSchema,
   fields: SchemaFields
-): UpstreamLlmModelSchema {
-  const next: UpstreamLlmModelSchema = { ...schema, id: fields.id }
+): ModelSchema {
+  const next: ModelSchema = { ...schema, id: fields.id }
   if (fields.name === "") {
     delete next.name
   } else {
@@ -130,7 +126,7 @@ function schemaWithFields(
 
 type EditorState = {
   /** Full schema; extra keys are preserved and saved. */
-  schema: UpstreamLlmModelSchema
+  schema: ModelSchema
   fields: SchemaFields
   jsonText: string
   jsonError: string | null
@@ -146,27 +142,27 @@ type EditorState = {
 export function ModelSchemaDialog({
   open,
   onOpenChange,
-  provider,
+  defaultOwner,
   initialId,
   modelSchema,
   onSubmit,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  provider: UpstreamLlmProvider
+  /** `owned_by` of a newly created schema's template. */
+  defaultOwner: string
   /** Map key being edited; undefined when creating a model. */
   initialId?: string
   /** Current map, used to seed the editor and for the duplicate check. */
-  modelSchema: UpstreamLlmModelSchemas
-  onSubmit: (id: string, schema: UpstreamLlmModelSchema) => void
+  modelSchema: ModelSchemas
+  onSubmit: (id: string, schema: ModelSchema) => void
 }) {
   const { i18n } = useLingui()
   const fieldId = useId()
   const existingSchema =
     initialId === undefined ? undefined : modelSchema[initialId]
-  const existingIds = Object.keys(modelSchema)
   const [editor, setEditor] = useState<EditorState>(() => {
-    const schema = initialEditorSchema(provider, existingSchema, initialId)
+    const schema = initialEditorSchema(defaultOwner, existingSchema, initialId)
     return {
       schema,
       fields: fieldsOf(schema),
@@ -184,7 +180,8 @@ export function ModelSchemaDialog({
   const trimmedId = fields.id.trim()
   const duplicate =
     trimmedId !== "" &&
-    existingIds.some((id) => id === trimmedId && id !== initialId)
+    trimmedId !== initialId &&
+    Object.hasOwn(modelSchema, trimmedId)
   const contextWindowInvalid = isInvalidIntegerInput(fields.contextWindow)
   const maxOutputTokensInvalid = isInvalidIntegerInput(fields.maxOutputTokens)
   const canSubmit =
@@ -284,7 +281,7 @@ export function ModelSchemaDialog({
           jsonError: error,
         }
       }
-      const schema: UpstreamLlmModelSchema = {
+      const schema: ModelSchema = {
         ...value,
         id: typeof value.id === "string" ? value.id : "",
       }
@@ -332,7 +329,7 @@ export function ModelSchemaDialog({
               </FieldLabel>
               <Input
                 id={`${fieldId}-id`}
-                className="font-mono"
+                className="font-mono text-xs"
                 value={fields.id}
                 onChange={(event) => updateFields({ id: event.target.value })}
                 aria-invalid={duplicate}

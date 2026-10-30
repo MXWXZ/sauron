@@ -23,9 +23,10 @@ import {
 const EMPTY_DRAFT: RouterPolicyDraft = {
   name: "",
   priority: "",
+  modelSchema: {},
+  modelSchemaDirty: false,
   condition: "true",
-  policy: "reject",
-  continue: false,
+  policy: '"reject"',
 }
 
 /**

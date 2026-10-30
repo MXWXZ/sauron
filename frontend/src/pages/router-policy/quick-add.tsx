@@ -2,16 +2,17 @@ import { Autocomplete } from "@base-ui/react/autocomplete"
 import { Combobox } from "@base-ui/react/combobox"
 import { msg } from "@lingui/core/macro"
 import { Trans, useLingui } from "@lingui/react/macro"
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
-import { Check, CircleCheck, CircleX, Plus, Search, X } from "lucide-react"
-import { useEffect, useMemo, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
+import { CircleCheck, CircleX, Plus, Search } from "lucide-react"
+import { useMemo, useState } from "react"
 
-import { badgeVariants } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import {
   InputGroup,
   InputGroupAddon,
+  InputGroupButton,
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group"
@@ -22,8 +23,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { cn } from "@/lib/utils"
 import { getUpstreamLlmOptions, upstreamLlmOptionsQueryKey } from "./api.ts"
+import { OptionPickerDialog } from "./option-picker-dialog.tsx"
 
 type OperationId =
   | "eq"
@@ -34,48 +35,87 @@ type OperationId =
   | "startsWith"
   | "endsWith"
   | "matches"
+  | "isNull"
+  | "isNotNull"
 
-type ValueMode = "single" | "multi" | "text" | "regex"
+type ValueMode = "single" | "multi" | "text" | "regex" | "none"
 
 type Operation = {
   id: OperationId
-  /** CEL-ish display label; not translated because it mirrors the syntax. */
-  label: string
   mode: ValueMode
 }
 
-type VariableId = "model"
+/** CEL-ish operation labels; not translated because they mirror the syntax. */
+const OPERATION_LABELS: Record<OperationId, string> = {
+  eq: "=",
+  neq: "!=",
+  in: "in",
+  notIn: "not in",
+  contains: "contains",
+  startsWith: "starts with",
+  endsWith: "ends with",
+  matches: "matches",
+  isNull: "is null",
+  isNotNull: "is not null",
+}
+
+type VariableId = "model" | "headers"
 
 type VariableConfig = {
-  id: VariableId
   label: string
   operations: readonly Operation[]
 }
 
-const OPERATIONS: readonly Operation[] = [
-  { id: "eq", label: "=", mode: "single" },
-  { id: "neq", label: "!=", mode: "single" },
-  { id: "in", label: "in", mode: "multi" },
-  { id: "notIn", label: "not in", mode: "multi" },
-  { id: "contains", label: "contains", mode: "text" },
-  { id: "startsWith", label: "starts with", mode: "text" },
-  { id: "endsWith", label: "ends with", mode: "text" },
-  { id: "matches", label: "matches", mode: "regex" },
+const MODEL_OPERATIONS: readonly Operation[] = [
+  { id: "eq", mode: "single" },
+  { id: "neq", mode: "single" },
+  { id: "in", mode: "multi" },
+  { id: "notIn", mode: "multi" },
+  { id: "contains", mode: "text" },
+  { id: "startsWith", mode: "text" },
+  { id: "endsWith", mode: "text" },
+  { id: "matches", mode: "regex" },
 ]
 
-const OPERATION_LABELS = Object.fromEntries(
-  OPERATIONS.map((operation) => [operation.id, operation.label])
-) as Record<OperationId, string>
-
-const VARIABLES: readonly VariableConfig[] = [
-  { id: "model", label: "model", operations: OPERATIONS },
+const HEADER_OPERATIONS: readonly Operation[] = [
+  { id: "eq", mode: "text" },
+  { id: "neq", mode: "text" },
+  { id: "contains", mode: "text" },
+  { id: "startsWith", mode: "text" },
+  { id: "endsWith", mode: "text" },
+  { id: "matches", mode: "regex" },
+  { id: "isNull", mode: "none" },
+  { id: "isNotNull", mode: "none" },
 ]
 
-const DEFAULT_VARIABLE = VARIABLES[0]
+const VARIABLES: Record<VariableId, VariableConfig> = {
+  model: { label: "model", operations: MODEL_OPERATIONS },
+  headers: { label: "headers", operations: HEADER_OPERATIONS },
+}
 
 const VARIABLE_LABELS = Object.fromEntries(
-  VARIABLES.map((variable) => [variable.id, variable.label])
+  Object.entries(VARIABLES).map(([id, variable]) => [id, variable.label])
 ) as Record<VariableId, string>
+
+const DEFAULT_VARIABLE_ID: VariableId = "model"
+
+type PolicyVariableId = "reject" | "continue" | "upstream"
+
+/** Policy values are CEL keywords; not translated. */
+const POLICY_VARIABLES: Record<PolicyVariableId, string> = {
+  reject: "reject",
+  continue: "continue",
+  upstream: "upstream",
+}
+
+/** Operations offered after the `upstream` policy variable. */
+const UPSTREAM_POLICY_OPERATIONS: readonly Operation[] =
+  MODEL_OPERATIONS.filter(
+    (operation) => operation.id === "eq" || operation.id === "in"
+  )
+
+/** JSON string literal for a CEL expression. */
+const literal = (input: string) => JSON.stringify(input)
 
 const POPUP_CLASS =
   "max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-empty:hidden data-[side=bottom]:slide-in-from-top-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
@@ -84,43 +124,49 @@ const AUTOCOMPLETE_ITEM_CLASS =
   "cursor-default truncate rounded-md px-2 py-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
 
 const COMBOBOX_ITEM_CLASS =
-  "relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+  "relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-2 pl-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
 
 /** Stable empty result so the options query keeps one array identity. */
-const EMPTY_NAMES: string[] = []
+const EMPTY_OPTIONS: string[] = []
 
-/** Debounce a value; used for the server-side model-name search. */
-function useDebouncedValue<T>(value: T, delay = 300) {
-  const [debounced, setDebounced] = useState(value)
+/** Which list the model controls suggest. */
+type OptionKind = "model" | "target"
 
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delay)
-    return () => clearTimeout(timer)
-  }, [value, delay])
-
-  return debounced
-}
-
-/** Enabled upstream LLM names for the current search term, at most ten. */
-function useUpstreamLlmOptions(query: string, enabled: boolean) {
-  const debounced = useDebouncedValue(query)
+/** Options matching the search term across the enabled upstreams. */
+function useUpstreamLlmOptions(
+  query: string,
+  enabled: boolean,
+  kind: OptionKind
+) {
   const { data } = useQuery({
-    queryKey: upstreamLlmOptionsQueryKey(debounced),
-    queryFn: () => getUpstreamLlmOptions(debounced),
+    queryKey: upstreamLlmOptionsQueryKey,
+    queryFn: getUpstreamLlmOptions,
     enabled,
     // Upstream mutations invalidate the shared root; reopening the popup does
     // not need to refetch an unchanged list.
     staleTime: 60_000,
-    placeholderData: keepPreviousData,
   })
+  const options =
+    (kind === "model" ? data?.models : data?.targets) ?? EMPTY_OPTIONS
+  const searchable = useMemo(
+    () => options.map((option) => ({ option, lower: option.toLowerCase() })),
+    [options]
+  )
+  const needle = query.trim().toLowerCase()
+  const filtered = useMemo(
+    () =>
+      needle === ""
+        ? options
+        : searchable
+            .filter(({ lower }) => lower.includes(needle))
+            .map(({ option }) => option),
+    [needle, options, searchable]
+  )
 
-  return {
-    names: data?.names ?? EMPTY_NAMES,
-    hasMore: data !== undefined && data.total > data.names.length,
-  }
+  return { options: filtered, hasMore: data?.hasMore ?? false }
 }
 
-/** Non-interactive note appended when the server holds more matches. */
+/** Non-interactive note appended when more upstreams exist beyond the scan. */
 function MoreRow() {
   return (
     <div className="px-2 py-1.5 text-xs text-muted-foreground">
@@ -129,22 +175,25 @@ function MoreRow() {
   )
 }
 
-/** Free-text model-name combobox backed by the server search. */
+/** Free-text model/target combobox backed by the shared lookup. */
 function ModelNameAutocomplete({
   value,
   onChange,
+  kind = "model",
 }: {
   value: string
   onChange: (value: string) => void
+  /** Suggest plain model ids or `<name>.<model>` targets. */
+  kind?: OptionKind
 }) {
   const { i18n } = useLingui()
   const [open, setOpen] = useState(false)
-  const { names, hasMore } = useUpstreamLlmOptions(value, open)
+  const { options, hasMore } = useUpstreamLlmOptions(value, open, kind)
 
   return (
     <Autocomplete.Root
-      items={names}
-      // The server already filtered; never filter the returned window again.
+      items={options}
+      // The lookup already filters client-side; never filter the list again.
       mode="none"
       value={value}
       onValueChange={onChange}
@@ -163,7 +212,7 @@ function ModelNameAutocomplete({
           aria-label={i18n._(msg`Model name`)}
         />
       </InputGroup>
-      {open && names.length > 0 && (
+      {open && options.length > 0 && (
         <Autocomplete.Portal>
           <Autocomplete.Positioner
             side="bottom"
@@ -175,13 +224,13 @@ function ModelNameAutocomplete({
           >
             <Autocomplete.Popup className={POPUP_CLASS}>
               <Autocomplete.List>
-                {(name: string) => (
+                {(option: string) => (
                   <Autocomplete.Item
-                    key={name}
-                    value={name}
+                    key={option}
+                    value={option}
                     className={AUTOCOMPLETE_ITEM_CLASS}
                   >
-                    {name}
+                    {option}
                   </Autocomplete.Item>
                 )}
               </Autocomplete.List>
@@ -194,126 +243,129 @@ function ModelNameAutocomplete({
   )
 }
 
-/** Multi-select model-name combobox; selected names render as chips. */
+/** Multi-select model/target combobox with a selection count in the input. */
 function ModelNameMultiSelect({
   value,
   onChange,
+  kind = "model",
 }: {
   value: string[]
   onChange: (value: string[]) => void
+  /** Suggest plain model ids or `<name>.<model>` targets. */
+  kind?: OptionKind
 }) {
   const { i18n, t } = useLingui()
   const [open, setOpen] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
   const [query, setQuery] = useState("")
-  const { names, hasMore } = useUpstreamLlmOptions(query, open)
-  // Allow values outside the server window: the typed text becomes an extra
+  const { options, hasMore } = useUpstreamLlmOptions(query, open, kind)
+  const selectedSet = useMemo(() => new Set(value), [value])
+  // Allow values outside the lookup window: the typed text becomes an extra
   // selectable item, placed first so Enter adds it while auto-highlighted.
   const customValue = query.trim()
   const canAddCustom =
     customValue !== "" &&
-    !value.includes(customValue) &&
-    !names.includes(customValue)
+    !selectedSet.has(customValue) &&
+    !options.includes(customValue)
   const items = useMemo(
-    () => (canAddCustom ? [customValue, ...names] : names),
-    [canAddCustom, customValue, names]
+    () => (canAddCustom ? [customValue, ...options] : options),
+    [canAddCustom, customValue, options]
   )
+  const selectedCount = value.length
 
   return (
-    <Combobox.Root
-      multiple
-      items={items}
-      autoHighlight={canAddCustom}
-      // The server already filtered; never filter the returned window again.
-      filter={null}
-      value={value}
-      onValueChange={onChange}
-      inputValue={query}
-      onInputValueChange={setQuery}
-      open={open}
-      onOpenChange={setOpen}
-      openOnInputClick
-    >
-      <Combobox.Chips
-        aria-label={i18n._(msg`Model names`)}
-        render={
-          <InputGroup className="h-auto min-h-7 min-w-40 flex-1 flex-wrap gap-1 px-2 py-0" />
-        }
+    <>
+      <Combobox.Root
+        multiple
+        items={items}
+        autoHighlight={canAddCustom}
+        // The lookup already filters client-side; never filter the list again.
+        filter={null}
+        value={value}
+        onValueChange={onChange}
+        inputValue={query}
+        onInputValueChange={setQuery}
+        open={open}
+        onOpenChange={setOpen}
+        openOnInputClick
       >
-        <Search className="size-4 shrink-0 text-muted-foreground" />
-        <Combobox.Value>
-          {(selected: string[]) => (
-            <>
-              {selected.map((name) => (
-                <Combobox.Chip
-                  key={name}
-                  className={cn(
-                    badgeVariants({ variant: "secondary" }),
-                    "max-w-full gap-1 pr-1"
-                  )}
-                >
-                  <span className="min-w-0 truncate">{name}</span>
-                  <Combobox.ChipRemove
-                    type="button"
-                    className="rounded-full p-0.5 hover:bg-foreground/10"
-                    aria-label={t`Remove ${name}`}
-                  >
-                    <X className="size-3" />
-                  </Combobox.ChipRemove>
-                </Combobox.Chip>
-              ))}
-              <Combobox.Input
-                render={
-                  <InputGroupInput className="h-6 min-w-20 flex-1 px-1 text-sm" />
-                }
-                placeholder={i18n._(msg`Search models`)}
-                aria-label={i18n._(msg`Model name`)}
-              />
-            </>
+        <InputGroup className="h-7 min-w-0 flex-1">
+          <InputGroupAddon>
+            <Search />
+          </InputGroupAddon>
+          <Combobox.Input
+            render={<InputGroupInput className="h-full" />}
+            placeholder={i18n._(msg`Search models`)}
+            aria-label={i18n._(msg`Model name`)}
+          />
+          {selectedCount > 0 && (
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                className="text-muted-foreground"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  setOpen(false)
+                  setPickerOpen(true)
+                }}
+              >
+                {t`${selectedCount} selected`}
+              </InputGroupButton>
+            </InputGroupAddon>
           )}
-        </Combobox.Value>
-      </Combobox.Chips>
-      {open && items.length > 0 && (
-        <Combobox.Portal>
-          <Combobox.Positioner
-            side="bottom"
-            sideOffset={4}
-            align="start"
-            // Keep the list below the input instead of flipping upward.
-            collisionAvoidance={{ side: "shift", fallbackAxisSide: "none" }}
-            className="isolate z-50"
-          >
-            <Combobox.Popup className={POPUP_CLASS}>
-              <Combobox.List>
-                {(name: string) => (
-                  <Combobox.Item
-                    key={name}
-                    value={name}
-                    className={COMBOBOX_ITEM_CLASS}
-                  >
-                    {canAddCustom && name === customValue ? (
-                      <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                        <Plus className="size-3.5 shrink-0 text-muted-foreground" />
-                        <span className="truncate">{t`Add "${name}"`}</span>
-                      </span>
-                    ) : (
-                      <span className="min-w-0 flex-1 truncate">{name}</span>
-                    )}
-                    <Combobox.ItemIndicator
-                      render={
-                        <span className="pointer-events-none absolute right-2 flex size-4 items-center justify-center" />
-                      }
+        </InputGroup>
+        {open && items.length > 0 && (
+          <Combobox.Portal>
+            <Combobox.Positioner
+              side="bottom"
+              sideOffset={4}
+              align="start"
+              // Keep the list below the input instead of flipping upward.
+              collisionAvoidance={{ side: "shift", fallbackAxisSide: "none" }}
+              className="isolate z-50"
+            >
+              <Combobox.Popup className={POPUP_CLASS}>
+                <Combobox.List>
+                  {(option: string) => (
+                    <Combobox.Item
+                      key={option}
+                      value={option}
+                      className={COMBOBOX_ITEM_CLASS}
                     >
-                      <Check className="size-3.5" />
-                    </Combobox.ItemIndicator>
-                  </Combobox.Item>
-                )}
-              </Combobox.List>
-              {hasMore && <MoreRow />}
-            </Combobox.Popup>
-          </Combobox.Positioner>
-        </Combobox.Portal>
+                      {canAddCustom && option === customValue ? (
+                        <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                          <Plus className="size-3.5 shrink-0 text-muted-foreground" />
+                          <span className="truncate">{t`Add "${option}"`}</span>
+                        </span>
+                      ) : (
+                        <>
+                          <Checkbox
+                            checked={selectedSet.has(option)}
+                            aria-hidden
+                            tabIndex={-1}
+                            className="pointer-events-none"
+                          />
+                          <span className="min-w-0 flex-1 truncate">
+                            {option}
+                          </span>
+                        </>
+                      )}
+                    </Combobox.Item>
+                  )}
+                </Combobox.List>
+                {hasMore && <MoreRow />}
+              </Combobox.Popup>
+            </Combobox.Positioner>
+          </Combobox.Portal>
+        )}
+      </Combobox.Root>
+      {pickerOpen && (
+        <OptionPickerDialog
+          value={value}
+          onSave={onChange}
+          onClose={() => setPickerOpen(false)}
+        />
       )}
-    </Combobox.Root>
+    </>
   )
 }
 
@@ -329,7 +381,7 @@ function TextValueInput({
 
   return (
     <Input
-      className="h-7 min-w-40 flex-1"
+      className="h-7 min-w-0 flex-1"
       value={value}
       placeholder={i18n._(msg`Text`)}
       aria-label={i18n._(msg`Value`)}
@@ -353,7 +405,7 @@ function RegexValueInput({
   const invalid = value !== "" && !valid
 
   return (
-    <InputGroup className="h-7 min-w-40 flex-1">
+    <InputGroup className="h-7 min-w-0 flex-1">
       <InputGroupInput
         className="h-full"
         value={value}
@@ -377,47 +429,66 @@ function RegexValueInput({
   )
 }
 
+/**
+ * Left-hand side of the CEL statement: `model`, or the header map entry for
+ * the typed key. `null` while a header key is still empty.
+ */
+function leftOperand(variable: VariableId, headerKey: string): string | null {
+  if (variable === "headers") {
+    const key = headerKey.trim()
+    return key === "" ? null : `headers[${JSON.stringify(key)}]`
+  }
+  return "model"
+}
+
 /** Build the CEL statement for the current selection, or `null` if invalid. */
 function buildExpression(
-  variable: string,
+  variable: VariableId,
+  headerKey: string,
   operation: Operation,
   text: string,
   selected: string[],
   regexValid: boolean
 ): string | null {
+  const left = leftOperand(variable, headerKey)
+  if (left === null) {
+    return null
+  }
   // Validate once per mode; the switch below only formats.
   if (operation.mode === "multi") {
     if (selected.length === 0) {
       return null
     }
-  } else if (text === "") {
+  } else if (operation.mode !== "none" && text === "") {
     return null
   }
   if (operation.id === "matches" && !regexValid) {
     return null
   }
 
-  const literal = (input: string) => JSON.stringify(input)
-
   switch (operation.id) {
     case "eq":
-      return `${variable} == ${literal(text)}`
+      return `${left} == ${literal(text)}`
     case "neq":
-      return `${variable} != ${literal(text)}`
+      return `${left} != ${literal(text)}`
     case "in":
     case "notIn": {
       const list = selected.map((item) => literal(item)).join(", ")
-      const membership = `${variable} in [${list}]`
+      const membership = `${left} in [${list}]`
       return operation.id === "in" ? membership : `!(${membership})`
     }
     case "contains":
-      return `${variable}.contains(${literal(text)})`
+      return `${left}.contains(${literal(text)})`
     case "startsWith":
-      return `${variable}.startsWith(${literal(text)})`
+      return `${left}.startsWith(${literal(text)})`
     case "endsWith":
-      return `${variable}.endsWith(${literal(text)})`
+      return `${left}.endsWith(${literal(text)})`
     case "matches":
-      return `${variable}.matches(${literal(text)})`
+      return `${left}.matches(${literal(text)})`
+    case "isNull":
+      return `!(${literal(headerKey.trim())} in headers)`
+    case "isNotNull":
+      return `${literal(headerKey.trim())} in headers`
   }
 }
 
@@ -430,6 +501,68 @@ function isValidRegex(value: string) {
   }
 }
 
+/** Operator select shared by both statement builders. */
+function OperationSelect({
+  operations,
+  value,
+  onChange,
+}: {
+  operations: readonly Operation[]
+  value: OperationId
+  onChange: (id: string) => void
+}) {
+  const { i18n } = useLingui()
+  return (
+    <Select
+      value={value}
+      items={OPERATION_LABELS}
+      onValueChange={(next) => {
+        if (next !== null) {
+          onChange(next)
+        }
+      }}
+    >
+      <SelectTrigger size="sm" aria-label={i18n._(msg`Operator`)}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {operations.map((item) => (
+          <SelectItem key={item.id} value={item.id}>
+            {OPERATION_LABELS[item.id]}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+/** Insert button shared by both statement builders. */
+function InsertButton({
+  expression,
+  onInsert,
+}: {
+  expression: string | null
+  onInsert: (expression: string) => void
+}) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="ml-auto shrink-0"
+      disabled={expression === null}
+      onClick={() => {
+        if (expression !== null) {
+          onInsert(expression)
+        }
+      }}
+    >
+      <Plus data-icon="inline-start" />
+      <Trans>Insert</Trans>
+    </Button>
+  )
+}
+
 /**
  * Statement builder shared by the CEL fields: pick a variable/operator/value
  * and insert the generated expression at the textarea caret.
@@ -440,12 +573,13 @@ export function CelQuickAdd({
   onInsert: (expression: string) => void
 }) {
   const { i18n } = useLingui()
-  const [variableId, setVariableId] = useState<VariableId>(DEFAULT_VARIABLE.id)
+  const [variableId, setVariableId] = useState<VariableId>(DEFAULT_VARIABLE_ID)
   const [operationId, setOperationId] = useState<OperationId>("eq")
   const [value, setValue] = useState<string | string[]>("")
+  // Header name used by the `headers` variable; unused for `model`.
+  const [headerKey, setHeaderKey] = useState("")
 
-  const variable =
-    VARIABLES.find((item) => item.id === variableId) ?? DEFAULT_VARIABLE
+  const variable = VARIABLES[variableId]
   const operation =
     variable.operations.find((item) => item.id === operationId) ??
     variable.operations[0]
@@ -454,7 +588,8 @@ export function CelQuickAdd({
   const regexValid =
     operation.id !== "matches" || text === "" || isValidRegex(text)
   const expression = buildExpression(
-    variable.id,
+    variableId,
+    headerKey,
     operation,
     text,
     selected,
@@ -462,14 +597,15 @@ export function CelQuickAdd({
   )
 
   function changeVariable(nextId: string) {
-    const next = VARIABLES.find((item) => item.id === nextId)
-    if (!next || next.id === variableId) {
+    if (!(nextId in VARIABLES) || nextId === variableId) {
       return
     }
+    const next = VARIABLES[nextId as VariableId]
     const firstOperation = next.operations[0]
-    setVariableId(next.id)
+    setVariableId(nextId as VariableId)
     setOperationId(firstOperation.id)
     setValue(firstOperation.mode === "multi" ? [] : "")
+    setHeaderKey("")
   }
 
   function changeOperation(nextId: string) {
@@ -490,7 +626,7 @@ export function CelQuickAdd({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Select
-        value={variable.id}
+        value={variableId}
         items={VARIABLE_LABELS}
         onValueChange={(next) => {
           if (next !== null) {
@@ -502,68 +638,160 @@ export function CelQuickAdd({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {VARIABLES.map((item) => (
-            <SelectItem key={item.id} value={item.id}>
+          {Object.entries(VARIABLES).map(([id, item]) => (
+            <SelectItem key={id} value={id}>
               {item.label}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
-      <Select
+      {variableId === "headers" && (
+        <Input
+          className="h-7 min-w-0 flex-1"
+          value={headerKey}
+          placeholder={i18n._(msg`key`)}
+          aria-label={i18n._(msg`Header key`)}
+          onChange={(event) => setHeaderKey(event.target.value)}
+        />
+      )}
+      <OperationSelect
+        operations={variable.operations}
         value={operation.id}
-        items={OPERATION_LABELS}
+        onChange={changeOperation}
+      />
+      {/* The key and value controls share the remaining width evenly; Insert
+          stays pinned to the right edge, also when the operation takes no
+          value. */}
+      {operation.mode === "single" && (
+        <ModelNameAutocomplete value={text} onChange={setValue} />
+      )}
+      {operation.mode === "multi" && (
+        <ModelNameMultiSelect value={selected} onChange={setValue} />
+      )}
+      {operation.mode === "text" && (
+        <TextValueInput value={text} onChange={setValue} />
+      )}
+      {operation.mode === "regex" && (
+        <RegexValueInput value={text} valid={regexValid} onChange={setValue} />
+      )}
+      <InsertButton expression={expression} onInsert={onInsert} />
+    </div>
+  )
+}
+
+/**
+ * Build the policy CEL statement for the current selection, or `null` if
+ * invalid. `reject` and `continue` insert the quoted keyword; `upstream`
+ * inserts the quoted `<name>.<model>` target, or a list of targets for `in`.
+ */
+function buildPolicyExpression(
+  variable: PolicyVariableId,
+  operation: Operation | null,
+  text: string,
+  selected: string[]
+): string | null {
+  if (variable === "reject" || variable === "continue") {
+    return literal(variable)
+  }
+  if (operation?.id === "in") {
+    if (selected.length === 0) {
+      return null
+    }
+    return `[${selected.map((target) => literal(target)).join(", ")}]`
+  }
+  return text === "" ? null : literal(text)
+}
+
+/**
+ * Policy statement builder: `reject` / `continue` insert the quoted keyword,
+ * while `upstream` inserts a `<name>.<model>` target or target list.
+ */
+export function PolicyQuickAdd({
+  onInsert,
+}: {
+  onInsert: (expression: string) => void
+}) {
+  const { i18n } = useLingui()
+  const [variableId, setVariableId] = useState<PolicyVariableId>("reject")
+  const [operationId, setOperationId] = useState<OperationId>("eq")
+  const [value, setValue] = useState<string | string[]>("")
+
+  const isUpstream = variableId === "upstream"
+  const operation = isUpstream
+    ? (UPSTREAM_POLICY_OPERATIONS.find((item) => item.id === operationId) ??
+      UPSTREAM_POLICY_OPERATIONS[0])
+    : null
+  const text = typeof value === "string" ? value : ""
+  const selected = Array.isArray(value) ? value : []
+  const expression = buildPolicyExpression(
+    variableId,
+    operation,
+    text,
+    selected
+  )
+
+  function changeVariable(next: string) {
+    if (!(next in POLICY_VARIABLES) || next === variableId) {
+      return
+    }
+    setVariableId(next as PolicyVariableId)
+    setOperationId("eq")
+    setValue("")
+  }
+
+  function changeOperation(next: string) {
+    const found = UPSTREAM_POLICY_OPERATIONS.find((item) => item.id === next)
+    if (!found) {
+      return
+    }
+    const wasMulti = operation?.mode === "multi"
+    const nextMulti = found.mode === "multi"
+    if (wasMulti !== nextMulti) {
+      setValue(nextMulti ? [] : "")
+    }
+    setOperationId(found.id)
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Select
+        value={variableId}
+        items={POLICY_VARIABLES}
         onValueChange={(next) => {
           if (next !== null) {
-            changeOperation(next)
+            changeVariable(next)
           }
         }}
       >
-        <SelectTrigger size="sm" aria-label={i18n._(msg`Operator`)}>
+        <SelectTrigger size="sm" aria-label={i18n._(msg`Field`)}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {variable.operations.map((item) => (
-            <SelectItem key={item.id} value={item.id}>
-              {item.label}
+          {Object.entries(POLICY_VARIABLES).map(([id, label]) => (
+            <SelectItem key={id} value={id}>
+              {label}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
-      {/* Keep the value control and Insert on one line; the whole group may
-          wrap below the selects on narrow widths. */}
-      <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-2">
-        {operation.mode === "single" && (
-          <ModelNameAutocomplete value={text} onChange={setValue} />
-        )}
-        {operation.mode === "multi" && (
-          <ModelNameMultiSelect value={selected} onChange={setValue} />
-        )}
-        {operation.mode === "text" && (
-          <TextValueInput value={text} onChange={setValue} />
-        )}
-        {operation.mode === "regex" && (
-          <RegexValueInput
-            value={text}
-            valid={regexValid}
-            onChange={setValue}
-          />
-        )}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="shrink-0"
-          disabled={expression === null}
-          onClick={() => {
-            if (expression !== null) {
-              onInsert(expression)
-            }
-          }}
-        >
-          <Plus data-icon="inline-start" />
-          <Trans>Insert</Trans>
-        </Button>
-      </div>
+      {operation !== null && (
+        <OperationSelect
+          operations={UPSTREAM_POLICY_OPERATIONS}
+          value={operation.id}
+          onChange={changeOperation}
+        />
+      )}
+      {operation?.mode === "single" && (
+        <ModelNameAutocomplete value={text} onChange={setValue} kind="target" />
+      )}
+      {operation?.mode === "multi" && (
+        <ModelNameMultiSelect
+          value={selected}
+          onChange={setValue}
+          kind="target"
+        />
+      )}
+      <InsertButton expression={expression} onInsert={onInsert} />
     </div>
   )
 }

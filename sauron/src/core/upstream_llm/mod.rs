@@ -3,7 +3,10 @@ use actix_cloud_extra::{HyUuid, macros::partial_entity};
 use serde::{Deserialize, Serialize};
 use validator::Validate;
 
-use crate::core::entity::upstream_llms::{self, ModelSchemas, Provider};
+use crate::core::entity::{
+    ModelSchemas,
+    upstream_llms::{self, Provider},
+};
 
 pub mod api;
 mod repo;

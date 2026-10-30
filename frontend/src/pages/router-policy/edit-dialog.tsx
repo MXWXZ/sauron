@@ -1,6 +1,6 @@
 import { Trans } from "@lingui/react/macro"
-import { useMutation } from "@tanstack/react-query"
-import { useState } from "react"
+import { useMutation, useQuery } from "@tanstack/react-query"
+import { useEffect, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -13,8 +13,10 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import {
+  routerPolicyDetailQuery,
   updateRouterPolicy,
   type RouterPolicyData,
+  type RouterPolicyListItem,
   type RouterPolicyUpdateInput,
 } from "./api.ts"
 import {
@@ -25,9 +27,10 @@ import {
 } from "./fields.tsx"
 
 /**
- * Edit-router-policy dialog. The parent remounts it (key) on every open, which
- * seeds the draft; only changed fields are submitted and failures are toasted
- * by `apiRequest`.
+ * Edit-router-policy dialog. The parent remounts it (key) on every open. The
+ * list row only carries model ids, so the dialog fetches the detail first to
+ * seed the model schema. All fields are prefilled; only changed fields are
+ * submitted and failures are toasted by `apiRequest`.
  */
 export function EditRouterPolicyDialog({
   open,
@@ -37,15 +40,60 @@ export function EditRouterPolicyDialog({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  policy: RouterPolicyListItem
+  onSuccess: (updated: RouterPolicyData) => void
+}) {
+  const { data, isError } = useQuery({
+    ...routerPolicyDetailQuery(policy.id),
+    enabled: open,
+  })
+
+  useEffect(() => {
+    if (isError) {
+      onOpenChange(false)
+    }
+  }, [isError, onOpenChange])
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
+      <DialogContent className={ROUTER_POLICY_DIALOG_CLASS}>
+        <DialogHeader>
+          <DialogTitle>
+            <Trans>Edit router policy</Trans>
+          </DialogTitle>
+        </DialogHeader>
+        {data ? (
+          <EditRouterPolicyForm
+            policy={data}
+            onClose={() => onOpenChange(false)}
+            onSuccess={onSuccess}
+          />
+        ) : (
+          <div className="flex justify-center py-8">
+            <Spinner />
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function EditRouterPolicyForm({
+  policy,
+  onClose,
+  onSuccess,
+}: {
   policy: RouterPolicyData
+  onClose: () => void
   onSuccess: (updated: RouterPolicyData) => void
 }) {
   const [draft, setDraft] = useState<RouterPolicyDraft>({
     name: policy.name,
     priority: String(policy.priority),
+    modelSchema: policy.model_schema,
+    modelSchemaDirty: false,
     condition: policy.condition,
     policy: policy.policy,
-    continue: policy.continue,
   })
 
   const mutation = useMutation({
@@ -53,7 +101,7 @@ export function EditRouterPolicyDialog({
       updateRouterPolicy(policy.id, values),
     onSuccess: ({ message, data }) => {
       toast.add({ title: message, type: "success" })
-      onOpenChange(false)
+      onClose()
       onSuccess(data)
     },
   })
@@ -69,27 +117,20 @@ export function EditRouterPolicyDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
-      <DialogContent className={ROUTER_POLICY_DIALOG_CLASS}>
-        <DialogHeader>
-          <DialogTitle>
-            <Trans>Edit router policy</Trans>
-          </DialogTitle>
-        </DialogHeader>
-        <RouterPolicyFields
-          draft={draft}
-          onChange={(patch) => setDraft((prev) => ({ ...prev, ...patch }))}
-        />
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            <Trans>Cancel</Trans>
-          </Button>
-          <Button disabled={!canSave} onClick={handleSubmit}>
-            {mutation.isPending && <Spinner data-icon="inline-start" />}
-            <Trans>Save</Trans>
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <>
+      <RouterPolicyFields
+        draft={draft}
+        onChange={(patch) => setDraft((prev) => ({ ...prev, ...patch }))}
+      />
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          <Trans>Cancel</Trans>
+        </Button>
+        <Button disabled={!canSave} onClick={handleSubmit}>
+          {mutation.isPending && <Spinner data-icon="inline-start" />}
+          <Trans>Save</Trans>
+        </Button>
+      </DialogFooter>
+    </>
   )
 }

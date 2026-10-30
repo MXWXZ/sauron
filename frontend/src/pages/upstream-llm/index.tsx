@@ -25,6 +25,7 @@ import { useEffect, useState } from "react"
 import { ConfirmDialog } from "@/components/confirm-dialog.tsx"
 import { EnabledFilter } from "@/components/enabled-filter.tsx"
 import { IconButton } from "@/components/icon-button.tsx"
+import { ModelBadgeCell } from "@/components/model-schema/model-badge-cell.tsx"
 import { MultiSelectFilter } from "@/components/multi-select-filter.tsx"
 import { PaginationControl } from "@/components/pagination-control.tsx"
 import { RowAction } from "@/components/row-action.tsx"
@@ -72,7 +73,6 @@ import { CreateUpstreamLlmDialog } from "./create-dialog.tsx"
 import { DeleteUpstreamLlmDialog } from "./delete-dialog.tsx"
 import { EditUpstreamLlmDialog } from "./edit-dialog.tsx"
 import { cloneDraft } from "./fields.tsx"
-import { ModelBadgeCell } from "./model-badge-cell.tsx"
 import { PROVIDER_BADGE_VARIANTS, ProviderBadge } from "./provider-badge.tsx"
 import { TestUpstreamLlmDialog } from "./test-dialog.tsx"
 import { ViewUpstreamLlmDialog } from "./view-dialog.tsx"
@@ -527,13 +527,7 @@ export function UpstreamLlmsPage() {
                     <ProviderBadge provider={llm.provider} />
                   </TableCell>
                   <TableCell>
-                    {llm.models.length > 0 ? (
-                      <ModelBadgeCell models={llm.models} />
-                    ) : (
-                      <span className="flex justify-center text-muted-foreground">
-                        <Trans>No models</Trans>
-                      </span>
-                    )}
+                    <ModelBadgeCell models={llm.models} />
                   </TableCell>
                   <TableCell>
                     <span className="flex items-center justify-center">
