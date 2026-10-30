@@ -60,28 +60,7 @@ where
         filter: RouterPolicyListQuery,
         page: PaginationParam,
     ) -> Result<(Vec<router_policies::Model>, u64), RouterPolicyServiceError> {
-        let RouterPolicyListQuery { q, enable, sort } = filter;
-        let cond = Condition::new_all()
-            .add_option(
-                q.as_ref()
-                    .filter(|q| !q.is_empty())
-                    .map(|q| q.like_expr(router_policies::Column::Name)),
-            )
-            .add_option(enable.map(|enable| router_policies::Column::Enable.is_in(enable)))
-            .parse_sort_option(
-                &sort,
-                vec![
-                    router_policies::Column::Priority.into(),
-                    router_policies::Column::CreatedAt.into(),
-                ],
-            );
-        // Keep the default order when no valid sort was requested.
-        let cond = if cond.order.is_empty() {
-            cond.add_sort(router_policies::Column::Priority.into_expr(), Order::Asc)
-        } else {
-            cond
-        };
-        let cond = cond.add_page(page);
+        let cond = list_condition(filter).add_page(page);
         Ok(RouterPolicyRepo::find(self.db, cond).await?)
     }
 
@@ -121,6 +100,14 @@ where
         RouterPolicyRepo::find_by_id(self.db, &id)
             .await?
             .ok_or(RouterPolicyServiceError::NotFound)
+    }
+
+    /// Find router policies by `ids`.
+    pub async fn find_many(
+        &self,
+        ids: &[HyUuid],
+    ) -> Result<Vec<router_policies::Model>, RouterPolicyServiceError> {
+        Ok(RouterPolicyRepo::find_by_ids(self.db, ids).await?)
     }
 
     /// Update the provided fields of router policy `id`, return the updated
@@ -180,6 +167,32 @@ where
         Ok(RouterPolicyRepo::delete_many(self.db, ids)
             .await
             .map_err(anyhow::Error::from)?)
+    }
+}
+
+/// Build the filter and sort condition shared by the router policy list
+/// endpoints.
+pub(crate) fn list_condition(filter: RouterPolicyListQuery) -> Condition {
+    let RouterPolicyListQuery { q, enable, sort } = filter;
+    let cond = Condition::new_all()
+        .add_option(
+            q.as_ref()
+                .filter(|q| !q.is_empty())
+                .map(|q| q.like_expr(router_policies::Column::Name)),
+        )
+        .add_option(enable.map(|enable| router_policies::Column::Enable.is_in(enable)))
+        .parse_sort_option(
+            &sort,
+            vec![
+                router_policies::Column::Priority.into(),
+                router_policies::Column::CreatedAt.into(),
+            ],
+        );
+    // Keep the default order when no valid sort was requested.
+    if cond.order.is_empty() {
+        cond.add_sort(router_policies::Column::Priority.into_expr(), Order::Asc)
+    } else {
+        cond
     }
 }
 

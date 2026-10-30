@@ -67,6 +67,13 @@ impl From<router_policies::Model> for RouterPolicyListRespData {
     }
 }
 
+impl RouterPolicyListRespData {
+    /// Convert router policy models into list response items.
+    pub fn from_models(models: Vec<router_policies::Model>) -> Vec<Self> {
+        models.into_iter().map(Self::from).collect()
+    }
+}
+
 /// Optional filters accepted by `GET /router-policies`.
 #[derive(Debug, Validate, Deserialize)]
 pub struct RouterPolicyListQuery {

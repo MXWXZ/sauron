@@ -41,6 +41,18 @@ impl RouterPolicyRepo {
             .map_err(Into::into)
     }
 
+    /// Find router policies by `ids`.
+    pub async fn find_by_ids<C>(db: &C, ids: &[HyUuid]) -> Result<Vec<router_policies::Model>>
+    where
+        C: ConnectionTrait,
+    {
+        router_policies::Entity::find()
+            .filter(router_policies::COLUMN.id.is_in(ids.iter().copied()))
+            .all(db)
+            .await
+            .map_err(Into::into)
+    }
+
     /// Create a new enabled router policy.
     /// If the name or priority already exists, the database returns an error.
     pub async fn create<C>(

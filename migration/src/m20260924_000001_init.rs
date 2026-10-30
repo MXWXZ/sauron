@@ -51,6 +51,16 @@ enum RouterPolicies {
     UpdatedAt,
 }
 
+#[derive(DeriveIden)]
+enum VirtualKeyRouterPolicies {
+    Table,
+    ID,
+    VirtualKeyId,
+    RouterPolicyId,
+    CreatedAt,
+    UpdatedAt,
+}
+
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
@@ -120,10 +130,65 @@ impl MigrationTrait for Migration {
                     .to_owned(),
             )
             .await?;
+        manager
+            .create_table(
+                Table::create()
+                    .table(VirtualKeyRouterPolicies::Table)
+                    .if_not_exists()
+                    .col(pk_uuid(VirtualKeyRouterPolicies::ID))
+                    .col(uuid(VirtualKeyRouterPolicies::VirtualKeyId))
+                    .col(uuid(VirtualKeyRouterPolicies::RouterPolicyId))
+                    .col(timestamp_with_time_zone(
+                        VirtualKeyRouterPolicies::CreatedAt,
+                    ))
+                    .col(timestamp_with_time_zone(
+                        VirtualKeyRouterPolicies::UpdatedAt,
+                    ))
+                    .foreign_key(
+                        ForeignKey::create()
+                            .name("fk_virtual_key_router_policies_virtual_key")
+                            .from(
+                                VirtualKeyRouterPolicies::Table,
+                                VirtualKeyRouterPolicies::VirtualKeyId,
+                            )
+                            .to(VirtualKeys::Table, VirtualKeys::ID)
+                            .on_delete(ForeignKeyAction::Cascade),
+                    )
+                    .foreign_key(
+                        ForeignKey::create()
+                            .name("fk_virtual_key_router_policies_router_policy")
+                            .from(
+                                VirtualKeyRouterPolicies::Table,
+                                VirtualKeyRouterPolicies::RouterPolicyId,
+                            )
+                            .to(RouterPolicies::Table, RouterPolicies::ID)
+                            .on_delete(ForeignKeyAction::Cascade),
+                    )
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_index(
+                Index::create()
+                    .name("uk_virtual_key_router_policies_pair")
+                    .table(VirtualKeyRouterPolicies::Table)
+                    .col(VirtualKeyRouterPolicies::VirtualKeyId)
+                    .col(VirtualKeyRouterPolicies::RouterPolicyId)
+                    .unique()
+                    .to_owned(),
+            )
+            .await?;
         Ok(())
     }
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .drop_table(
+                Table::drop()
+                    .table(VirtualKeyRouterPolicies::Table)
+                    .to_owned(),
+            )
+            .await?;
         manager
             .drop_table(Table::drop().table(RouterPolicies::Table).to_owned())
             .await?;

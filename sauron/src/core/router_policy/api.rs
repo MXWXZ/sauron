@@ -48,9 +48,7 @@ pub async fn get_router_policies(
         .list(filter.into_inner(), pagination.into_inner())
         .await?;
     finish_data!(PageData::new((
-        data.into_iter()
-            .map(RouterPolicyListRespData::from)
-            .collect::<Vec<_>>(),
+        RouterPolicyListRespData::from_models(data),
         total
     )));
 }

@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use actix_cloud::anyhow::{self, Result};
 use actix_cloud_extra::{
     HyUuid,
@@ -6,9 +8,14 @@ use actix_cloud_extra::{
 use sea_orm::{ConnectionTrait, DbErr, Order, SqlErr, prelude::*};
 
 use crate::core::{
-    entity::virtual_keys,
+    entity::{router_policies, virtual_keys},
+    router_policy::{
+        RouterPolicyListQuery,
+        service::{RouterPolicyService, list_condition},
+    },
     virtual_key::{
-        VIRTUAL_KEY_PREFIX, VirtualKeyListQuery, VirtualKeyUpdateReqData, repo::VirtualKeyRepo,
+        VIRTUAL_KEY_PREFIX, VirtualKeyListQuery, VirtualKeyUpdateReqData,
+        repo::{VirtualKeyRepo, VirtualKeyRouterPolicyRepo},
     },
 };
 
@@ -16,6 +23,10 @@ use crate::core::{
 pub enum VirtualKeyServiceError {
     #[error("virtual key not found")]
     NotFound,
+    #[error("router policy not found")]
+    RouterPolicyNotFound,
+    #[error("router policy authorization not found")]
+    AuthorizationNotFound,
     #[error("virtual key name already exists")]
     NameExists,
     #[error("virtual key already exists")]
@@ -77,11 +88,53 @@ where
         Ok(VirtualKeyRepo::find(self.db, cond).await?)
     }
 
+    /// List router policies authorized to virtual key `id`, using the same
+    /// filters, sort options and pagination as `GET /router-policies`.
+    pub async fn list_router_policies(
+        &self,
+        id: HyUuid,
+        filter: RouterPolicyListQuery,
+        page: PaginationParam,
+    ) -> Result<(Vec<router_policies::Model>, u64), VirtualKeyServiceError> {
+        self.get(id).await?;
+        let cond = list_condition(filter).add_page(page);
+        Ok(VirtualKeyRouterPolicyRepo::find_authorized_policies(self.db, id, cond).await?)
+    }
+
     /// Get virtual key `id`, return the model.
     pub async fn get(&self, id: HyUuid) -> Result<virtual_keys::Model, VirtualKeyServiceError> {
         VirtualKeyRepo::find_by_id(self.db, &id)
             .await?
             .ok_or(VirtualKeyServiceError::NotFound)
+    }
+
+    /// Authorize `policy_ids` to virtual key `id`, ignoring ids that are
+    /// already authorized. Returns the requested policies in request order.
+    pub async fn authorize_router_policies(
+        &self,
+        id: HyUuid,
+        policy_ids: Vec<HyUuid>,
+    ) -> Result<Vec<router_policies::Model>, VirtualKeyServiceError> {
+        self.get(id).await?;
+        let mut policies: HashMap<HyUuid, router_policies::Model> =
+            RouterPolicyService::new(self.db)
+                .find_many(&policy_ids)
+                .await
+                .map_err(|e| VirtualKeyServiceError::Other(e.into()))?
+                .into_iter()
+                .map(|policy| (policy.id, policy))
+                .collect();
+        if policy_ids
+            .iter()
+            .any(|policy_id| !policies.contains_key(policy_id))
+        {
+            return Err(VirtualKeyServiceError::RouterPolicyNotFound);
+        }
+        VirtualKeyRouterPolicyRepo::create_many(self.db, id, &policy_ids).await?;
+        Ok(policy_ids
+            .into_iter()
+            .filter_map(|policy_id| policies.remove(&policy_id))
+            .collect())
     }
 
     /// Update the name and/or enable state of virtual key `id`, return the
@@ -122,6 +175,34 @@ where
             .await
             .map_err(anyhow::Error::from)?;
         model.ok_or(VirtualKeyServiceError::NotFound)
+    }
+
+    /// Delete the authorizations of `policy_ids` from virtual key `id`, return
+    /// the number of deleted rows. Missing authorizations are ignored.
+    pub async fn delete_router_policies(
+        &self,
+        id: HyUuid,
+        policy_ids: &[HyUuid],
+    ) -> Result<u64, VirtualKeyServiceError> {
+        self.get(id).await?;
+        Ok(VirtualKeyRouterPolicyRepo::delete_many_pairs(self.db, id, policy_ids).await?)
+    }
+
+    /// Delete the authorization of router policy `policy_id` from virtual key
+    /// `id`.
+    pub async fn delete_router_policy(
+        &self,
+        id: HyUuid,
+        policy_id: HyUuid,
+    ) -> Result<(), VirtualKeyServiceError> {
+        self.get(id).await?;
+        let deleted =
+            VirtualKeyRouterPolicyRepo::delete_many_pairs(self.db, id, &[policy_id]).await?;
+        if deleted == 0 {
+            Err(VirtualKeyServiceError::AuthorizationNotFound)
+        } else {
+            Ok(())
+        }
     }
 
     /// Create a virtual key named `name` with an optional client-provided

@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 pub mod router_policies;
 pub mod settings;
 pub mod upstream_llms;
+pub mod virtual_key_router_policies;
 pub mod virtual_keys;
 
 /// One entry of an upstream or router policy model schema.

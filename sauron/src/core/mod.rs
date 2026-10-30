@@ -114,6 +114,26 @@ pub fn new_api() -> Vec<Router> {
             checker: admin.clone(),
         },
         Router {
+            path: "/virtual-keys/{id}/router-policies".into(),
+            route: web::get().to(virtual_key::api::get_virtual_key_router_policies),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/virtual-keys/{id}/router-policies".into(),
+            route: web::post().to(virtual_key::api::add_virtual_key_router_policies),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/virtual-keys/{id}/router-policies/batch-delete".into(),
+            route: web::post().to(virtual_key::api::batch_delete_virtual_key_router_policies),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/virtual-keys/{vkid}/router-policies/{rpid}".into(),
+            route: web::delete().to(virtual_key::api::delete_virtual_key_router_policy),
+            checker: admin.clone(),
+        },
+        Router {
             path: "/virtual-keys/{id}".into(),
             route: web::get().to(virtual_key::api::get_virtual_key),
             checker: admin.clone(),

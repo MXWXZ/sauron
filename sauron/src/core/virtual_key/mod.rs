@@ -66,3 +66,12 @@ pub struct VirtualKeyUpdateReqData {
     pub name: Option<String>,
     pub enable: Option<bool>,
 }
+
+/// Router policy ids accepted by the virtual key authorization endpoints.
+#[derive(Debug, Validate, Deserialize)]
+pub struct VirtualKeyRouterPolicyIdsReqData {
+    /// Router policy ids; ids that are already authorized are ignored when
+    /// adding.
+    #[validate(length(min = 1))]
+    pub ids: Vec<HyUuid>,
+}

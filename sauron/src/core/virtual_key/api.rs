@@ -15,14 +15,32 @@ use crate::{
     api::Sauron,
     core::{
         auth,
+        router_policy::{RouterPolicyListQuery, RouterPolicyListRespData},
         virtual_key::{
             VirtualKeyBatchDeleteReqData, VirtualKeyCreateReqData, VirtualKeyListQuery,
-            VirtualKeyRespData, VirtualKeyUpdateReqData,
+            VirtualKeyRespData, VirtualKeyRouterPolicyIdsReqData, VirtualKeyUpdateReqData,
             service::{VirtualKeyService, VirtualKeyServiceError},
         },
     },
-    finish, finish_created, finish_data, finish_err,
+    finish, finish_created, finish_data,
 };
+
+/// Map a virtual key service error to its response. Unexpected errors are
+/// propagated as-is.
+fn error_response(err: VirtualKeyServiceError) -> RspResult<JsonResponse> {
+    match err {
+        VirtualKeyServiceError::NotFound
+        | VirtualKeyServiceError::RouterPolicyNotFound
+        | VirtualKeyServiceError::AuthorizationNotFound => Ok(JsonResponse::not_found()),
+        VirtualKeyServiceError::NameExists => {
+            Ok(JsonResponse::new(SauronResponse::VirtualKeyNameExists))
+        }
+        VirtualKeyServiceError::KeyExists => {
+            Ok(JsonResponse::new(SauronResponse::VirtualKeyKeyExists))
+        }
+        VirtualKeyServiceError::Other(err) => Err(err.into()),
+    }
+}
 
 pub async fn get_virtual_keys(
     pagination: Query<PaginationParam>,
@@ -43,8 +61,7 @@ pub async fn get_virtual_keys(
 pub async fn get_virtual_key(path: Path<HyUuid>, sauron: Data<Sauron>) -> RspResult<JsonResponse> {
     let vkey = match VirtualKeyService::new(&sauron.db.conn).get(*path).await {
         Ok(vkey) => vkey,
-        Err(VirtualKeyServiceError::NotFound) => finish!(JsonResponse::not_found()),
-        Err(e) => return Err(e.into()),
+        Err(e) => return error_response(e),
     };
     finish_data!(VirtualKeyRespData::from(vkey));
 }
@@ -59,11 +76,7 @@ pub async fn create_virtual_key(
         .await
     {
         Ok(vkey) => vkey,
-        Err(VirtualKeyServiceError::NameExists) => {
-            finish_err!(SauronResponse::VirtualKeyNameExists)
-        }
-        Err(VirtualKeyServiceError::KeyExists) => finish_err!(SauronResponse::VirtualKeyKeyExists),
-        Err(e) => return Err(e.into()),
+        Err(e) => return error_response(e),
     };
     info!(
         id = %vkey.id,
@@ -87,11 +100,7 @@ pub async fn update_virtual_key(
         .await
     {
         Ok(vkey) => vkey,
-        Err(VirtualKeyServiceError::NotFound) => finish!(JsonResponse::not_found()),
-        Err(VirtualKeyServiceError::NameExists) => {
-            finish_err!(SauronResponse::VirtualKeyNameExists)
-        }
-        Err(e) => return Err(e.into()),
+        Err(e) => return error_response(e),
     };
     // Drop the cached token so a disabled key stops authenticating
     // immediately; deleting an absent cache entry is a no-op.
@@ -130,12 +139,93 @@ pub async fn delete_virtual_key(
 ) -> RspResult<JsonResponse> {
     let vkey = match VirtualKeyService::new(&sauron.db.conn).delete(*path).await {
         Ok(vkey) => vkey,
-        Err(VirtualKeyServiceError::NotFound) => finish!(JsonResponse::not_found()),
-        Err(e) => return Err(e.into()),
+        Err(e) => return error_response(e),
     };
     // Drop the cached token so the deleted key stops authenticating
     // immediately; deleting an absent cache entry is a no-op.
     auth::invalidate_vkey(&global.memorydb, &vkey.key).await?;
     info!(id = %vkey.id, name = %vkey.name, "Delete virtual key");
+    finish!(JsonResponse::no_content())
+}
+
+pub async fn get_virtual_key_router_policies(
+    path: Path<HyUuid>,
+    pagination: Query<PaginationParam>,
+    filter: QsQuery<RouterPolicyListQuery>,
+    sauron: Data<Sauron>,
+) -> RspResult<JsonResponse> {
+    let (data, total) = match VirtualKeyService::new(&sauron.db.conn)
+        .list_router_policies(*path, filter.into_inner(), pagination.into_inner())
+        .await
+    {
+        Ok(data) => data,
+        Err(e) => return error_response(e),
+    };
+    finish_data!(PageData::new((
+        RouterPolicyListRespData::from_models(data),
+        total
+    )));
+}
+
+pub async fn add_virtual_key_router_policies(
+    path: Path<HyUuid>,
+    data: Json<VirtualKeyRouterPolicyIdsReqData>,
+    sauron: Data<Sauron>,
+) -> RspResult<JsonResponse> {
+    let id = *path;
+    let policies = match VirtualKeyService::new(&sauron.db.conn)
+        .authorize_router_policies(id, data.into_inner().ids)
+        .await
+    {
+        Ok(policies) => policies,
+        Err(e) => return error_response(e),
+    };
+    info!(
+        vkid = %id,
+        count = policies.len(),
+        "Authorize virtual key router policies"
+    );
+    let location = format!("/api/virtual-keys/{id}/router-policies");
+    finish_created!(location, RouterPolicyListRespData::from_models(policies));
+}
+
+pub async fn batch_delete_virtual_key_router_policies(
+    path: Path<HyUuid>,
+    data: Json<VirtualKeyRouterPolicyIdsReqData>,
+    sauron: Data<Sauron>,
+) -> RspResult<JsonResponse> {
+    let id = *path;
+    let count = match VirtualKeyService::new(&sauron.db.conn)
+        .delete_router_policies(id, &data.into_inner().ids)
+        .await
+    {
+        Ok(count) => count,
+        Err(e) => return error_response(e),
+    };
+    info!(
+        vkid = %id,
+        count,
+        "Batch delete virtual key router policies"
+    );
+    finish!(JsonResponse::no_content())
+}
+
+pub async fn delete_virtual_key_router_policy(
+    path: Path<(HyUuid, HyUuid)>,
+    sauron: Data<Sauron>,
+) -> RspResult<JsonResponse> {
+    let (id, policy_id) = *path;
+    match VirtualKeyService::new(&sauron.db.conn)
+        .delete_router_policy(id, policy_id)
+        .await
+    {
+        Ok(()) => {}
+        Err(e) => return error_response(e),
+    }
+    info!(
+        vkid = %id,
+        rpid = %policy_id,
+        "Delete virtual key router policy"
+    );
     finish!(JsonResponse::no_content())
 }
