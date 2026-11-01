@@ -45,7 +45,7 @@ export function ViewRouterPolicyDialog({
   }, [isError, onOpenChange])
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>

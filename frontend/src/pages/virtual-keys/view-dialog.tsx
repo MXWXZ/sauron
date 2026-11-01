@@ -50,7 +50,7 @@ export function ViewVirtualKeyDialog({
   }, [isError, onOpenChange])
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
