@@ -16,6 +16,7 @@ enum VirtualKeys {
     ID,
     Name,
     Key,
+    Priority,
     Enable,
     CreatedAt,
     UpdatedAt,
@@ -88,6 +89,7 @@ impl MigrationTrait for Migration {
                     .col(pk_uuid(VirtualKeys::ID))
                     .col(string_len_uniq(VirtualKeys::Name, 256))
                     .col(string_uniq(VirtualKeys::Key))
+                    .col(integer(VirtualKeys::Priority))
                     .col(boolean(VirtualKeys::Enable).default(false))
                     .col(timestamp_with_time_zone(VirtualKeys::CreatedAt))
                     .col(timestamp_with_time_zone(VirtualKeys::UpdatedAt))
@@ -175,6 +177,7 @@ impl MigrationTrait for Migration {
                     .col(VirtualKeyRouterPolicies::VirtualKeyId)
                     .col(VirtualKeyRouterPolicies::RouterPolicyId)
                     .unique()
+                    .if_not_exists()
                     .to_owned(),
             )
             .await?;

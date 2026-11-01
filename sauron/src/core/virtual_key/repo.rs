@@ -34,13 +34,19 @@ impl VirtualKeyRepo {
 
     /// Create a new enabled virtual key.
     /// If the name or key already exists, the database returns an error.
-    pub async fn create<C>(db: &C, name: &str, key: &str) -> Result<virtual_keys::Model, DbErr>
+    pub async fn create<C>(
+        db: &C,
+        name: &str,
+        key: &str,
+        priority: i32,
+    ) -> Result<virtual_keys::Model, DbErr>
     where
         C: ConnectionTrait,
     {
         virtual_keys::ActiveModel {
             name: Set(name.to_owned()),
             key: Set(key.to_owned()),
+            priority: Set(priority),
             enable: Set(true),
             ..Default::default()
         }
@@ -48,13 +54,14 @@ impl VirtualKeyRepo {
         .await
     }
 
-    /// Update the name and/or enable state of virtual key `id`, return the
-    /// updated model.
+    /// Update the name, priority and/or enable state of virtual key `id`,
+    /// return the updated model.
     /// If the new name already exists, the database returns an error.
     pub async fn update<C>(
         db: &C,
         id: HyUuid,
         name: Option<&str>,
+        priority: Option<i32>,
         enable: Option<bool>,
     ) -> Result<virtual_keys::Model, DbErr>
     where
@@ -66,6 +73,9 @@ impl VirtualKeyRepo {
         };
         if let Some(name) = name {
             vkey.name = Set(name.to_owned());
+        }
+        if let Some(priority) = priority {
+            vkey.priority = Set(priority);
         }
         if let Some(enable) = enable {
             vkey.enable = Set(enable);

@@ -62,8 +62,8 @@ where
     ///
     /// When `q` is set, only keys whose name contains it are kept. When
     /// `enable` is set, only keys whose enable state is in the list are kept.
-    /// `sort` accepts `created_at`/`+created_at` (ascending) or `-created_at`
-    /// (descending); unknown values are ignored.
+    /// `sort` accepts `priority` and `created_at`, ascending by default or
+    /// descending with a `-` prefix; unknown values are ignored.
     pub async fn list(
         &self,
         filter: VirtualKeyListQuery,
@@ -77,7 +77,13 @@ where
                     .map(|q| q.like_expr(virtual_keys::Column::Name)),
             )
             .add_option(enable.map(|enable| virtual_keys::Column::Enable.is_in(enable)))
-            .parse_sort_option(&sort, vec![virtual_keys::Column::CreatedAt.into()]);
+            .parse_sort_option(
+                &sort,
+                vec![
+                    virtual_keys::Column::CreatedAt.into(),
+                    virtual_keys::Column::Priority.into(),
+                ],
+            );
         // Keep the default order when no valid sort was requested.
         let cond = if cond.order.is_empty() {
             cond.add_sort(virtual_keys::Column::CreatedAt.into_expr(), Order::Desc)
@@ -146,17 +152,25 @@ where
             .collect())
     }
 
-    /// Update the name and/or enable state of virtual key `id`, return the
-    /// updated model.
+    /// Update the name, priority and/or enable state of virtual key `id`,
+    /// return the updated model.
     pub async fn update(
         &self,
         id: HyUuid,
         data: VirtualKeyUpdateReqData,
     ) -> Result<virtual_keys::Model, VirtualKeyServiceError> {
-        if data.name.is_none() && data.enable.is_none() {
+        if data.name.is_none() && data.priority.is_none() && data.enable.is_none() {
             return self.get(id).await;
         }
-        match VirtualKeyRepo::update(self.db, id, data.name.as_deref(), data.enable).await {
+        match VirtualKeyRepo::update(
+            self.db,
+            id,
+            data.name.as_deref(),
+            data.priority,
+            data.enable,
+        )
+        .await
+        {
             Ok(vkey) => Ok(vkey),
             // The only unique column PATCH can change is `name`.
             Err(e) if matches!(e.sql_err(), Some(SqlErr::UniqueConstraintViolation(_))) => {
@@ -214,18 +228,19 @@ where
         }
     }
 
-    /// Create a virtual key named `name` with an optional client-provided
-    /// `key`; a `sk-dl-<uuid>` key is generated when it is omitted.
-    /// The new key is enabled.
+    /// Create a virtual key named `name` with `priority` and an optional
+    /// client-provided `key`; a `sk-dl-<uuid>` key is generated when it is
+    /// omitted. The new key is enabled.
     pub async fn create(
         &self,
         name: &str,
+        priority: i32,
         key: Option<&str>,
     ) -> Result<virtual_keys::Model, VirtualKeyServiceError> {
         let key = key
             .map(str::to_owned)
             .unwrap_or_else(|| format!("{VIRTUAL_KEY_PREFIX}{}", HyUuid::new()));
-        match VirtualKeyRepo::create(self.db, name, &key).await {
+        match VirtualKeyRepo::create(self.db, name, &key, priority).await {
             Ok(vkey) => Ok(vkey),
             // The database enforces both unique columns; tell the caller
             // which one is already taken.

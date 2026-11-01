@@ -19,7 +19,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 
 import { ConfirmDialog } from "@/components/confirm-dialog.tsx"
 import { CopyButton } from "@/components/copy-button.tsx"
@@ -67,7 +67,55 @@ import { EditVirtualKeyDialog } from "./edit-dialog.tsx"
 import { VirtualKeyPoliciesDialog } from "./policies-dialog.tsx"
 import { ViewVirtualKeyDialog } from "./view-dialog.tsx"
 
-const COLS = 6
+const COLS = 7
+
+/**
+ * Sortable header cell shared by the Priority and Created At columns; the
+ * button cycles the shared sort state through ascending → descending →
+ * default.
+ */
+function SortableHead({
+  column,
+  label,
+  sortLabel,
+  className,
+  sort,
+  onSort,
+}: {
+  column: "priority" | "created_at"
+  label: ReactNode
+  sortLabel: string
+  className: string
+  sort: VirtualKeySort | null
+  onSort: (column: "priority" | "created_at") => void
+}) {
+  const ascending = sort === column
+  const descending = sort === `-${column}`
+  return (
+    <TableHead
+      className={className}
+      aria-sort={ascending ? "ascending" : descending ? "descending" : "none"}
+    >
+      <span className="flex items-center justify-center gap-1">
+        {label}
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={sortLabel}
+          onClick={() => onSort(column)}
+        >
+          {ascending ? (
+            <ArrowUp />
+          ) : descending ? (
+            <ArrowDown />
+          ) : (
+            <ChevronsUpDown />
+          )}
+        </Button>
+      </span>
+    </TableHead>
+  )
+}
 
 export function VirtualKeysPage() {
   const { i18n } = useLingui()
@@ -273,14 +321,11 @@ export function VirtualKeysPage() {
     clearSelection()
   }
 
-  /** Cycle created_at sorting: none → ascending → descending → none. */
-  function cycleSort() {
+  /** Cycle one column's sorting: none → ascending → descending → none. With
+   *  no explicit sort the backend orders by created_at descending. */
+  function cycleSort(column: "priority" | "created_at") {
     setSort(
-      sort === null
-        ? "created_at"
-        : sort === "created_at"
-          ? "-created_at"
-          : null
+      sort === column ? `-${column}` : sort === `-${column}` ? null : column
     )
     setPage(1)
     clearSelection()
@@ -361,40 +406,28 @@ export function VirtualKeysPage() {
               <TableHead>
                 <Trans>Name</Trans>
               </TableHead>
+              <SortableHead
+                column="priority"
+                label={<Trans>Priority</Trans>}
+                sortLabel={i18n._(msg`Sort by Priority`)}
+                className="w-24"
+                sort={sort}
+                onSort={cycleSort}
+              />
               <TableHead>
                 <Trans>Key</Trans>
               </TableHead>
               <TableHead className="w-24">
                 <Trans>Enabled</Trans>
               </TableHead>
-              <TableHead
+              <SortableHead
+                column="created_at"
+                label={<Trans>Created At</Trans>}
+                sortLabel={i18n._(msg`Sort by Created At`)}
                 className="w-44"
-                aria-sort={
-                  sort === "created_at"
-                    ? "ascending"
-                    : sort === "-created_at"
-                      ? "descending"
-                      : "none"
-                }
-              >
-                <span className="flex items-center justify-center gap-1">
-                  <Trans>Created At</Trans>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={i18n._(msg`Sort by Created At`)}
-                    onClick={cycleSort}
-                  >
-                    {sort === "created_at" ? (
-                      <ArrowUp />
-                    ) : sort === "-created_at" ? (
-                      <ArrowDown />
-                    ) : (
-                      <ChevronsUpDown />
-                    )}
-                  </Button>
-                </span>
-              </TableHead>
+                sort={sort}
+                onSort={cycleSort}
+              />
               <TableHead className="w-36">
                 <Trans>Actions</Trans>
               </TableHead>
@@ -442,6 +475,9 @@ export function VirtualKeysPage() {
                   </TableCell>
                   <TableCell>
                     <TruncatedTooltip text={vk.name} />
+                  </TableCell>
+                  <TableCell>
+                    <span className="font-mono">{vk.priority}</span>
                   </TableCell>
                   <TableCell>
                     <span className="flex items-center justify-center gap-1">

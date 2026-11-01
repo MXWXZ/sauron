@@ -4,6 +4,7 @@ import { Trans } from "@lingui/react/macro"
 import { useMutation } from "@tanstack/react-query"
 import { useState } from "react"
 
+import { PriorityField } from "@/components/priority-field.tsx"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -16,6 +17,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
+import { parsePriority } from "@/lib/priority.ts"
 import { MAX_LENGTH, createVirtualKey } from "./api.ts"
 
 /**
@@ -33,6 +35,7 @@ export function CreateVirtualKeyDialog({
 }) {
   const { i18n } = useLingui()
   const [name, setName] = useState("")
+  const [priority, setPriority] = useState("")
   const [key, setKey] = useState("")
 
   const mutation = useMutation({
@@ -44,7 +47,17 @@ export function CreateVirtualKeyDialog({
     },
   })
 
-  const canSubmit = name !== "" && !mutation.isPending
+  const parsedPriority = parsePriority(priority)
+  const canSubmit =
+    name !== "" && parsedPriority !== null && !mutation.isPending
+
+  function handleSubmit() {
+    if (parsedPriority === null) {
+      return
+    }
+    const values = { name, priority: parsedPriority }
+    mutation.mutate(key === "" ? values : { ...values, key })
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
@@ -67,6 +80,11 @@ export function CreateVirtualKeyDialog({
               onChange={(e) => setName(e.target.value)}
             />
           </Field>
+          <PriorityField
+            id="virtual-key-priority"
+            value={priority}
+            onChange={setPriority}
+          />
           <Field>
             <FieldLabel htmlFor="virtual-key-key">
               <Trans>Key</Trans>
@@ -85,12 +103,7 @@ export function CreateVirtualKeyDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             <Trans>Cancel</Trans>
           </Button>
-          <Button
-            disabled={!canSubmit}
-            onClick={() =>
-              mutation.mutate(key === "" ? { name } : { name, key })
-            }
-          >
+          <Button disabled={!canSubmit} onClick={handleSubmit}>
             {mutation.isPending && <Spinner data-icon="inline-start" />}
             <Trans>Create</Trans>
           </Button>

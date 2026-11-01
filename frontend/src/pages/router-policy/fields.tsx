@@ -6,24 +6,18 @@ import { useId, useLayoutEffect, useRef, type ReactNode } from "react"
 
 import { ModelSchemaField } from "@/components/model-schema/model-schema-field.tsx"
 import type { ModelSchemas } from "@/components/model-schema/types.ts"
+import { PriorityField } from "@/components/priority-field.tsx"
 import { Button } from "@/components/ui/button"
-import {
-  Field,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { apiErrorDetail } from "@/lib/api"
+import { parsePriority } from "@/lib/priority.ts"
 import {
   MAX_NAME_LENGTH,
-  MAX_PRIORITY,
-  MIN_PRIORITY,
   checkRouterPolicyCel,
-  parsePriority,
   type RouterPolicyCreateInput,
   type RouterPolicyData,
   type RouterPolicyUpdateInput,
@@ -233,10 +227,6 @@ export function RouterPolicyFields({
   onChange: (patch: Partial<RouterPolicyDraft>) => void
 }) {
   const id = useId()
-  // An empty priority is incomplete rather than invalid; only a non-empty
-  // value that does not parse shows an error.
-  const priorityInvalid =
-    draft.priority.trim() !== "" && parsePriority(draft.priority) === null
 
   return (
     <FieldGroup className="gap-4 pt-4">
@@ -253,27 +243,11 @@ export function RouterPolicyFields({
             onChange={(e) => onChange({ name: e.target.value })}
           />
         </Field>
-        <Field data-invalid={priorityInvalid}>
-          <FieldLabel htmlFor={`${id}-priority`} required>
-            <Trans>Priority</Trans>
-          </FieldLabel>
-          <Input
-            id={`${id}-priority`}
-            type="number"
-            min={MIN_PRIORITY}
-            max={MAX_PRIORITY}
-            step={1}
-            required
-            value={draft.priority}
-            aria-invalid={priorityInvalid}
-            onChange={(e) => onChange({ priority: e.target.value })}
-          />
-          {priorityInvalid && (
-            <FieldError>
-              <Trans>Enter a signed 32-bit integer.</Trans>
-            </FieldError>
-          )}
-        </Field>
+        <PriorityField
+          id={`${id}-priority`}
+          value={draft.priority}
+          onChange={(priority) => onChange({ priority })}
+        />
       </div>
       <ModelSchemaField
         id={`${id}-model`}

@@ -13,6 +13,7 @@ pub struct Model {
     pub id: HyUuid,
     pub name: String,
     pub key: String,
+    pub priority: i32,
     pub enable: bool,
     pub created_at: DateTimeUtc,
     pub updated_at: DateTimeUtc,

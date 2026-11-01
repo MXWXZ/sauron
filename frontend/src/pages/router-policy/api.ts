@@ -66,10 +66,6 @@ export type RouterPolicyUpdateInput = {
 export const MAX_NAME_LENGTH = 256
 export const MAX_PAGE_SIZE = 100
 
-/** Signed 32-bit bounds of `priority`. */
-export const MIN_PRIORITY = -2147483648
-export const MAX_PRIORITY = 2147483647
-
 /** Query-key root; invalidating this prefix refreshes every cached page. */
 export const routerPoliciesQueryRoot = ["router-policies"] as const
 
@@ -171,19 +167,6 @@ export function deleteRouterPolicies(ids: string[]) {
     method: "POST",
     json: { ids },
   })
-}
-
-/**
- * Parse the priority draft; `null` when it is empty or not a signed 32-bit
- * integer.
- */
-export function parsePriority(value: string): number | null {
-  const text = value.trim()
-  if (!/^-?\d+$/.test(text)) {
-    return null
-  }
-  const parsed = Number(text)
-  return parsed >= MIN_PRIORITY && parsed <= MAX_PRIORITY ? parsed : null
 }
 
 /**

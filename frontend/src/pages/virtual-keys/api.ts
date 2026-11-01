@@ -9,6 +9,7 @@ export type VirtualKeyData = {
   id: string
   name: string
   key: string
+  priority: number
   enable: boolean
   created_at: string
   updated_at: string
@@ -23,12 +24,14 @@ export type VirtualKeyPageData = {
 /** Create payload; `key` omitted → the server generates "sk-dl-<uuid>". */
 export type VirtualKeyCreateInput = {
   name: string
+  priority: number
   key?: string
 }
 
 /** Update payload; omitted fields keep their current value. */
 export type VirtualKeyUpdateInput = {
   name?: string
+  priority?: number
   enable?: boolean
 }
 
@@ -42,7 +45,8 @@ export const MAX_PAGE_SIZE = 100
 export const virtualKeysQueryRoot = ["virtual-keys"] as const
 
 /** Sort expressions accepted by `GET /virtual-keys`. */
-export type VirtualKeySort = "created_at" | "-created_at"
+export type VirtualKeySort =
+  "priority" | "-priority" | "created_at" | "-created_at"
 
 /** Query key for one page of the list; every list filter is part of the key. */
 export function virtualKeysQueryKey(

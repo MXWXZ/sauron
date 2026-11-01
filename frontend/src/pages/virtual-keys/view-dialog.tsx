@@ -65,6 +65,9 @@ export function ViewVirtualKeyDialog({
             </span>
           </DetailField>
           <DetailField label={t`Name`}>{detail.name}</DetailField>
+          <DetailField label={t`Priority`}>
+            <span className="font-mono">{detail.priority}</span>
+          </DetailField>
           <DetailField label={t`Key`}>
             <span className="inline-flex items-center gap-1">
               <KeyValue value={detail.key} />

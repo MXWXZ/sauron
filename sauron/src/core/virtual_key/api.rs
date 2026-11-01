@@ -73,7 +73,7 @@ pub async fn create_virtual_key(
 ) -> RspResult<JsonResponse> {
     let data = data.into_inner();
     let vkey = match VirtualKeyService::new(&sauron.db.conn)
-        .create(&data.name, data.key.as_deref())
+        .create(&data.name, data.priority, data.key.as_deref())
         .await
     {
         Ok(vkey) => vkey,
@@ -82,6 +82,7 @@ pub async fn create_virtual_key(
     info!(
         id = %vkey.id,
         name = %vkey.name,
+        priority = vkey.priority,
         generated = data.key.is_none(),
         "Create virtual key"
     );
@@ -109,6 +110,7 @@ pub async fn update_virtual_key(
     info!(
         id = %vkey.id,
         name = %vkey.name,
+        priority = vkey.priority,
         enable = vkey.enable,
         "Update virtual key"
     );

@@ -33,7 +33,7 @@ msgstr "A model with this ID already exists."
 
 #: src/pages/router-policy/index.tsx:441
 #: src/pages/upstream-llm/index.tsx:479
-#: src/pages/virtual-keys/index.tsx:399
+#: src/pages/virtual-keys/index.tsx:432
 msgid "Actions"
 msgstr "Actions"
 
@@ -86,7 +86,7 @@ msgstr "Authorized"
 msgid "Auto-fetch"
 msgstr "Auto-fetch"
 
-#: src/pages/virtual-keys/create-dialog.tsx:78
+#: src/pages/virtual-keys/create-dialog.tsx:96
 msgid "Auto-generated when left empty"
 msgstr "Auto-generated when left empty"
 
@@ -113,8 +113,8 @@ msgstr "Cache cleared"
 #: src/pages/upstream-llm/edit-dialog.tsx:128
 #: src/pages/upstream-llm/test-dialog.tsx:128
 #: src/pages/virtual-keys/add-policies-dialog.tsx:236
-#: src/pages/virtual-keys/create-dialog.tsx:86
-#: src/pages/virtual-keys/edit-dialog.tsx:72
+#: src/pages/virtual-keys/create-dialog.tsx:104
+#: src/pages/virtual-keys/edit-dialog.tsx:109
 msgid "Cancel"
 msgstr "Cancel"
 
@@ -122,15 +122,15 @@ msgstr "Cancel"
 msgid "CEL cache size"
 msgstr "CEL cache size"
 
-#: src/pages/router-policy/fields.tsx:216
+#: src/pages/router-policy/fields.tsx:210
 msgid "CEL expression"
 msgstr "CEL expression"
 
-#: src/pages/router-policy/fields.tsx:171
+#: src/pages/router-policy/fields.tsx:165
 msgid "CEL expression is valid"
 msgstr "CEL expression is valid"
 
-#: src/pages/router-policy/fields.tsx:170
+#: src/pages/router-policy/fields.tsx:164
 msgid "Checking CEL expression"
 msgstr "Checking CEL expression"
 
@@ -179,8 +179,8 @@ msgstr "Copy API key"
 msgid "Copy ID"
 msgstr "Copy ID"
 
-#: src/pages/virtual-keys/index.tsx:449
-#: src/pages/virtual-keys/view-dialog.tsx:71
+#: src/pages/virtual-keys/index.tsx:485
+#: src/pages/virtual-keys/view-dialog.tsx:74
 msgid "Copy key"
 msgstr "Copy key"
 
@@ -191,7 +191,7 @@ msgstr "Could not reach the provider. Check the Model URL and network access."
 #: src/components/model-schema/model-schema-dialog.tsx:441
 #: src/pages/router-policy/create-dialog.tsx:90
 #: src/pages/upstream-llm/create-dialog.tsx:89
-#: src/pages/virtual-keys/create-dialog.tsx:95
+#: src/pages/virtual-keys/create-dialog.tsx:108
 msgid "Create"
 msgstr "Create"
 
@@ -199,8 +199,8 @@ msgstr "Create"
 #: src/pages/router-policy/view-dialog.tsx:87
 #: src/pages/upstream-llm/index.tsx:461
 #: src/pages/upstream-llm/view-dialog.tsx:110
-#: src/pages/virtual-keys/index.tsx:381
-#: src/pages/virtual-keys/view-dialog.tsx:79
+#: src/pages/virtual-keys/index.tsx:425
+#: src/pages/virtual-keys/view-dialog.tsx:82
 msgid "Created At"
 msgstr "Created At"
 
@@ -220,13 +220,13 @@ msgstr "Dashboard"
 #: src/pages/upstream-llm/index.tsx:583
 #: src/pages/virtual-keys/batch-delete-dialog.tsx:39
 #: src/pages/virtual-keys/delete-dialog.tsx:39
-#: src/pages/virtual-keys/index.tsx:486
+#: src/pages/virtual-keys/index.tsx:522
 msgid "Delete"
 msgstr "Delete"
 
 #: src/pages/router-policy/index.tsx:334
 #: src/pages/upstream-llm/index.tsx:397
-#: src/pages/virtual-keys/index.tsx:324
+#: src/pages/virtual-keys/index.tsx:369
 msgid "Delete All ({selectedCount})"
 msgstr "Delete All ({selectedCount})"
 
@@ -277,7 +277,7 @@ msgstr "Deleting {0} virtual keys takes effect immediately: they stop authentica
 
 #: src/pages/router-policy/index.tsx:614
 #: src/pages/upstream-llm/index.tsx:665
-#: src/pages/virtual-keys/index.tsx:566
+#: src/pages/virtual-keys/index.tsx:602
 msgid "Disable"
 msgstr "Disable"
 
@@ -289,7 +289,7 @@ msgstr "Disable router policy"
 msgid "Disable upstream LLM"
 msgstr "Disable upstream LLM"
 
-#: src/pages/virtual-keys/index.tsx:562
+#: src/pages/virtual-keys/index.tsx:598
 msgid "Disable virtual key"
 msgstr "Disable virtual key"
 
@@ -298,12 +298,12 @@ msgstr "Disable virtual key"
 #: src/pages/upstream-llm/view-dialog.tsx:107
 #: src/pages/virtual-keys/add-policies-dialog.tsx:211
 #: src/pages/virtual-keys/policies-dialog.tsx:314
-#: src/pages/virtual-keys/view-dialog.tsx:76
+#: src/pages/virtual-keys/view-dialog.tsx:79
 msgid "Disabled"
 msgstr "Disabled"
 
 #. placeholder {0}: disableTarget.name
-#: src/pages/virtual-keys/index.tsx:564
+#: src/pages/virtual-keys/index.tsx:600
 msgid "Disabling \"{0}\" takes effect immediately: the key stops authenticating and callers using it will be interrupted."
 msgstr "Disabling \"{0}\" takes effect immediately: the key stops authenticating and callers using it will be interrupted."
 
@@ -315,7 +315,7 @@ msgstr "Disabling \"{0}\" takes effect immediately."
 
 #: src/pages/router-policy/index.tsx:537
 #: src/pages/upstream-llm/index.tsx:573
-#: src/pages/virtual-keys/index.tsx:476
+#: src/pages/virtual-keys/index.tsx:512
 msgid "Edit"
 msgstr "Edit"
 
@@ -339,7 +339,7 @@ msgstr "Edit selection"
 msgid "Edit upstream LLM"
 msgstr "Edit upstream LLM"
 
-#: src/pages/virtual-keys/edit-dialog.tsx:53
+#: src/pages/virtual-keys/edit-dialog.tsx:85
 msgid "Edit virtual key"
 msgstr "Edit virtual key"
 
@@ -355,12 +355,12 @@ msgstr "Edit virtual key"
 #: src/pages/upstream-llm/view-dialog.tsx:107
 #: src/pages/virtual-keys/add-policies-dialog.tsx:187
 #: src/pages/virtual-keys/add-policies-dialog.tsx:211
-#: src/pages/virtual-keys/index.tsx:368
-#: src/pages/virtual-keys/index.tsx:460
+#: src/pages/virtual-keys/index.tsx:421
+#: src/pages/virtual-keys/index.tsx:496
 #: src/pages/virtual-keys/policies-dialog.tsx:245
 #: src/pages/virtual-keys/policies-dialog.tsx:314
-#: src/pages/virtual-keys/view-dialog.tsx:74
-#: src/pages/virtual-keys/view-dialog.tsx:76
+#: src/pages/virtual-keys/view-dialog.tsx:77
+#: src/pages/virtual-keys/view-dialog.tsx:79
 msgid "Enabled"
 msgstr "Enabled"
 
@@ -369,7 +369,7 @@ msgstr "Enabled"
 msgid "Enter a non-negative integer."
 msgstr "Enter a non-negative integer."
 
-#: src/pages/router-policy/fields.tsx:273
+#: src/components/priority-field.tsx:47
 msgid "Enter a signed 32-bit integer."
 msgstr "Enter a signed 32-bit integer."
 
@@ -399,7 +399,7 @@ msgstr "Failed to load settings."
 msgid "Failed to load upstream LLMs."
 msgstr "Failed to load upstream LLMs."
 
-#: src/pages/virtual-keys/index.tsx:410
+#: src/pages/virtual-keys/index.tsx:443
 msgid "Failed to load virtual keys."
 msgstr "Failed to load virtual keys."
 
@@ -467,9 +467,9 @@ msgstr "items"
 msgid "key"
 msgstr "key"
 
-#: src/pages/virtual-keys/create-dialog.tsx:72
-#: src/pages/virtual-keys/index.tsx:365
-#: src/pages/virtual-keys/view-dialog.tsx:68
+#: src/pages/virtual-keys/create-dialog.tsx:90
+#: src/pages/virtual-keys/index.tsx:418
+#: src/pages/virtual-keys/view-dialog.tsx:71
 msgid "Key"
 msgstr "Key"
 
@@ -484,7 +484,7 @@ msgstr "LLM test succeeded"
 #: src/pages/router-policy/index.tsx:448
 #: src/pages/upstream-llm/index.tsx:486
 #: src/pages/virtual-keys/add-policies-dialog.tsx:154
-#: src/pages/virtual-keys/index.tsx:406
+#: src/pages/virtual-keys/index.tsx:439
 #: src/pages/virtual-keys/policies-dialog.tsx:257
 msgid "Loading..."
 msgstr "Loading..."
@@ -496,6 +496,10 @@ msgstr "Login"
 #: src/pages/settings/settings-form.tsx:239
 msgid "Login token TTL"
 msgstr "Login token TTL"
+
+#: src/components/priority-field.tsx:30
+msgid "Lower values have a higher priority."
+msgstr "Lower values have a higher priority."
 
 #: src/components/model-schema/model-schema-dialog.tsx:379
 msgid "Max Output Tokens"
@@ -526,15 +530,15 @@ msgid "More not shown"
 msgstr "More not shown"
 
 #: src/components/model-schema/model-schema-dialog.tsx:347
-#: src/pages/router-policy/fields.tsx:246
+#: src/pages/router-policy/fields.tsx:236
 #: src/pages/router-policy/index.tsx:373
 #: src/pages/router-policy/view-dialog.tsx:62
 #: src/pages/upstream-llm/fields.tsx:144
 #: src/pages/upstream-llm/index.tsx:436
 #: src/pages/upstream-llm/view-dialog.tsx:72
-#: src/pages/virtual-keys/create-dialog.tsx:60
-#: src/pages/virtual-keys/edit-dialog.tsx:59
-#: src/pages/virtual-keys/index.tsx:362
+#: src/pages/virtual-keys/create-dialog.tsx:73
+#: src/pages/virtual-keys/edit-dialog.tsx:91
+#: src/pages/virtual-keys/index.tsx:407
 #: src/pages/virtual-keys/policies-dialog.tsx:233
 #: src/pages/virtual-keys/view-dialog.tsx:67
 msgid "Name"
@@ -547,7 +551,7 @@ msgstr "Network error, please try again"
 #: src/components/model-schema/model-schema-field.tsx:88
 #: src/pages/router-policy/index.tsx:350
 #: src/pages/upstream-llm/index.tsx:413
-#: src/pages/virtual-keys/index.tsx:339
+#: src/pages/virtual-keys/index.tsx:384
 msgid "New"
 msgstr "New"
 
@@ -563,7 +567,7 @@ msgstr "New router policy"
 msgid "New upstream LLM"
 msgstr "New upstream LLM"
 
-#: src/pages/virtual-keys/create-dialog.tsx:54
+#: src/pages/virtual-keys/create-dialog.tsx:67
 msgid "New virtual key"
 msgstr "New virtual key"
 
@@ -573,13 +577,13 @@ msgstr "Next page"
 
 #: src/pages/router-policy/index.tsx:463
 #: src/pages/upstream-llm/index.tsx:501
-#: src/pages/virtual-keys/index.tsx:421
+#: src/pages/virtual-keys/index.tsx:454
 msgid "No data"
 msgstr "No data"
 
 #: src/components/model-schema/model-badge-cell.tsx:184
 #: src/components/model-schema/model-summary.tsx:10
-#: src/pages/router-policy/fields.tsx:285
+#: src/pages/router-policy/fields.tsx:259
 msgid "No models"
 msgstr "No models"
 
@@ -645,11 +649,14 @@ msgstr "Policy"
 msgid "Previous page"
 msgstr "Previous page"
 
-#: src/pages/router-policy/fields.tsx:258
+#: src/components/priority-field.tsx:28
+#: src/components/priority-field.tsx:29
 #: src/pages/router-policy/index.tsx:386
 #: src/pages/router-policy/view-dialog.tsx:63
 #: src/pages/virtual-keys/add-policies-dialog.tsx:184
+#: src/pages/virtual-keys/index.tsx:411
 #: src/pages/virtual-keys/policies-dialog.tsx:236
+#: src/pages/virtual-keys/view-dialog.tsx:68
 msgid "Priority"
 msgstr "Priority"
 
@@ -662,7 +669,7 @@ msgstr "Provider"
 
 #: src/pages/router-policy/index.tsx:339
 #: src/pages/upstream-llm/index.tsx:402
-#: src/pages/virtual-keys/index.tsx:329
+#: src/pages/virtual-keys/index.tsx:374
 msgid "Refresh"
 msgstr "Refresh"
 
@@ -719,12 +726,12 @@ msgstr "Request failed with status {status}"
 #: src/pages/settings/index.tsx:33
 #: src/pages/upstream-llm/index.tsx:496
 #: src/pages/virtual-keys/add-policies-dialog.tsx:164
-#: src/pages/virtual-keys/index.tsx:416
+#: src/pages/virtual-keys/index.tsx:449
 #: src/pages/virtual-keys/policies-dialog.tsx:267
 msgid "Retry"
 msgstr "Retry"
 
-#: src/pages/virtual-keys/index.tsx:481
+#: src/pages/virtual-keys/index.tsx:517
 msgid "Router policies"
 msgstr "Router policies"
 
@@ -770,7 +777,7 @@ msgstr "Router policy removed from this virtual key"
 #: src/pages/router-policy/option-picker-dialog.tsx:91
 #: src/pages/settings/settings-form.tsx:152
 #: src/pages/upstream-llm/edit-dialog.tsx:132
-#: src/pages/virtual-keys/edit-dialog.tsx:76
+#: src/pages/virtual-keys/edit-dialog.tsx:113
 msgid "Save"
 msgstr "Save"
 
@@ -785,14 +792,14 @@ msgstr "Schema must be a JSON object."
 
 #: src/pages/router-policy/index.tsx:315
 #: src/pages/upstream-llm/index.tsx:372
-#: src/pages/virtual-keys/index.tsx:305
+#: src/pages/virtual-keys/index.tsx:350
 #: src/pages/virtual-keys/policies-dialog.tsx:191
 msgid "search"
 msgstr "search"
 
 #: src/pages/router-policy/index.tsx:316
 #: src/pages/upstream-llm/index.tsx:373
-#: src/pages/virtual-keys/index.tsx:306
+#: src/pages/virtual-keys/index.tsx:351
 #: src/pages/virtual-keys/policies-dialog.tsx:192
 msgid "Search by name"
 msgstr "Search by name"
@@ -818,7 +825,7 @@ msgstr "seconds"
 #. placeholder {0}: vk.name
 #: src/pages/router-policy/index.tsx:484
 #: src/pages/upstream-llm/index.tsx:520
-#: src/pages/virtual-keys/index.tsx:440
+#: src/pages/virtual-keys/index.tsx:473
 #: src/pages/virtual-keys/policies-dialog.tsx:295
 msgid "Select {0}"
 msgstr "Select {0}"
@@ -831,7 +838,7 @@ msgstr "Select {0}"
 #: src/pages/upstream-llm/index.tsx:432
 #: src/pages/virtual-keys/add-policies-dialog.tsx:174
 #: src/pages/virtual-keys/add-policies-dialog.tsx:181
-#: src/pages/virtual-keys/index.tsx:358
+#: src/pages/virtual-keys/index.tsx:403
 #: src/pages/virtual-keys/policies-dialog.tsx:229
 msgid "Select all"
 msgstr "Select all"
@@ -862,11 +869,12 @@ msgstr "Show password"
 
 #: src/pages/router-policy/index.tsx:427
 #: src/pages/upstream-llm/index.tsx:465
-#: src/pages/virtual-keys/index.tsx:385
+#: src/pages/virtual-keys/index.tsx:426
 msgid "Sort by Created At"
 msgstr "Sort by Created At"
 
 #: src/pages/router-policy/index.tsx:390
+#: src/pages/virtual-keys/index.tsx:412
 msgid "Sort by Priority"
 msgstr "Sort by Priority"
 
@@ -942,7 +950,7 @@ msgstr "Unknown"
 
 #: src/pages/router-policy/view-dialog.tsx:90
 #: src/pages/upstream-llm/view-dialog.tsx:113
-#: src/pages/virtual-keys/view-dialog.tsx:82
+#: src/pages/virtual-keys/view-dialog.tsx:85
 msgid "Updated At"
 msgstr "Updated At"
 
@@ -974,7 +982,7 @@ msgstr "upstream: a single target matches exactly; multiple targets are tried in
 msgid "Username"
 msgstr "Username"
 
-#: src/pages/router-policy/fields.tsx:205
+#: src/pages/router-policy/fields.tsx:199
 msgid "Validate"
 msgstr "Validate"
 
@@ -984,7 +992,7 @@ msgstr "Value"
 
 #: src/pages/router-policy/index.tsx:522
 #: src/pages/upstream-llm/index.tsx:558
-#: src/pages/virtual-keys/index.tsx:471
+#: src/pages/virtual-keys/index.tsx:507
 msgid "View"
 msgstr "View"
 
@@ -996,11 +1004,11 @@ msgstr "Virtual Key"
 msgid "Virtual key details"
 msgstr "Virtual key details"
 
-#: src/pages/virtual-keys/index.tsx:215
+#: src/pages/virtual-keys/index.tsx:263
 msgid "Virtual key disabled"
 msgstr "Virtual key disabled"
 
-#: src/pages/virtual-keys/index.tsx:214
+#: src/pages/virtual-keys/index.tsx:262
 msgid "Virtual key enabled"
 msgstr "Virtual key enabled"
 
