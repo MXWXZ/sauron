@@ -15,6 +15,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  Route,
   Search,
   Trash2,
 } from "lucide-react"
@@ -63,6 +64,7 @@ import { BatchDeleteVirtualKeysDialog } from "./batch-delete-dialog.tsx"
 import { CreateVirtualKeyDialog } from "./create-dialog.tsx"
 import { DeleteVirtualKeyDialog } from "./delete-dialog.tsx"
 import { EditVirtualKeyDialog } from "./edit-dialog.tsx"
+import { VirtualKeyPoliciesDialog } from "./policies-dialog.tsx"
 import { ViewVirtualKeyDialog } from "./view-dialog.tsx"
 
 const COLS = 6
@@ -90,6 +92,12 @@ export function VirtualKeysPage() {
   // animating out.
   const [viewTarget, setViewTarget] = useState<VirtualKeyData | null>(null)
   const [viewOpen, setViewOpen] = useState(false)
+  const [policiesTarget, setPoliciesTarget] = useState<VirtualKeyData | null>(
+    null
+  )
+  const [policiesOpen, setPoliciesOpen] = useState(false)
+  // Bumped on every open so the dialog remounts with a fresh search/page.
+  const [policiesVersion, setPoliciesVersion] = useState(0)
   const [editTarget, setEditTarget] = useState<VirtualKeyData | null>(null)
   const [editOpen, setEditOpen] = useState(false)
   // Bumped on every open so the edit dialog remounts with a fresh draft.
@@ -240,6 +248,12 @@ export function VirtualKeysPage() {
     setViewOpen(true)
   }
 
+  function openPolicies(vk: VirtualKeyData) {
+    setPoliciesTarget(vk)
+    setPoliciesVersion((v) => v + 1)
+    setPoliciesOpen(true)
+  }
+
   function openEdit(vk: VirtualKeyData) {
     setEditTarget(vk)
     setEditVersion((v) => v + 1)
@@ -381,7 +395,7 @@ export function VirtualKeysPage() {
                   </Button>
                 </span>
               </TableHead>
-              <TableHead className="w-28">
+              <TableHead className="w-36">
                 <Trans>Actions</Trans>
               </TableHead>
             </TableRow>
@@ -463,6 +477,11 @@ export function VirtualKeysPage() {
                         onClick={() => openEdit(vk)}
                       />
                       <RowAction
+                        icon={Route}
+                        label={i18n._(msg`Router policies`)}
+                        onClick={() => openPolicies(vk)}
+                      />
+                      <RowAction
                         icon={Trash2}
                         label={i18n._(msg`Delete`)}
                         destructive
@@ -505,6 +524,15 @@ export function VirtualKeysPage() {
           open={viewOpen}
           onOpenChange={setViewOpen}
           vk={viewTarget}
+        />
+      )}
+
+      {policiesTarget && (
+        <VirtualKeyPoliciesDialog
+          key={policiesVersion}
+          open={policiesOpen}
+          onOpenChange={setPoliciesOpen}
+          vk={policiesTarget}
         />
       )}
 

@@ -33,15 +33,24 @@ msgstr "该 ID 的模型已存在。"
 
 #: src/pages/router-policy/index.tsx:441
 #: src/pages/upstream-llm/index.tsx:479
-#: src/pages/virtual-keys/index.tsx:385
+#: src/pages/virtual-keys/index.tsx:399
 msgid "Actions"
 msgstr "操作"
+
+#: src/pages/virtual-keys/policies-dialog.tsx:211
+msgid "Add"
+msgstr "添加"
 
 #: src/pages/router-policy/quick-add.tsx:337
 msgid "Add \"{option}\""
 msgstr "添加「{option}」"
 
+#: src/pages/virtual-keys/add-policies-dialog.tsx:135
+msgid "Add router policies"
+msgstr "添加路由策略"
+
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:126
+#: src/pages/virtual-keys/add-policies-dialog.tsx:243
 msgid "Add selected"
 msgstr "添加所选"
 
@@ -64,6 +73,10 @@ msgstr "确定要删除上游 LLM「{0}」吗？此操作不可撤销。"
 #: src/pages/virtual-keys/delete-dialog.tsx:38
 msgid "Are you sure you want to delete the virtual key \"{0}\"? This action cannot be undone."
 msgstr "确定要删除密钥「{0}」吗？此操作不可撤销。"
+
+#: src/pages/virtual-keys/add-policies-dialog.tsx:214
+msgid "Authorized"
+msgstr "已授权"
 
 #: src/pages/upstream-llm/model-field.tsx:120
 msgid "Auto-fetch"
@@ -91,6 +104,7 @@ msgstr "基础 URL"
 #: src/pages/upstream-llm/create-dialog.tsx:85
 #: src/pages/upstream-llm/edit-dialog.tsx:128
 #: src/pages/upstream-llm/test-dialog.tsx:128
+#: src/pages/virtual-keys/add-policies-dialog.tsx:236
 #: src/pages/virtual-keys/create-dialog.tsx:86
 #: src/pages/virtual-keys/edit-dialog.tsx:72
 msgid "Cancel"
@@ -139,7 +153,7 @@ msgstr "复制 API 密钥"
 msgid "Copy ID"
 msgstr "复制 ID"
 
-#: src/pages/virtual-keys/index.tsx:435
+#: src/pages/virtual-keys/index.tsx:449
 #: src/pages/virtual-keys/view-dialog.tsx:71
 msgid "Copy key"
 msgstr "复制密钥"
@@ -159,7 +173,7 @@ msgstr "创建"
 #: src/pages/router-policy/view-dialog.tsx:87
 #: src/pages/upstream-llm/index.tsx:461
 #: src/pages/upstream-llm/view-dialog.tsx:110
-#: src/pages/virtual-keys/index.tsx:367
+#: src/pages/virtual-keys/index.tsx:381
 #: src/pages/virtual-keys/view-dialog.tsx:79
 msgid "Created At"
 msgstr "创建时间"
@@ -176,13 +190,13 @@ msgstr "仪表盘"
 #: src/pages/upstream-llm/index.tsx:583
 #: src/pages/virtual-keys/batch-delete-dialog.tsx:39
 #: src/pages/virtual-keys/delete-dialog.tsx:39
-#: src/pages/virtual-keys/index.tsx:467
+#: src/pages/virtual-keys/index.tsx:486
 msgid "Delete"
 msgstr "删除"
 
 #: src/pages/router-policy/index.tsx:334
 #: src/pages/upstream-llm/index.tsx:397
-#: src/pages/virtual-keys/index.tsx:310
+#: src/pages/virtual-keys/index.tsx:324
 msgid "Delete All ({selectedCount})"
 msgstr "删除全部 ({selectedCount})"
 
@@ -233,7 +247,7 @@ msgstr "删除 {0} 个虚拟密钥会立即生效：它们将无法通过认证�
 
 #: src/pages/router-policy/index.tsx:614
 #: src/pages/upstream-llm/index.tsx:665
-#: src/pages/virtual-keys/index.tsx:538
+#: src/pages/virtual-keys/index.tsx:566
 msgid "Disable"
 msgstr "禁用"
 
@@ -245,19 +259,21 @@ msgstr "禁用路由策略"
 msgid "Disable upstream LLM"
 msgstr "禁用上游 LLM"
 
-#: src/pages/virtual-keys/index.tsx:534
+#: src/pages/virtual-keys/index.tsx:562
 msgid "Disable virtual key"
 msgstr "禁用密钥"
 
 #: src/components/enabled-filter.tsx:22
 #: src/pages/router-policy/view-dialog.tsx:84
 #: src/pages/upstream-llm/view-dialog.tsx:107
+#: src/pages/virtual-keys/add-policies-dialog.tsx:211
+#: src/pages/virtual-keys/policies-dialog.tsx:314
 #: src/pages/virtual-keys/view-dialog.tsx:76
 msgid "Disabled"
 msgstr "禁用"
 
 #. placeholder {0}: disableTarget.name
-#: src/pages/virtual-keys/index.tsx:536
+#: src/pages/virtual-keys/index.tsx:564
 msgid "Disabling \"{0}\" takes effect immediately: the key stops authenticating and callers using it will be interrupted."
 msgstr "禁用「{0}」会立即生效：该密钥将无法通过认证，正在使用它的调用方会中断。"
 
@@ -269,7 +285,7 @@ msgstr "禁用「{0}」会立即生效。"
 
 #: src/pages/router-policy/index.tsx:537
 #: src/pages/upstream-llm/index.tsx:573
-#: src/pages/virtual-keys/index.tsx:462
+#: src/pages/virtual-keys/index.tsx:476
 msgid "Edit"
 msgstr "编辑"
 
@@ -307,8 +323,12 @@ msgstr "编辑密钥"
 #: src/pages/upstream-llm/index.tsx:547
 #: src/pages/upstream-llm/view-dialog.tsx:105
 #: src/pages/upstream-llm/view-dialog.tsx:107
-#: src/pages/virtual-keys/index.tsx:354
-#: src/pages/virtual-keys/index.tsx:446
+#: src/pages/virtual-keys/add-policies-dialog.tsx:187
+#: src/pages/virtual-keys/add-policies-dialog.tsx:211
+#: src/pages/virtual-keys/index.tsx:368
+#: src/pages/virtual-keys/index.tsx:460
+#: src/pages/virtual-keys/policies-dialog.tsx:245
+#: src/pages/virtual-keys/policies-dialog.tsx:314
 #: src/pages/virtual-keys/view-dialog.tsx:74
 #: src/pages/virtual-keys/view-dialog.tsx:76
 msgid "Enabled"
@@ -332,6 +352,8 @@ msgid "Failed to fetch models"
 msgstr "获取模型失败"
 
 #: src/pages/router-policy/index.tsx:452
+#: src/pages/virtual-keys/add-policies-dialog.tsx:158
+#: src/pages/virtual-keys/policies-dialog.tsx:261
 msgid "Failed to load router policies."
 msgstr "加载路由策略失败。"
 
@@ -343,7 +365,7 @@ msgstr "加载设置失败。"
 msgid "Failed to load upstream LLMs."
 msgstr "加载上游 LLM 失败。"
 
-#: src/pages/virtual-keys/index.tsx:396
+#: src/pages/virtual-keys/index.tsx:410
 msgid "Failed to load virtual keys."
 msgstr "加载虚拟密钥失败。"
 
@@ -400,7 +422,7 @@ msgid "key"
 msgstr "键"
 
 #: src/pages/virtual-keys/create-dialog.tsx:72
-#: src/pages/virtual-keys/index.tsx:351
+#: src/pages/virtual-keys/index.tsx:365
 #: src/pages/virtual-keys/view-dialog.tsx:68
 msgid "Key"
 msgstr "密钥"
@@ -415,7 +437,9 @@ msgstr "LLM 测试成功"
 
 #: src/pages/router-policy/index.tsx:448
 #: src/pages/upstream-llm/index.tsx:486
-#: src/pages/virtual-keys/index.tsx:392
+#: src/pages/virtual-keys/add-policies-dialog.tsx:154
+#: src/pages/virtual-keys/index.tsx:406
+#: src/pages/virtual-keys/policies-dialog.tsx:257
 msgid "Loading..."
 msgstr "加载中..."
 
@@ -438,6 +462,7 @@ msgstr "最大输出 Token 数"
 #: src/pages/upstream-llm/index.tsx:442
 #: src/pages/upstream-llm/test-dialog.tsx:93
 #: src/pages/upstream-llm/view-dialog.tsx:99
+#: src/pages/virtual-keys/policies-dialog.tsx:239
 msgid "Model"
 msgstr "模型"
 
@@ -463,7 +488,8 @@ msgstr "更多未显示"
 #: src/pages/upstream-llm/view-dialog.tsx:72
 #: src/pages/virtual-keys/create-dialog.tsx:60
 #: src/pages/virtual-keys/edit-dialog.tsx:59
-#: src/pages/virtual-keys/index.tsx:348
+#: src/pages/virtual-keys/index.tsx:362
+#: src/pages/virtual-keys/policies-dialog.tsx:233
 #: src/pages/virtual-keys/view-dialog.tsx:67
 msgid "Name"
 msgstr "名称"
@@ -475,7 +501,7 @@ msgstr "网络错误，请重试"
 #: src/components/model-schema/model-schema-field.tsx:88
 #: src/pages/router-policy/index.tsx:350
 #: src/pages/upstream-llm/index.tsx:413
-#: src/pages/virtual-keys/index.tsx:325
+#: src/pages/virtual-keys/index.tsx:339
 msgid "New"
 msgstr "新建"
 
@@ -501,7 +527,7 @@ msgstr "下一页"
 
 #: src/pages/router-policy/index.tsx:463
 #: src/pages/upstream-llm/index.tsx:501
-#: src/pages/virtual-keys/index.tsx:407
+#: src/pages/virtual-keys/index.tsx:421
 msgid "No data"
 msgstr "暂无数据"
 
@@ -518,6 +544,14 @@ msgstr "尚未获取模型"
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:83
 msgid "No models found"
 msgstr "未找到模型"
+
+#: src/pages/virtual-keys/policies-dialog.tsx:272
+msgid "No router policies authorized."
+msgstr "暂无已授权的路由策略。"
+
+#: src/pages/virtual-keys/add-policies-dialog.tsx:169
+msgid "No router policies found"
+msgstr "未找到路由策略"
 
 #: src/components/status-cell.tsx:22
 msgid "Normal"
@@ -563,6 +597,8 @@ msgstr "上一页"
 #: src/pages/router-policy/fields.tsx:257
 #: src/pages/router-policy/index.tsx:386
 #: src/pages/router-policy/view-dialog.tsx:63
+#: src/pages/virtual-keys/add-policies-dialog.tsx:184
+#: src/pages/virtual-keys/policies-dialog.tsx:236
 msgid "Priority"
 msgstr "优先级"
 
@@ -575,7 +611,7 @@ msgstr "提供商"
 
 #: src/pages/router-policy/index.tsx:339
 #: src/pages/upstream-llm/index.tsx:402
-#: src/pages/virtual-keys/index.tsx:315
+#: src/pages/virtual-keys/index.tsx:329
 msgid "Refresh"
 msgstr "刷新"
 
@@ -587,6 +623,17 @@ msgstr "regex表达式"
 msgid "Regular expression"
 msgstr "正则表达式"
 
+#: src/pages/virtual-keys/policies-dialog.tsx:249
+#: src/pages/virtual-keys/policies-dialog.tsx:320
+#: src/pages/virtual-keys/policies-dialog.tsx:361
+#: src/pages/virtual-keys/policies-dialog.tsx:372
+msgid "Remove"
+msgstr "移除"
+
+#: src/pages/virtual-keys/policies-dialog.tsx:206
+msgid "Remove ({selectedCount})"
+msgstr "移除（{selectedCount}）"
+
 #: src/components/model-schema/model-badges.tsx:60
 msgid "Remove {model}"
 msgstr "移除 {model}"
@@ -594,6 +641,14 @@ msgstr "移除 {model}"
 #: src/components/multi-select-filter.tsx:83
 msgid "Remove filter"
 msgstr "移除筛选"
+
+#: src/pages/virtual-keys/policies-dialog.tsx:359
+msgid "Remove router policy"
+msgstr "移除路由策略"
+
+#: src/pages/virtual-keys/policies-dialog.tsx:370
+msgid "Remove selected router policies"
+msgstr "移除所选路由策略"
 
 #: src/lib/api.ts:164
 #: src/lib/api.ts:181
@@ -608,13 +663,32 @@ msgstr "请求失败，状态码 {status}"
 #: src/pages/router-policy/index.tsx:458
 #: src/pages/settings/index.tsx:33
 #: src/pages/upstream-llm/index.tsx:496
-#: src/pages/virtual-keys/index.tsx:402
+#: src/pages/virtual-keys/add-policies-dialog.tsx:164
+#: src/pages/virtual-keys/index.tsx:416
+#: src/pages/virtual-keys/policies-dialog.tsx:267
 msgid "Retry"
 msgstr "重试"
+
+#: src/pages/virtual-keys/index.tsx:481
+msgid "Router policies"
+msgstr "路由策略"
+
+#: src/pages/virtual-keys/add-policies-dialog.tsx:112
+msgid "Router policies added"
+msgstr "路由策略已添加"
 
 #: src/pages/router-policy/batch-delete-dialog.tsx:28
 msgid "Router policies deleted"
 msgstr "路由策略已删除"
+
+#. placeholder {0}: vk.name
+#: src/pages/virtual-keys/policies-dialog.tsx:179
+msgid "Router policies of \"{0}\""
+msgstr "「{0}」的路由策略"
+
+#: src/pages/virtual-keys/policies-dialog.tsx:161
+msgid "Router policies removed from this virtual key"
+msgstr "已从该密钥移除路由策略"
 
 #: src/layouts/nav.ts:38
 msgid "Router Policy"
@@ -631,6 +705,10 @@ msgstr "路由策略已禁用"
 #: src/pages/router-policy/index.tsx:218
 msgid "Router policy enabled"
 msgstr "路由策略已启用"
+
+#: src/pages/virtual-keys/policies-dialog.tsx:149
+msgid "Router policy removed from this virtual key"
+msgstr "已从该密钥移除该路由策略"
 
 #: src/components/model-schema/model-schema-dialog.tsx:443
 #: src/pages/router-policy/edit-dialog.tsx:131
@@ -652,13 +730,15 @@ msgstr "Schema 必须是 JSON 对象。"
 
 #: src/pages/router-policy/index.tsx:315
 #: src/pages/upstream-llm/index.tsx:372
-#: src/pages/virtual-keys/index.tsx:291
+#: src/pages/virtual-keys/index.tsx:305
+#: src/pages/virtual-keys/policies-dialog.tsx:191
 msgid "search"
 msgstr "搜索"
 
 #: src/pages/router-policy/index.tsx:316
 #: src/pages/upstream-llm/index.tsx:373
-#: src/pages/virtual-keys/index.tsx:292
+#: src/pages/virtual-keys/index.tsx:306
+#: src/pages/virtual-keys/policies-dialog.tsx:192
 msgid "Search by name"
 msgstr "按名称搜索"
 
@@ -669,6 +749,11 @@ msgstr "按名称搜索"
 msgid "Search models"
 msgstr "搜索模型……"
 
+#: src/pages/virtual-keys/add-policies-dialog.tsx:144
+#: src/pages/virtual-keys/add-policies-dialog.tsx:145
+msgid "Search router policies"
+msgstr "搜索路由策略"
+
 #: src/pages/settings/settings-form.tsx:129
 msgid "seconds"
 msgstr "秒"
@@ -678,7 +763,8 @@ msgstr "秒"
 #. placeholder {0}: vk.name
 #: src/pages/router-policy/index.tsx:484
 #: src/pages/upstream-llm/index.tsx:520
-#: src/pages/virtual-keys/index.tsx:426
+#: src/pages/virtual-keys/index.tsx:440
+#: src/pages/virtual-keys/policies-dialog.tsx:295
 msgid "Select {0}"
 msgstr "选择 {0}"
 
@@ -688,7 +774,10 @@ msgstr "选择 {0}"
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:88
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:99
 #: src/pages/upstream-llm/index.tsx:432
-#: src/pages/virtual-keys/index.tsx:344
+#: src/pages/virtual-keys/add-policies-dialog.tsx:174
+#: src/pages/virtual-keys/add-policies-dialog.tsx:181
+#: src/pages/virtual-keys/index.tsx:358
+#: src/pages/virtual-keys/policies-dialog.tsx:229
 msgid "Select all"
 msgstr "全选"
 
@@ -718,7 +807,7 @@ msgstr "显示密码"
 
 #: src/pages/router-policy/index.tsx:427
 #: src/pages/upstream-llm/index.tsx:465
-#: src/pages/virtual-keys/index.tsx:371
+#: src/pages/virtual-keys/index.tsx:385
 msgid "Sort by Created At"
 msgstr "按创建时间排序"
 
@@ -730,6 +819,7 @@ msgstr "按优先级排序"
 #: src/pages/router-policy/view-dialog.tsx:79
 #: src/pages/upstream-llm/index.tsx:445
 #: src/pages/upstream-llm/view-dialog.tsx:102
+#: src/pages/virtual-keys/policies-dialog.tsx:242
 msgid "Status"
 msgstr "状态"
 
@@ -757,6 +847,16 @@ msgstr "提供商未返回任何模型条目。"
 #: src/pages/upstream-llm/test-dialog.tsx:121
 msgid "This upstream has no models."
 msgstr "该上游没有可用模型。"
+
+#. placeholder {0}: removeTarget.name
+#: src/pages/virtual-keys/policies-dialog.tsx:360
+msgid "This virtual key will no longer be authorized to use \"{0}\"."
+msgstr "该密钥将不再被授权使用「{0}」。"
+
+#. placeholder {0}: batchIds.length
+#: src/pages/virtual-keys/policies-dialog.tsx:371
+msgid "This virtual key will no longer be authorized to use {0} router policies."
+msgstr "该密钥将不再被授权使用 {0} 个路由策略。"
 
 #. placeholder {0}: totalFormat.format(total)
 #: src/components/pagination-control.tsx:146
@@ -825,7 +925,7 @@ msgstr "值"
 
 #: src/pages/router-policy/index.tsx:522
 #: src/pages/upstream-llm/index.tsx:558
-#: src/pages/virtual-keys/index.tsx:457
+#: src/pages/virtual-keys/index.tsx:471
 msgid "View"
 msgstr "查看"
 
@@ -837,11 +937,11 @@ msgstr "虚拟密钥"
 msgid "Virtual key details"
 msgstr "密钥详情"
 
-#: src/pages/virtual-keys/index.tsx:207
+#: src/pages/virtual-keys/index.tsx:215
 msgid "Virtual key disabled"
 msgstr "密钥已禁用"
 
-#: src/pages/virtual-keys/index.tsx:206
+#: src/pages/virtual-keys/index.tsx:214
 msgid "Virtual key enabled"
 msgstr "密钥已启用"
 

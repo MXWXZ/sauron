@@ -47,7 +47,9 @@ function AlertDialogContent({
 }) {
   return (
     <AlertDialogPortal>
-      <AlertDialogOverlay />
+      {/* Base UI suppresses the styled backdrop for nested dialogs; keep the
+          contract that every AlertDialogContent renders one. */}
+      <AlertDialogOverlay forceRender />
       <AlertDialogPrimitive.Popup
         data-slot="alert-dialog-content"
         data-size={size}

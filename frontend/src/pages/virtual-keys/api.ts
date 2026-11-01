@@ -1,4 +1,8 @@
 import { apiRequest } from "@/lib/api"
+import type {
+  RouterPolicyListItem,
+  RouterPolicyPageData,
+} from "../router-policy/api.ts"
 
 /** One virtual key as returned by the backend (snake_case, no renames). */
 export type VirtualKeyData = {
@@ -112,4 +116,90 @@ export function deleteVirtualKeys(ids: string[]) {
     method: "POST",
     json: { ids },
   })
+}
+
+/** Query-key root for a virtual key's authorized router policies. */
+export const virtualKeyRouterPoliciesQueryRoot = [
+  "virtual-key-router-policies",
+] as const
+
+/** Query-key scope shared by every cached policy list/id set of `vkId`. */
+export function virtualKeyRouterPoliciesQueryScope(vkId: string) {
+  return [...virtualKeyRouterPoliciesQueryRoot, vkId]
+}
+
+/** Query key for one page of a virtual key's authorized policies. */
+export function virtualKeyRouterPoliciesQueryKey(
+  vkId: string,
+  page: number,
+  size: number,
+  q: string
+) {
+  return [...virtualKeyRouterPoliciesQueryScope(vkId), page, size, q]
+}
+
+/** Query key for every authorized policy id of a virtual key. */
+export function virtualKeyRouterPolicyIdsQueryKey(vkId: string) {
+  return [...virtualKeyRouterPoliciesQueryScope(vkId), "ids"]
+}
+
+/**
+ * List the router policies authorized to virtual key `vkId`; `q` filters by
+ * name and no sort means priority ascending.
+ */
+export function getVirtualKeyRouterPolicies(
+  vkId: string,
+  page: number,
+  size: number,
+  q = ""
+) {
+  return apiRequest<RouterPolicyPageData>(
+    `/virtual-keys/${vkId}/router-policies`,
+    { params: { page, size, q: q || undefined } }
+  )
+}
+
+/**
+ * Every router policy id authorized to virtual key `vkId`; the add dialog uses
+ * them to disable already-authorized rows. Fetches the first page for its
+ * `total`, then requests the remaining pages in parallel.
+ */
+export async function getVirtualKeyRouterPolicyIds(vkId: string) {
+  const first = (await getVirtualKeyRouterPolicies(vkId, 1, MAX_PAGE_SIZE)).data
+  const pageCount = Math.ceil(first.total / MAX_PAGE_SIZE)
+  const rest = await Promise.all(
+    Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) =>
+      getVirtualKeyRouterPolicies(vkId, index + 2, MAX_PAGE_SIZE)
+    )
+  )
+  return [
+    ...first.data.map((policy) => policy.id),
+    ...rest.flatMap(({ data }) => data.data.map((policy) => policy.id)),
+  ]
+}
+
+/**
+ * Authorize router policies to virtual key `vkId`; the backend ignores ids
+ * that are already authorized. Returns HTTP 201 + the requested policies.
+ */
+export function addVirtualKeyRouterPolicies(vkId: string, ids: string[]) {
+  return apiRequest<RouterPolicyListItem[]>(
+    `/virtual-keys/${vkId}/router-policies`,
+    { method: "POST", json: { ids } }
+  )
+}
+
+/** Remove one policy authorization; returns HTTP 204 (no body). */
+export function deleteVirtualKeyRouterPolicy(vkId: string, policyId: string) {
+  return apiRequest<void>(`/virtual-keys/${vkId}/router-policies/${policyId}`, {
+    method: "DELETE",
+  })
+}
+
+/** Batch-remove policy authorizations; returns HTTP 204 (no body). */
+export function deleteVirtualKeyRouterPolicies(vkId: string, ids: string[]) {
+  return apiRequest<void>(
+    `/virtual-keys/${vkId}/router-policies/batch-delete`,
+    { method: "POST", json: { ids } }
+  )
 }

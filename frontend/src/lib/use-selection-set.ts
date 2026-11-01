@@ -1,8 +1,9 @@
-import { useState } from "react"
+import { useCallback, useState } from "react"
 
 /**
  * Draft selection for a checkbox list: seeds from `initial` and reports
- * whether all (or some) of the given `items` are selected.
+ * whether all (or some) of the given `items` are selected. `clear` drops the
+ * whole selection, e.g. when the list query changes.
  */
 export function useSelectionSet(items: string[], initial: string[]) {
   const [selected, setSelected] = useState<Set<string>>(() => new Set(initial))
@@ -10,7 +11,7 @@ export function useSelectionSet(items: string[], initial: string[]) {
     items.length > 0 && items.every((item) => selected.has(item))
   const someSelected = !allSelected && items.some((item) => selected.has(item))
 
-  function setSelection(ids: string[], checked: boolean) {
+  const setSelection = useCallback((ids: string[], checked: boolean) => {
     setSelected((prev) => {
       const next = new Set(prev)
       for (const id of ids) {
@@ -22,7 +23,11 @@ export function useSelectionSet(items: string[], initial: string[]) {
       }
       return next
     })
-  }
+  }, [])
 
-  return { selected, allSelected, someSelected, setSelection }
+  const clear = useCallback(() => {
+    setSelected(new Set())
+  }, [])
+
+  return { selected, allSelected, someSelected, setSelection, clear }
 }
