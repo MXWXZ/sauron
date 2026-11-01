@@ -108,6 +108,15 @@ where
             .ok_or(VirtualKeyServiceError::NotFound)
     }
 
+    /// Find the router policy ids authorized to virtual key `id`, regardless
+    /// of the policies' enable state.
+    pub async fn router_policy_ids(
+        &self,
+        id: HyUuid,
+    ) -> Result<Vec<HyUuid>, VirtualKeyServiceError> {
+        Ok(VirtualKeyRouterPolicyRepo::find_policy_ids(self.db, id).await?)
+    }
+
     /// Authorize `policy_ids` to virtual key `id`, ignoring ids that are
     /// already authorized. Returns the requested policies in request order.
     pub async fn authorize_router_policies(

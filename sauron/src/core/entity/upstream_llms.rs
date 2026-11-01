@@ -27,7 +27,7 @@ pub enum Provider {
 }
 
 #[sea_orm::model]
-#[derive(Clone, Debug, PartialEq, Default, DeriveEntityModel)]
+#[derive(Clone, Debug, PartialEq, Default, DeriveEntityModel, Serialize, Deserialize)]
 #[sea_orm(table_name = "upstream_llms")]
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]

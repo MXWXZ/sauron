@@ -100,6 +100,14 @@ where
             .ok_or(UpstreamLlmServiceError::NotFound)
     }
 
+    /// Find upstream LLM `name`, return the model.
+    pub async fn find_by_name(
+        &self,
+        name: &str,
+    ) -> Result<Option<upstream_llms::Model>, UpstreamLlmServiceError> {
+        Ok(UpstreamLlmRepo::find_by_name(self.db, name).await?)
+    }
+
     /// Create an upstream LLM from `data`; the new upstream is enabled.
     pub async fn create(
         &self,
@@ -161,9 +169,12 @@ where
         model.ok_or(UpstreamLlmServiceError::NotFound)
     }
 
-    /// Delete every upstream LLM in `ids`, return the number of deleted rows.
+    /// Delete every upstream LLM in `ids`, return the deleted models.
     /// Missing ids are ignored.
-    pub async fn delete_many(&self, ids: &[HyUuid]) -> Result<u64, UpstreamLlmServiceError> {
+    pub async fn delete_many(
+        &self,
+        ids: &[HyUuid],
+    ) -> Result<Vec<upstream_llms::Model>, UpstreamLlmServiceError> {
         Ok(UpstreamLlmRepo::delete_many(self.db, ids)
             .await
             .map_err(anyhow::Error::from)?)

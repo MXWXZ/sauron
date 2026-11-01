@@ -54,6 +54,10 @@ msgstr "Add router policies"
 msgid "Add selected"
 msgstr "Add selected"
 
+#: src/pages/settings/settings-form.tsx:178
+msgid "All users have been signed out."
+msgstr "All users have been signed out."
+
 #: src/pages/upstream-llm/fields.tsx:211
 #: src/pages/upstream-llm/view-dialog.tsx:83
 msgid "API Key"
@@ -95,6 +99,10 @@ msgstr "Back to home"
 msgid "Base URL"
 msgstr "Base URL"
 
+#: src/pages/settings/settings-form.tsx:177
+msgid "Cache cleared"
+msgstr "Cache cleared"
+
 #: src/components/confirm-dialog.tsx:49
 #: src/components/model-schema/model-schema-dialog.tsx:437
 #: src/pages/router-policy/create-dialog.tsx:86
@@ -110,21 +118,35 @@ msgstr "Base URL"
 msgid "Cancel"
 msgstr "Cancel"
 
-#: src/pages/router-policy/fields.tsx:215
+#: src/pages/settings/settings-form.tsx:255
+msgid "CEL cache size"
+msgstr "CEL cache size"
+
+#: src/pages/router-policy/fields.tsx:216
 msgid "CEL expression"
 msgstr "CEL expression"
 
-#: src/pages/router-policy/fields.tsx:170
+#: src/pages/router-policy/fields.tsx:171
 msgid "CEL expression is valid"
 msgstr "CEL expression is valid"
 
-#: src/pages/router-policy/fields.tsx:169
+#: src/pages/router-policy/fields.tsx:170
 msgid "Checking CEL expression"
 msgstr "Checking CEL expression"
+
+#: src/pages/settings/settings-form.tsx:218
+msgid "Clear all caches?"
+msgstr "Clear all caches?"
 
 #: src/components/model-schema/model-schema-field.tsx:113
 msgid "Clear all models"
 msgstr "Clear all models"
+
+#: src/pages/settings/settings-form.tsx:196
+#: src/pages/settings/settings-form.tsx:211
+#: src/pages/settings/settings-form.tsx:220
+msgid "Clear cache"
+msgstr "Clear cache"
 
 #: src/components/multi-select-filter.tsx:97
 msgid "Clear filters"
@@ -138,6 +160,10 @@ msgstr "Clone"
 #: src/components/model-schema/model-schema-dialog.tsx:357
 msgid "Context Window"
 msgstr "Context Window"
+
+#: src/pages/router-policy/policy-label.tsx:20
+msgid "continue: skips the current policy and keeps matching."
+msgstr "continue: skips the current policy and keeps matching."
 
 #: src/components/copy-button.tsx:26
 msgid "Copied"
@@ -177,6 +203,10 @@ msgstr "Create"
 #: src/pages/virtual-keys/view-dialog.tsx:79
 msgid "Created At"
 msgstr "Created At"
+
+#: src/pages/settings/settings-form.tsx:190
+msgid "Danger zone"
+msgstr "Danger zone"
 
 #: src/layouts/nav.ts:23
 msgid "Dashboard"
@@ -339,11 +369,15 @@ msgstr "Enabled"
 msgid "Enter a non-negative integer."
 msgstr "Enter a non-negative integer."
 
-#: src/pages/router-policy/fields.tsx:272
+#: src/pages/router-policy/fields.tsx:273
 msgid "Enter a signed 32-bit integer."
 msgstr "Enter a signed 32-bit integer."
 
-#: src/pages/settings/settings-form.tsx:138
+#: src/pages/settings/settings-form.tsx:266
+msgid "Enter a whole number of at least {MIN_MAX_CEL_ITEMS}."
+msgstr "Enter a whole number of at least {MIN_MAX_CEL_ITEMS}."
+
+#: src/pages/settings/settings-form.tsx:246
 msgid "Enter a whole number of at least {MIN_TOKEN_TTL} seconds."
 msgstr "Enter a whole number of at least {MIN_TOKEN_TTL} seconds."
 
@@ -398,9 +432,13 @@ msgstr "Hide key"
 msgid "Hide password"
 msgstr "Hide password"
 
-#: src/pages/settings/settings-form.tsx:99
+#: src/pages/settings/settings-form.tsx:240
 msgid "How long a login token stays valid."
 msgstr "How long a login token stays valid."
+
+#: src/pages/settings/settings-form.tsx:257
+msgid "How many compiled CEL programs are kept in the cache."
+msgstr "How many compiled CEL programs are kept in the cache."
 
 #: src/components/model-schema/model-schema-dialog.tsx:328
 #: src/pages/router-policy/view-dialog.tsx:56
@@ -416,6 +454,14 @@ msgstr "Insert"
 #: src/components/model-schema/model-schema-dialog.tsx:258
 msgid "Invalid JSON."
 msgstr "Invalid JSON."
+
+#: src/pages/settings/settings-form.tsx:199
+msgid "Invalidate every cached value, including all login tokens."
+msgstr "Invalidate every cached value, including all login tokens."
+
+#: src/pages/settings/settings-form.tsx:261
+msgid "items"
+msgstr "items"
 
 #: src/pages/router-policy/quick-add.tsx:652
 msgid "key"
@@ -447,9 +493,9 @@ msgstr "Loading..."
 msgid "Login"
 msgstr "Login"
 
-#: src/pages/settings/settings-form.tsx:96
-msgid "Login token"
-msgstr "Login token"
+#: src/pages/settings/settings-form.tsx:239
+msgid "Login token TTL"
+msgstr "Login token TTL"
 
 #: src/components/model-schema/model-schema-dialog.tsx:379
 msgid "Max Output Tokens"
@@ -480,7 +526,7 @@ msgid "More not shown"
 msgstr "More not shown"
 
 #: src/components/model-schema/model-schema-dialog.tsx:347
-#: src/pages/router-policy/fields.tsx:245
+#: src/pages/router-policy/fields.tsx:246
 #: src/pages/router-policy/index.tsx:373
 #: src/pages/router-policy/view-dialog.tsx:62
 #: src/pages/upstream-llm/fields.tsx:144
@@ -533,7 +579,7 @@ msgstr "No data"
 
 #: src/components/model-schema/model-badge-cell.tsx:184
 #: src/components/model-schema/model-summary.tsx:10
-#: src/pages/router-policy/fields.tsx:284
+#: src/pages/router-policy/fields.tsx:285
 msgid "No models"
 msgstr "No models"
 
@@ -577,6 +623,10 @@ msgstr "Page not found"
 msgid "Page number"
 msgstr "Page number"
 
+#: src/pages/settings/settings-form.tsx:234
+msgid "Parameter settings"
+msgstr "Parameter settings"
+
 #: src/pages/login/login-form.tsx:98
 msgid "Password"
 msgstr "Password"
@@ -585,7 +635,8 @@ msgstr "Password"
 msgid "Per page"
 msgstr "Per page"
 
-#: src/pages/router-policy/fields.tsx:297
+#: src/pages/router-policy/policy-label.tsx:13
+#: src/pages/router-policy/policy-label.tsx:14
 #: src/pages/router-policy/view-dialog.tsx:74
 msgid "Policy"
 msgstr "Policy"
@@ -594,7 +645,7 @@ msgstr "Policy"
 msgid "Previous page"
 msgstr "Previous page"
 
-#: src/pages/router-policy/fields.tsx:257
+#: src/pages/router-policy/fields.tsx:258
 #: src/pages/router-policy/index.tsx:386
 #: src/pages/router-policy/view-dialog.tsx:63
 #: src/pages/virtual-keys/add-policies-dialog.tsx:184
@@ -622,6 +673,10 @@ msgstr "Regex expression"
 #: src/pages/router-policy/quick-add.tsx:413
 msgid "Regular expression"
 msgstr "Regular expression"
+
+#: src/pages/router-policy/policy-label.tsx:17
+msgid "reject: returns 403."
+msgstr "reject: returns 403."
 
 #: src/pages/virtual-keys/policies-dialog.tsx:249
 #: src/pages/virtual-keys/policies-dialog.tsx:320
@@ -713,7 +768,7 @@ msgstr "Router policy removed from this virtual key"
 #: src/components/model-schema/model-schema-dialog.tsx:443
 #: src/pages/router-policy/edit-dialog.tsx:131
 #: src/pages/router-policy/option-picker-dialog.tsx:91
-#: src/pages/settings/settings-form.tsx:147
+#: src/pages/settings/settings-form.tsx:152
 #: src/pages/upstream-llm/edit-dialog.tsx:132
 #: src/pages/virtual-keys/edit-dialog.tsx:76
 msgid "Save"
@@ -754,7 +809,7 @@ msgstr "Search models"
 msgid "Search router policies"
 msgstr "Search router policies"
 
-#: src/pages/settings/settings-form.tsx:129
+#: src/pages/settings/settings-form.tsx:241
 msgid "seconds"
 msgstr "seconds"
 
@@ -844,6 +899,10 @@ msgstr "The page you're looking for doesn't exist."
 msgid "The provider returned no model entries."
 msgstr "The provider returned no model entries."
 
+#: src/pages/settings/settings-form.tsx:219
+msgid "This clears every cached value, including login tokens. All users, including you, will be signed out immediately."
+msgstr "This clears every cached value, including login tokens. All users, including you, will be signed out immediately."
+
 #: src/pages/upstream-llm/test-dialog.tsx:121
 msgid "This upstream has no models."
 msgstr "This upstream has no models."
@@ -872,10 +931,6 @@ msgstr "Trigger condition"
 #: src/pages/router-policy/condition-label.tsx:15
 msgid "Triggered when the value is true."
 msgstr "Triggered when the value is true."
-
-#: src/pages/settings/settings-form.tsx:114
-msgid "TTL"
-msgstr "TTL"
 
 #: src/lib/api.ts:161
 msgid "Unexpected server response"
@@ -911,11 +966,15 @@ msgstr "Upstream LLM enabled"
 msgid "Upstream LLMs deleted"
 msgstr "Upstream LLMs deleted"
 
+#: src/pages/router-policy/policy-label.tsx:25
+msgid "upstream: a single target matches exactly; multiple targets are tried in order and fall back on failure."
+msgstr "upstream: a single target matches exactly; multiple targets are tried in order and fall back on failure."
+
 #: src/pages/login/login-form.tsx:85
 msgid "Username"
 msgstr "Username"
 
-#: src/pages/router-policy/fields.tsx:204
+#: src/pages/router-policy/fields.tsx:205
 msgid "Validate"
 msgstr "Validate"
 

@@ -26,7 +26,11 @@ use actix_cloud::{
 use actix_cloud_extra::HyUuid;
 use serde::{Deserialize, Serialize};
 
-use crate::{config::Config, core::auth::service::AuthService, db::DBInfo};
+use crate::{
+    config::Config,
+    core::{auth::service::AuthService, cel::CelEngine},
+    db::DBInfo,
+};
 
 /// Header carrying the trace id, echoed by the `request` middleware.
 pub const TRACE_HEADER: &str = "x-trace-id";
@@ -84,6 +88,7 @@ macro_rules! finish_err {
 pub struct Sauron {
     pub config: Config,
     pub db: DBInfo,
+    pub cel: CelEngine,
 }
 
 /// Login token data cached in the memory db.

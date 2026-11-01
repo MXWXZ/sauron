@@ -3,7 +3,9 @@ use actix_cloud::{actix_web::web, router::Router};
 use crate::api::{new_admin_checker, new_guest_checker};
 
 pub mod auth;
+pub mod cel;
 pub mod entity;
+pub mod route_cache;
 pub mod router_policy;
 pub mod setting;
 pub mod upstream_llm;

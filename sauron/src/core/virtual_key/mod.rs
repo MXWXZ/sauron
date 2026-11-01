@@ -1,13 +1,32 @@
-use actix_cloud::chrono::{DateTime, Utc};
+use std::sync::Arc;
+
+use actix_cloud::{
+    anyhow::Result,
+    chrono::{DateTime, Utc},
+    memorydb::MemoryDB,
+};
 use actix_cloud_extra::{HyUuid, macros::partial_entity};
 use serde::{Deserialize, Serialize};
 use validator::Validate;
 
-use crate::core::entity::virtual_keys;
+use crate::core::{auth, entity::virtual_keys, route_cache};
 
 pub mod api;
 mod repo;
 pub mod service;
+
+/// Drop both the cached token and the routing data of virtual key `vkey`.
+///
+/// Every invalidation caused by a changed or deleted virtual key must go
+/// through this function so the authentication and routing caches never
+/// diverge.
+pub async fn invalidate_caches(
+    memorydb: &Arc<dyn MemoryDB>,
+    vkey: &virtual_keys::Model,
+) -> Result<()> {
+    auth::invalidate_vkey(memorydb, &vkey.key).await?;
+    route_cache::invalidate_vk(memorydb, vkey.id).await
+}
 
 /// Maximum length of a virtual key name or a client-provided key, in
 /// characters.

@@ -100,6 +100,14 @@ impl VirtualKeyRepo {
 pub(super) struct VirtualKeyRouterPolicyRepo;
 
 impl VirtualKeyRouterPolicyRepo {
+    /// Select the router policy ids authorized to virtual key `id`.
+    fn authorized_policy_id_query(id: HyUuid) -> Select<virtual_key_router_policies::Entity> {
+        virtual_key_router_policies::Entity::find()
+            .select_only()
+            .column(virtual_key_router_policies::COLUMN.router_policy_id)
+            .filter(virtual_key_router_policies::COLUMN.virtual_key_id.eq(id))
+    }
+
     /// List router policies authorized to virtual key `id`, applying `cond`
     /// filters, sort and pagination.
     pub async fn find_authorized_policies<C>(
@@ -110,14 +118,22 @@ impl VirtualKeyRouterPolicyRepo {
     where
         C: ConnectionTrait,
     {
-        let subquery = virtual_key_router_policies::Entity::find()
-            .select_only()
-            .column(virtual_key_router_policies::COLUMN.router_policy_id)
-            .filter(virtual_key_router_policies::COLUMN.virtual_key_id.eq(id))
-            .into_query();
+        let subquery = Self::authorized_policy_id_query(id).into_query();
         let query = router_policies::Entity::find()
             .filter(router_policies::COLUMN.id.in_subquery(subquery));
         cond.select_page(query, db).await
+    }
+
+    /// Find the router policy ids authorized to virtual key `id`.
+    pub async fn find_policy_ids<C>(db: &C, id: HyUuid) -> Result<Vec<HyUuid>>
+    where
+        C: ConnectionTrait,
+    {
+        Self::authorized_policy_id_query(id)
+            .into_tuple::<HyUuid>()
+            .all(db)
+            .await
+            .map_err(Into::into)
     }
 
     /// Authorize router policies `policy_ids` to virtual key `id`, ignoring

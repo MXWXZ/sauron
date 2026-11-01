@@ -1,5 +1,3 @@
-use std::sync::LazyLock;
-
 use actix_cloud::{
     anyhow::{self, Result},
     utils::is_default,
@@ -8,10 +6,10 @@ use actix_cloud_extra::{
     HyUuid,
     api::{Condition, IntoExpr as _, PaginationParam},
 };
-use cel::{Env, extensions};
 use sea_orm::{ConnectionTrait, DbErr, Order, SqlErr, prelude::*};
 
 use crate::core::{
+    cel::CelEngine,
     entity::router_policies,
     router_policy::{
         RouterPolicyCreateReqData, RouterPolicyListQuery, RouterPolicyUpdateReqData,
@@ -71,9 +69,10 @@ where
     pub async fn create(
         &self,
         data: RouterPolicyCreateReqData,
+        cel: &CelEngine,
     ) -> Result<router_policies::Model, RouterPolicyServiceError> {
-        check_cel(&data.condition)?;
-        check_cel(&data.policy)?;
+        check_cel(cel, &data.condition)?;
+        check_cel(cel, &data.policy)?;
         let name = data.name.clone();
         match RouterPolicyRepo::create(self.db, data).await {
             Ok(policy) => Ok(policy),
@@ -119,15 +118,16 @@ where
         &self,
         id: HyUuid,
         data: RouterPolicyUpdateReqData,
+        cel: &CelEngine,
     ) -> Result<router_policies::Model, RouterPolicyServiceError> {
         if is_default(&data) {
             return self.get(id).await;
         }
         if let Some(condition) = &data.condition {
-            check_cel(condition)?;
+            check_cel(cel, condition)?;
         }
         if let Some(policy) = &data.policy {
-            check_cel(policy)?;
+            check_cel(cel, policy)?;
         }
         let name = data.name.clone();
         match RouterPolicyRepo::update(self.db, id, data).await {
@@ -196,29 +196,12 @@ pub(crate) fn list_condition(filter: RouterPolicyListQuery) -> Condition {
     }
 }
 
-/// CEL environment used to validate router policy expressions, with the
-/// standard library and every shipped extension library registered.
-static CEL_ENV: LazyLock<Env> = LazyLock::new(|| {
-    let mut env = Env::stdlib();
-    env.add_extension(extensions::encoders)
-        .expect("register the CEL encoders extension");
-    env.add_extension(extensions::lists)
-        .expect("register the CEL lists extension");
-    env.add_extension(extensions::math)
-        .expect("register the CEL math extension");
-    env.add_extension(extensions::strings)
-        .expect("register the CEL strings extension");
-    env
-});
-
 /// Check that `expr` is a syntactically valid CEL expression.
 ///
 /// Variables are resolved when a program is executed, so references to
 /// variables are accepted even when no value is bound to them yet. On failure,
 /// the returned string describes the parse error.
-pub fn check_cel(expr: &str) -> Result<(), RouterPolicyServiceError> {
-    CEL_ENV
-        .compile(expr)
-        .map(|_| ())
+pub fn check_cel(cel: &CelEngine, expr: &str) -> Result<(), RouterPolicyServiceError> {
+    cel.check(expr)
         .map_err(|e| RouterPolicyServiceError::InvalidCel(e.to_string()))
 }

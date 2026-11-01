@@ -30,6 +30,7 @@ import {
 } from "./api.ts"
 import { ConditionLabel } from "./condition-label.tsx"
 import { ModelHint } from "./model-hint.tsx"
+import { PolicyLabel } from "./policy-label.tsx"
 import { CelQuickAdd, PolicyQuickAdd } from "./quick-add.tsx"
 
 /** Shared content sizing for the create and edit dialogs. */
@@ -294,7 +295,7 @@ export function RouterPolicyFields({
       />
       <CelField
         id={`${id}-policy`}
-        label={<Trans>Policy</Trans>}
+        label={<PolicyLabel />}
         value={draft.policy}
         onChange={(policy) => onChange({ policy })}
         required

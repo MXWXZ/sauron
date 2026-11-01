@@ -29,6 +29,18 @@ impl From<UpstreamLlmUpdateReqData> for upstream_llms::ActiveModel {
 
 #[default_repo(upstream_llms)]
 impl UpstreamLlmRepo {
+    /// Find upstream LLM `name`, return the model.
+    pub async fn find_by_name<C>(db: &C, name: &str) -> Result<Option<upstream_llms::Model>>
+    where
+        C: ConnectionTrait,
+    {
+        upstream_llms::Entity::find()
+            .filter(upstream_llms::COLUMN.name.eq(name))
+            .one(db)
+            .await
+            .map_err(Into::into)
+    }
+
     /// Create a new enabled upstream LLM.
     /// If the name already exists, the database returns an error.
     pub async fn create<C>(
@@ -77,17 +89,16 @@ impl UpstreamLlmRepo {
             .await
     }
 
-    /// Delete every upstream LLM in `ids`, return the number of deleted rows.
+    /// Delete every upstream LLM in `ids`, return the deleted models.
     /// Missing ids are ignored.
-    pub async fn delete_many<C>(db: &C, ids: &[HyUuid]) -> Result<u64, DbErr>
+    pub async fn delete_many<C>(db: &C, ids: &[HyUuid]) -> Result<Vec<upstream_llms::Model>, DbErr>
     where
         C: ConnectionTrait,
     {
         upstream_llms::Entity::delete_many()
             .filter(upstream_llms::COLUMN.id.is_in(ids.iter().copied()))
-            .exec(db)
+            .exec_with_returning(db)
             .await
-            .map(|result| result.rows_affected)
     }
 
     /// Set the `last_error` of upstream LLM `id`, return the updated model.

@@ -8,8 +8,8 @@ use argon2::{
 use sea_orm::{DatabaseTransaction, TransactionTrait, prelude::*};
 
 use crate::core::setting::{
-    ADMIN_PASSWORD_KEY, ADMIN_USERNAME_KEY, ADMIN_USERNAME_MAX_LEN, TOKEN_TTL_DEFAULT,
-    TOKEN_TTL_KEY, repo::SettingRepo,
+    ADMIN_PASSWORD_KEY, ADMIN_USERNAME_KEY, ADMIN_USERNAME_MAX_LEN, MAX_CEL_ITEMS_DEFAULT,
+    MAX_CEL_ITEMS_KEY, TOKEN_TTL_DEFAULT, TOKEN_TTL_KEY, repo::SettingRepo,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -22,10 +22,10 @@ pub enum SettingServiceError {
     EmptyAdminCredential,
     #[error("admin username cannot exceed {} characters", ADMIN_USERNAME_MAX_LEN)]
     AdminUsernameTooLong,
-    #[error("missing `auth.token_ttl` setting")]
-    MissingTokenTTL,
-    #[error("invalid `auth.token_ttl` setting: {0}")]
-    InvalidTokenTTL(anyhow::Error),
+    #[error("missing `{0}` setting")]
+    MissingSetting(&'static str),
+    #[error("invalid `{0}` setting: {1}")]
+    InvalidSetting(&'static str, anyhow::Error),
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -47,18 +47,27 @@ where
 
     /// Get the login token TTL.
     pub async fn get_token_ttl(&self) -> Result<Duration, SettingServiceError> {
-        let value = SettingRepo::get(self.db, TOKEN_TTL_KEY)
-            .await?
-            .ok_or(SettingServiceError::MissingTokenTTL)?;
-        Self::parse_token_ttl(&value)
+        Ok(Duration::from_secs(self.get_u64(TOKEN_TTL_KEY).await?))
     }
 
-    /// Parse a raw login token TTL value.
-    fn parse_token_ttl(value: &str) -> Result<Duration, SettingServiceError> {
-        let secs = value
+    /// Get the maximum number of cached CEL programs.
+    pub async fn get_max_cel_items(&self) -> Result<u64, SettingServiceError> {
+        self.get_u64(MAX_CEL_ITEMS_KEY).await
+    }
+
+    /// Read and parse the unsigned integer setting `key`.
+    async fn get_u64(&self, key: &'static str) -> Result<u64, SettingServiceError> {
+        let value = SettingRepo::get(self.db, key)
+            .await?
+            .ok_or(SettingServiceError::MissingSetting(key))?;
+        Self::parse_u64(key, &value)
+    }
+
+    /// Parse a raw unsigned integer setting value.
+    fn parse_u64(key: &'static str, value: &str) -> Result<u64, SettingServiceError> {
+        value
             .parse::<u64>()
-            .map_err(|e| SettingServiceError::InvalidTokenTTL(e.into()))?;
-        Ok(Duration::from_secs(secs))
+            .map_err(|e| SettingServiceError::InvalidSetting(key, e.into()))
     }
 
     /// Read all settings in one query.
@@ -100,8 +109,9 @@ where
         }
         let ttl = settings
             .get(TOKEN_TTL_KEY)
-            .ok_or(SettingServiceError::MissingTokenTTL)
-            .and_then(|value| Self::parse_token_ttl(value))?;
+            .ok_or(SettingServiceError::MissingSetting(TOKEN_TTL_KEY))
+            .and_then(|value| Self::parse_u64(TOKEN_TTL_KEY, value))
+            .map(Duration::from_secs)?;
         Ok(Some(ttl))
     }
 }
@@ -119,9 +129,11 @@ where
         {
             return Err(SettingServiceError::MissingAdminUser);
         }
-        if !settings.contains_key(TOKEN_TTL_KEY) {
+        if !settings.contains_key(TOKEN_TTL_KEY) || !settings.contains_key(MAX_CEL_ITEMS_KEY) {
             let tx = self.db.begin().await.map_err(anyhow::Error::from)?;
             SettingRepo::get_or_init(&tx, TOKEN_TTL_KEY, &TOKEN_TTL_DEFAULT.to_string()).await?;
+            SettingRepo::get_or_init(&tx, MAX_CEL_ITEMS_KEY, &MAX_CEL_ITEMS_DEFAULT.to_string())
+                .await?;
             tx.commit().await.map_err(anyhow::Error::from)?;
         }
         Ok(())
@@ -174,7 +186,18 @@ impl<'a> SettingService<'a, DatabaseTransaction> {
     /// Only available when the service is built over a [`DatabaseTransaction`];
     /// the caller decides when the transaction is committed.
     pub async fn set_token_ttl(&self, ttl: u64) -> Result<Duration, SettingServiceError> {
-        let value = SettingRepo::set(self.db, TOKEN_TTL_KEY, &ttl.to_string()).await?;
-        Self::parse_token_ttl(&value)
+        Ok(Duration::from_secs(self.set_u64(TOKEN_TTL_KEY, ttl).await?))
+    }
+
+    /// Set the maximum number of cached CEL programs, on the underlying
+    /// transaction, and return the latest value.
+    pub async fn set_max_cel_items(&self, max_cel_items: u64) -> Result<u64, SettingServiceError> {
+        self.set_u64(MAX_CEL_ITEMS_KEY, max_cel_items).await
+    }
+
+    /// Set `key` to `value`, and return the latest value.
+    async fn set_u64(&self, key: &'static str, value: u64) -> Result<u64, SettingServiceError> {
+        let value = SettingRepo::set(self.db, key, &value.to_string()).await?;
+        Self::parse_u64(key, &value)
     }
 }

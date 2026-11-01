@@ -21,7 +21,7 @@ use crate::{
         Sauron, TRACE_HEADER, TracingMiddleware, error_middleware, get_lang, get_real_ip, new_api,
     },
     cmd::init,
-    core::setting::service::SettingService,
+    core::{cel::CelEngine, setting::service::SettingService},
 };
 
 pub async fn command(cli: &Cli, logger: Option<Logger>) {
@@ -29,7 +29,9 @@ pub async fn command(cli: &Cli, logger: Option<Logger>) {
     if !init_info.config.listen.ssl && !init_info.config.proxy.enable {
         warn!("SSL is not enabled, your traffic is at risk")
     }
-    unwrap_fatal!(SettingService::new(&init_info.db.conn).init_setting().await);
+    let setting = SettingService::new(&init_info.db.conn);
+    unwrap_fatal!(setting.init_setting().await);
+    let max_cel_items = unwrap_fatal!(setting.get_max_cel_items().await);
 
     // 0 means auto detect
     let mut worker = init_info.config.listen.worker;
@@ -49,6 +51,7 @@ pub async fn command(cli: &Cli, logger: Option<Logger>) {
     let sauron = Data::new(Sauron {
         db: init_info.db,
         config: init_info.config,
+        cel: CelEngine::new(max_cel_items),
     });
 
     let server = HttpServer::new({
