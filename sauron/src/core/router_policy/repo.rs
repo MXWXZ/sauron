@@ -91,6 +91,25 @@ impl RouterPolicyRepo {
         policy.update(db).await
     }
 
+    /// Set the `last_error` of router policy `id`.
+    pub async fn update_last_error<C>(
+        db: &C,
+        id: HyUuid,
+        last_error: Option<String>,
+    ) -> Result<(), DbErr>
+    where
+        C: ConnectionTrait,
+    {
+        router_policies::ActiveModel {
+            id: Set(id),
+            last_error: Set(last_error),
+            ..Default::default()
+        }
+        .update(db)
+        .await?;
+        Ok(())
+    }
+
     /// Delete router policy `id`, return the deleted model, or `None` when it
     /// does not exist.
     pub async fn delete<C>(db: &C, id: HyUuid) -> Result<Option<router_policies::Model>, DbErr>

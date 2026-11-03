@@ -13,17 +13,25 @@ use super::ModelSchemas;
     Clone, Copy, Debug, Default, PartialEq, Eq, EnumIter, DeriveActiveEnum, Serialize, Deserialize,
 )]
 #[serde(rename_all = "lowercase")]
-#[sea_orm(
-    rs_type = "String",
-    db_type = "String(StringLen::N(64))",
-    rename_all = "lowercase"
-)]
+#[sea_orm(rs_type = "String", db_type = "Enum", enum_name = "llm_provider")]
 pub enum Provider {
     /// OpenAI-compatible API.
     #[default]
+    #[sea_orm(string_value = "openai")]
     OpenAI,
     /// Anthropic API.
+    #[sea_orm(string_value = "anthropic")]
     Anthropic,
+}
+
+impl Provider {
+    /// Lowercase provider name as stored in the database.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::OpenAI => "openai",
+            Self::Anthropic => "anthropic",
+        }
+    }
 }
 
 #[sea_orm::model]
@@ -41,6 +49,7 @@ pub struct Model {
     pub enable: bool,
     pub last_error: Option<String>,
     /// Model schemas supported by the upstream.
+    #[sea_orm(column_type = "JsonBinary")]
     pub model_schema: ModelSchemas,
     pub created_at: DateTimeUtc,
     pub updated_at: DateTimeUtc,

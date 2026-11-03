@@ -21,13 +21,13 @@ cel = "0.15"
 lru = "0.19"
 
 sea-orm = { version = "2.0", features = [
-    "sqlx-all",
+    "sqlx-postgres",
     "runtime-tokio-rustls",
     "macros",
     "debug-print",
 ] }
 sea-orm-migration = { version = "2.0", features = [
-    "sqlx-all",
+    "sqlx-postgres",
     "runtime-tokio-rustls",
 ] }
 actix-cloud = { version = "0.7", default-features = false, features = [

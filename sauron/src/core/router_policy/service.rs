@@ -150,6 +150,22 @@ where
         }
     }
 
+    /// Store `last_error` of router policy `id` without touching the route
+    /// cache.
+    pub async fn set_last_error(
+        &self,
+        id: HyUuid,
+        last_error: Option<String>,
+    ) -> Result<(), RouterPolicyServiceError> {
+        RouterPolicyRepo::update_last_error(self.db, id, last_error)
+            .await
+            .map_err(|e| match e {
+                DbErr::RecordNotUpdated => RouterPolicyServiceError::NotFound,
+                e => RouterPolicyServiceError::Other(e.into()),
+            })?;
+        Ok(())
+    }
+
     /// Delete router policy `id`, return the deleted model.
     pub async fn delete(
         &self,

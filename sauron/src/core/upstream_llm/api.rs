@@ -17,8 +17,7 @@ use crate::{
         route_cache,
         upstream_llm::{
             UpstreamLlmBatchDeleteReqData, UpstreamLlmCreateReqData, UpstreamLlmListQuery,
-            UpstreamLlmListRespData, UpstreamLlmRespData, UpstreamLlmTestReqData,
-            UpstreamLlmUpdateReqData,
+            UpstreamLlmListRespData, UpstreamLlmTestReqData, UpstreamLlmUpdateReqData,
             service::{UpstreamLlmService, UpstreamLlmServiceError},
         },
     },
@@ -47,7 +46,7 @@ pub async fn get_upstream_llm(path: Path<HyUuid>, sauron: Data<Sauron>) -> RspRe
         Err(UpstreamLlmServiceError::NotFound) => finish!(JsonResponse::not_found()),
         Err(e) => return Err(e.into()),
     };
-    finish_data!(UpstreamLlmRespData::from(upstream));
+    finish_data!(upstream);
 }
 
 pub async fn create_upstream_llm(
@@ -72,7 +71,7 @@ pub async fn create_upstream_llm(
         "Create upstream LLM"
     );
     let location = format!("/api/upstream-llms/{}", upstream.id);
-    finish_created!(location, UpstreamLlmRespData::from(upstream));
+    finish_created!(location, upstream);
 }
 
 pub async fn update_upstream_llm(
@@ -111,7 +110,7 @@ pub async fn update_upstream_llm(
         enable = upstream.enable,
         "Update upstream LLM"
     );
-    finish_data!(UpstreamLlmRespData::from(upstream));
+    finish_data!(upstream);
 }
 
 pub async fn test_upstream_llm(

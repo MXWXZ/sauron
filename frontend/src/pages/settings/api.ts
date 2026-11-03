@@ -3,6 +3,8 @@ import { apiRequest } from "@/lib/api"
 export type SettingsData = {
   token_ttl: number
   max_cel_items: number
+  log_data: boolean
+  session_ttl: number
 }
 
 /** Minimum `token_ttl` accepted by the backend, in seconds. */
@@ -10,6 +12,9 @@ export const MIN_TOKEN_TTL = 60
 
 /** Minimum `max_cel_items` accepted by the backend. */
 export const MIN_MAX_CEL_ITEMS = 1
+
+/** Minimum `session_ttl` accepted by the backend, in seconds. */
+export const MIN_SESSION_TTL = 60
 
 /** Whether `value` is a valid `token_ttl`, in seconds. */
 export function isValidTokenTtl(value: number) {
@@ -19,6 +24,11 @@ export function isValidTokenTtl(value: number) {
 /** Whether `value` is a valid `max_cel_items`. */
 export function isValidMaxCelItems(value: number) {
   return Number.isInteger(value) && value >= MIN_MAX_CEL_ITEMS
+}
+
+/** Whether `value` is a valid `session_ttl`, in seconds. */
+export function isValidSessionTtl(value: number) {
+  return Number.isInteger(value) && value >= MIN_SESSION_TTL
 }
 
 export const settingsQueryKey = ["settings"]

@@ -3,7 +3,8 @@ use std::{
     sync::{Arc, Mutex, MutexGuard},
 };
 
-use cel::{Env, ParseErrors, Program, extensions};
+use actix_cloud::anyhow;
+use cel::{Context, Env, ParseErrors, Program, extensions};
 use lru::LruCache;
 
 /// Shared CEL environment and compiled-program cache.
@@ -18,13 +19,13 @@ impl CelEngine {
     pub fn new(max_cel_items: u64) -> Self {
         let mut env = Env::stdlib();
         env.add_extension(extensions::encoders)
-            .expect("register the CEL encoders extension");
+            .expect("failed to register the CEL encoders extension");
         env.add_extension(extensions::lists)
-            .expect("register the CEL lists extension");
+            .expect("failed to register the CEL lists extension");
         env.add_extension(extensions::math)
-            .expect("register the CEL math extension");
+            .expect("failed to register the CEL math extension");
         env.add_extension(extensions::strings)
-            .expect("register the CEL strings extension");
+            .expect("failed to register the CEL strings extension");
         Self {
             env: Arc::new(env),
             programs: Mutex::new(LruCache::new(Self::normalize_max(max_cel_items))),
@@ -47,6 +48,17 @@ impl CelEngine {
         self.env.compile(expr).map(|_| ())
     }
 
+    /// Create a fresh evaluation context bound to this engine's environment.
+    pub fn context(&self) -> Context<'static, 'static> {
+        Context::with_env(self.env.clone())
+    }
+
+    /// Evaluate `expr` in an existing context.
+    pub fn eval_in(&self, expr: &str, context: &Context) -> anyhow::Result<cel::Value> {
+        let program = self.compile(expr)?;
+        Ok(program.execute(context)?)
+    }
+
     /// Change the maximum number of cached programs.
     pub fn set_max(&self, max_cel_items: u64) {
         self.cache().resize(Self::normalize_max(max_cel_items));
@@ -63,12 +75,14 @@ impl CelEngine {
 
     fn normalize_max(max_cel_items: u64) -> NonZeroUsize {
         let max = usize::try_from(max_cel_items).unwrap_or(usize::MAX).max(1);
-        NonZeroUsize::new(max).expect("CEL program cache size is at least 1")
+        NonZeroUsize::new(max).expect("CEL program cache size is zero")
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use cel::{Context, Value};
 
     use super::CelEngine;
@@ -116,5 +130,18 @@ mod tests {
                 "`{expr}` with model = {model:?}"
             );
         }
+    }
+
+    #[test]
+    fn eval_binds_model_and_headers() {
+        let engine = CelEngine::new(8);
+        let headers = HashMap::from([("x-test".to_owned(), "abc".to_owned())]);
+        let mut context = engine.context();
+        context.add_variable("model", "m").unwrap();
+        context.add_variable("headers", &headers).unwrap();
+        let value = engine
+            .eval_in(r#"model == "m" && headers["x-test"] == "abc""#, &context)
+            .unwrap();
+        assert_eq!(value, Value::Bool(true));
     }
 }

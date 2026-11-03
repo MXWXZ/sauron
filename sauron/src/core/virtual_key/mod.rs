@@ -1,12 +1,8 @@
 use std::sync::Arc;
 
-use actix_cloud::{
-    anyhow::Result,
-    chrono::{DateTime, Utc},
-    memorydb::MemoryDB,
-};
-use actix_cloud_extra::{HyUuid, macros::partial_entity};
-use serde::{Deserialize, Serialize};
+use actix_cloud::{anyhow::Result, memorydb::MemoryDB};
+use actix_cloud_extra::HyUuid;
+use serde::Deserialize;
 use validator::Validate;
 
 use crate::core::{auth, entity::virtual_keys, route_cache};
@@ -33,19 +29,6 @@ pub async fn invalidate_caches(
 const MAX_LEN: u64 = 256;
 /// Prefix of server-generated virtual keys.
 const VIRTUAL_KEY_PREFIX: &str = "sk-dl-";
-
-/// Virtual key returned to the frontend.
-#[partial_entity(virtual_keys::Model)]
-#[derive(Debug, Serialize)]
-pub struct VirtualKeyRespData {
-    pub id: HyUuid,
-    pub name: String,
-    pub key: String,
-    pub priority: i32,
-    pub enable: bool,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-}
 
 /// Optional filters accepted by `GET /virtual-keys`.
 #[derive(Debug, Validate, Deserialize)]

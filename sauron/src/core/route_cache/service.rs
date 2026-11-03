@@ -81,9 +81,9 @@ where
         Ok(Some(policy))
     }
 
-    /// Load the enabled upstream LLM `id`, or `None` when it does not exist or
-    /// is disabled.
-    async fn upstream(&self, id: HyUuid) -> Result<Option<upstream_llms::Model>> {
+    /// Load the enabled upstream LLM with id `id`, or `None` when it does not
+    /// exist or is disabled.
+    pub async fn upstream_by_id(&self, id: HyUuid) -> Result<Option<upstream_llms::Model>> {
         if let Some(upstream) = RouteCacheRepo::get_llm(&self.memorydb, id).await? {
             return Ok(Some(upstream));
         }
@@ -99,7 +99,7 @@ where
     /// exist or is disabled.
     pub async fn upstream_by_name(&self, name: &str) -> Result<Option<upstream_llms::Model>> {
         if let Some(id) = RouteCacheRepo::get_llm_name(&self.memorydb, name).await? {
-            return self.upstream(id).await;
+            return self.upstream_by_id(id).await;
         }
         let Some(upstream) = UpstreamLlmService::new(self.db)
             .find_by_name(name)

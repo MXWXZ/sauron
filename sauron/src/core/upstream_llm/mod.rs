@@ -1,5 +1,5 @@
 use actix_cloud::chrono::{DateTime, Utc};
-use actix_cloud_extra::{HyUuid, macros::partial_entity};
+use actix_cloud_extra::HyUuid;
 use serde::{Deserialize, Serialize};
 use validator::Validate;
 
@@ -18,24 +18,6 @@ const MAX_LEN: u64 = 256;
 const MAX_URL_LEN: u64 = 2048;
 /// Expected answer of the upstream test.
 const TEST_EXPECTED: &str = "LLM_TEST_OK";
-
-/// Upstream LLM returned to the frontend.
-#[partial_entity(upstream_llms::Model)]
-#[derive(Debug, Serialize)]
-pub struct UpstreamLlmRespData {
-    pub id: HyUuid,
-    pub name: String,
-    pub provider: Provider,
-    pub base_url: String,
-    pub api_key: String,
-    pub enable: bool,
-    /// Error of the most recent test, `None` when it succeeded.
-    pub last_error: Option<String>,
-    /// Model schemas supported by the upstream.
-    pub model_schema: ModelSchemas,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-}
 
 /// Upstream LLM list item returned to the frontend.
 ///

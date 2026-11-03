@@ -1,3 +1,4 @@
+import type { MessageDescriptor } from "@lingui/core"
 import { msg } from "@lingui/core/macro"
 import { Trans, useLingui } from "@lingui/react/macro"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
@@ -13,20 +14,55 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
+import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
 import { clearAuth } from "@/lib/api"
 import { routes } from "@/lib/routes"
 import {
   MIN_MAX_CEL_ITEMS,
+  MIN_SESSION_TTL,
   MIN_TOKEN_TTL,
   flushCache,
   isValidMaxCelItems,
+  isValidSessionTtl,
   isValidTokenTtl,
   settingsQueryKey,
   updateSettings,
   type SettingsData,
 } from "./api.ts"
+
+/** Duration units, smallest first; the initial unit is the largest exact one. */
+const DURATION_UNITS = [
+  { value: "second", factor: 1, label: msg`seconds` },
+  { value: "minute", factor: 60, label: msg`minutes` },
+  { value: "hour", factor: 3600, label: msg`hours` },
+  { value: "day", factor: 86400, label: msg`days` },
+] as const
+
+type DurationUnit = {
+  value: string
+  /** Seconds per unit. */
+  factor: number
+  label: MessageDescriptor
+}
+
+/** Largest unit that divides `seconds` evenly, defaulting to seconds. */
+function initialUnitFor(seconds: number, units: readonly DurationUnit[]) {
+  for (let index = units.length - 1; index >= 0; index--) {
+    if (seconds % units[index].factor === 0) {
+      return units[index]
+    }
+  }
+  return units[0]
+}
 
 /** Humanize a duration in seconds: 604800 → "≈ 7 days". */
 function TtlHint({ seconds }: { seconds: number }) {
@@ -35,7 +71,7 @@ function TtlHint({ seconds }: { seconds: number }) {
   // build is an Intl lookup.
   const { i18n } = useLingui()
   const text = useMemo(() => {
-    if (!isValidTokenTtl(seconds)) {
+    if (!Number.isInteger(seconds) || seconds <= 0) {
       return null
     }
     const parts: string[] = []
@@ -81,13 +117,17 @@ function useUpdateSettings() {
  * One setting row: name and description stacked on the left, the input and
  * Save button on the right. The draft is parsed on every keystroke and
  * validated client-side against the backend bound; Save submits only this
- * setting (omitted fields keep their current value).
+ * setting (omitted fields keep their current value). When `units` is set, the
+ * draft is shown in the selected unit (the largest one that divides the saved
+ * value) and converted back to seconds on save; changing the unit keeps the
+ * number, so the hint always shows the exact duration being entered.
  */
 function NumberSettingRow({
   id,
   title,
   description,
   unit,
+  units,
   value,
   min,
   isValid,
@@ -98,7 +138,10 @@ function NumberSettingRow({
   id: string
   title: ReactNode
   description: ReactNode
-  unit: ReactNode
+  /** Static unit suffix for non-duration rows. */
+  unit?: ReactNode
+  /** Duration units; renders a unit Select and converts the draft to seconds. */
+  units?: readonly DurationUnit[]
   /** Current saved value, used as the diff baseline. */
   value: number
   min: number
@@ -109,10 +152,22 @@ function NumberSettingRow({
   payload: (value: number) => Partial<SettingsData>
 }) {
   const mutation = useUpdateSettings()
-  const [draft, setDraft] = useState(String(value))
-  const parsed = Number(draft)
+  const { i18n } = useLingui()
+  const initialUnit = units ? initialUnitFor(value, units) : null
+  const [unitValue, setUnitValue] = useState(initialUnit?.value ?? "")
+  const [draft, setDraft] = useState(
+    String(initialUnit ? value / initialUnit.factor : value)
+  )
+  const selectedUnit =
+    units?.find((item) => item.value === unitValue) ?? initialUnit
+  const factor = selectedUnit?.factor ?? 1
+  const parsed = Number(draft) * factor
   const invalid = draft !== "" && !isValid(parsed)
   const canSave = !invalid && draft !== "" && parsed !== value
+  const unitItems = units?.map((item) => ({
+    value: item.value,
+    label: i18n._(item.label),
+  }))
 
   return (
     <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
@@ -136,15 +191,42 @@ function NumberSettingRow({
             <InputGroupInput
               id={id}
               type="number"
-              min={min}
-              step={1}
+              min={Math.ceil(min / factor)}
+              step={units ? "any" : 1}
               required
               value={draft}
               aria-invalid={invalid}
               onChange={(event) => setDraft(event.target.value)}
             />
             <InputGroupAddon align="inline-end">
-              <InputGroupText>{unit}</InputGroupText>
+              {unitItems ? (
+                <Select
+                  items={unitItems}
+                  value={unitValue}
+                  onValueChange={(next) => {
+                    if (next !== null) {
+                      setUnitValue(next)
+                    }
+                  }}
+                >
+                  <SelectTrigger
+                    size="sm"
+                    aria-label={i18n._(msg`Unit`)}
+                    className="h-6 border-0 bg-transparent px-1.5 focus-visible:ring-0 dark:bg-transparent"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {unitItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <InputGroupText>{unit}</InputGroupText>
+              )}
             </InputGroupAddon>
           </InputGroup>
           <Button type="submit" disabled={!canSave || mutation.isPending}>
@@ -157,6 +239,43 @@ function NumberSettingRow({
         )}
         {invalid && <FieldError className="text-xs">{errorMessage}</FieldError>}
       </form>
+    </div>
+  )
+}
+
+/**
+ * One boolean setting row: name and description on the left, a switch on the
+ * right. Toggling saves immediately; the switch keeps showing the saved value
+ * until the response updates the cache. A failed request leaves it unchanged.
+ */
+function SwitchSettingRow({
+  id,
+  title,
+  description,
+  checked,
+  payload,
+}: {
+  id: string
+  title: ReactNode
+  description: ReactNode
+  checked: boolean
+  payload: (checked: boolean) => Partial<SettingsData>
+}) {
+  const mutation = useUpdateSettings()
+  return (
+    <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+      <div className="flex flex-col gap-1">
+        <label htmlFor={id} className="font-medium">
+          {title}
+        </label>
+        <p className="text-sm text-muted-foreground">{description}</p>
+      </div>
+      <Switch
+        id={id}
+        checked={checked}
+        disabled={mutation.isPending}
+        onCheckedChange={(value) => mutation.mutate(payload(value))}
+      />
     </div>
   )
 }
@@ -230,7 +349,7 @@ export function SettingsForm({ settings }: { settings: SettingsData }) {
   return (
     <>
       <section className="flex flex-col gap-3">
-        <h2 className="border-b pb-3 text-2xl font-semibold tracking-tight">
+        <h2 className="text-2xl font-semibold tracking-tight">
           <Trans>Parameter settings</Trans>
         </h2>
         <div className="divide-y rounded-lg border">
@@ -238,7 +357,7 @@ export function SettingsForm({ settings }: { settings: SettingsData }) {
             id="token-ttl"
             title={<Trans>Login token TTL</Trans>}
             description={<Trans>How long a login token stays valid.</Trans>}
-            unit={<Trans>seconds</Trans>}
+            units={DURATION_UNITS}
             value={settings.token_ttl}
             min={MIN_TOKEN_TTL}
             isValid={isValidTokenTtl}
@@ -268,6 +387,35 @@ export function SettingsForm({ settings }: { settings: SettingsData }) {
               </Trans>
             }
             payload={(max_cel_items) => ({ max_cel_items })}
+          />
+          <SwitchSettingRow
+            id="log-data"
+            title={<Trans>Log request data</Trans>}
+            description={
+              <Trans>Keep the raw request content in the request logs.</Trans>
+            }
+            checked={settings.log_data}
+            payload={(log_data) => ({ log_data })}
+          />
+          <NumberSettingRow
+            id="session-ttl"
+            title={<Trans>Session TTL</Trans>}
+            description={
+              <Trans>
+                How long an upstream route stays sticky for a session.
+              </Trans>
+            }
+            units={DURATION_UNITS}
+            value={settings.session_ttl}
+            min={MIN_SESSION_TTL}
+            isValid={isValidSessionTtl}
+            errorMessage={
+              <Trans>
+                Enter a whole number of at least {MIN_SESSION_TTL} seconds.
+              </Trans>
+            }
+            hint={(seconds) => <TtlHint seconds={seconds} />}
+            payload={(session_ttl) => ({ session_ttl })}
           />
         </div>
       </section>

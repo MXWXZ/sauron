@@ -18,6 +18,7 @@ pub struct Model {
     /// Unique evaluation priority.
     pub priority: i32,
     /// Model schemas supported by the policy, keyed by model id.
+    #[sea_orm(column_type = "JsonBinary")]
     pub model_schema: ModelSchemas,
     /// CEL condition expression.
     pub condition: String,

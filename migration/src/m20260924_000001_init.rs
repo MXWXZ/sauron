@@ -1,4 +1,28 @@
-use sea_orm_migration::{prelude::*, schema::*};
+use sea_orm_migration::{prelude::*, schema::*, sea_query::extension::postgres::Type};
+
+#[derive(DeriveIden)]
+enum RequestLogStatus {
+    #[sea_orm(iden = "request_log_status")]
+    Type,
+    #[sea_orm(iden = "queued")]
+    Queued,
+    #[sea_orm(iden = "sent")]
+    Sent,
+    #[sea_orm(iden = "outputting")]
+    Outputting,
+    #[sea_orm(iden = "completed")]
+    Completed,
+}
+
+#[derive(DeriveIden)]
+enum LlmProvider {
+    #[sea_orm(iden = "llm_provider")]
+    Type,
+    #[sea_orm(iden = "openai")]
+    OpenAi,
+    #[sea_orm(iden = "anthropic")]
+    Anthropic,
+}
 
 #[derive(DeriveIden)]
 enum Settings {
@@ -62,12 +86,74 @@ enum VirtualKeyRouterPolicies {
     UpdatedAt,
 }
 
+#[derive(DeriveIden)]
+enum RequestLogs {
+    Table,
+    ID,
+    ParentId,
+    VirtualKeyId,
+    VirtualKeyName,
+    SessionId,
+    Method,
+    Path,
+    Model,
+    UpstreamModel,
+    Provider,
+    RouterPolicyId,
+    RouterPolicyName,
+    UpstreamLlmId,
+    UpstreamLlmName,
+    Status,
+    StatusCode,
+    Error,
+    Stream,
+    InputTokens,
+    OutputTokens,
+    CachedTokens,
+    TotalTokens,
+    ParseMs,
+    QueueMs,
+    SendMs,
+    TtftMs,
+    OutputMs,
+    TotalMs,
+    ClientIp,
+    UserAgent,
+    RequestParams,
+    CreatedAt,
+    UpdatedAt,
+}
+
+#[derive(DeriveIden)]
+enum RequestLogBodies {
+    Table,
+    ID,
+    RequestLogId,
+    RequestBody,
+    ResponseBody,
+    CreatedAt,
+    UpdatedAt,
+}
+
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
 #[async_trait::async_trait]
 impl MigrationTrait for Migration {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        let mut status_type = Type::create();
+        status_type.as_enum(RequestLogStatus::Type).values([
+            RequestLogStatus::Queued,
+            RequestLogStatus::Sent,
+            RequestLogStatus::Outputting,
+            RequestLogStatus::Completed,
+        ]);
+        manager.create_type(status_type).await?;
+        let mut provider_type = Type::create();
+        provider_type
+            .as_enum(LlmProvider::Type)
+            .values([LlmProvider::OpenAi, LlmProvider::Anthropic]);
+        manager.create_type(provider_type).await?;
         manager
             .create_table(
                 Table::create()
@@ -103,12 +189,16 @@ impl MigrationTrait for Migration {
                     .if_not_exists()
                     .col(pk_uuid(UpstreamLlms::ID))
                     .col(string_len_uniq(UpstreamLlms::Name, 256))
-                    .col(string_len(UpstreamLlms::Provider, 64))
+                    .col(enumeration(
+                        UpstreamLlms::Provider,
+                        LlmProvider::Type,
+                        [LlmProvider::OpenAi, LlmProvider::Anthropic],
+                    ))
                     .col(string_len(UpstreamLlms::BaseUrl, 2048))
                     .col(string(UpstreamLlms::ApiKey))
                     .col(boolean(UpstreamLlms::Enable).default(true))
                     .col(string_null(UpstreamLlms::LastError).default("Unknown"))
-                    .col(string(UpstreamLlms::ModelSchema))
+                    .col(json_binary(UpstreamLlms::ModelSchema))
                     .col(timestamp_with_time_zone(UpstreamLlms::CreatedAt))
                     .col(timestamp_with_time_zone(UpstreamLlms::UpdatedAt))
                     .to_owned(),
@@ -122,7 +212,7 @@ impl MigrationTrait for Migration {
                     .col(pk_uuid(RouterPolicies::ID))
                     .col(string_len_uniq(RouterPolicies::Name, 256))
                     .col(integer_uniq(RouterPolicies::Priority))
-                    .col(string(RouterPolicies::ModelSchema))
+                    .col(json_binary(RouterPolicies::ModelSchema))
                     .col(string(RouterPolicies::Condition))
                     .col(string(RouterPolicies::Policy))
                     .col(boolean(RouterPolicies::Enable).default(true))
@@ -181,10 +271,188 @@ impl MigrationTrait for Migration {
                     .to_owned(),
             )
             .await?;
+        manager
+            .create_table(
+                Table::create()
+                    .table(RequestLogs::Table)
+                    .if_not_exists()
+                    .col(pk_uuid(RequestLogs::ID))
+                    .col(uuid_null(RequestLogs::ParentId))
+                    .col(uuid(RequestLogs::VirtualKeyId))
+                    .col(string_len(RequestLogs::VirtualKeyName, 256))
+                    .col(string_len_null(RequestLogs::SessionId, 256))
+                    .col(string_len(RequestLogs::Method, 16))
+                    .col(string_len(RequestLogs::Path, 2048))
+                    .col(string_len_null(RequestLogs::Model, 256))
+                    .col(string_len_null(RequestLogs::UpstreamModel, 256))
+                    .col(string_len_null(RequestLogs::Provider, 64))
+                    .col(uuid_null(RequestLogs::RouterPolicyId))
+                    .col(string_len_null(RequestLogs::RouterPolicyName, 256))
+                    .col(uuid_null(RequestLogs::UpstreamLlmId))
+                    .col(string_len_null(RequestLogs::UpstreamLlmName, 256))
+                    .col(
+                        enumeration(
+                            RequestLogs::Status,
+                            RequestLogStatus::Type,
+                            [
+                                RequestLogStatus::Queued,
+                                RequestLogStatus::Sent,
+                                RequestLogStatus::Outputting,
+                                RequestLogStatus::Completed,
+                            ],
+                        )
+                        .default("queued"),
+                    )
+                    .col(integer_null(RequestLogs::StatusCode))
+                    .col(text_null(RequestLogs::Error))
+                    .col(boolean(RequestLogs::Stream).default(false))
+                    .col(integer_null(RequestLogs::InputTokens))
+                    .col(integer_null(RequestLogs::OutputTokens))
+                    .col(integer_null(RequestLogs::CachedTokens))
+                    .col(
+                        integer_null(RequestLogs::TotalTokens).generated(
+                            Expr::col(RequestLogs::InputTokens)
+                                .add(Expr::col(RequestLogs::OutputTokens)),
+                            true,
+                        ),
+                    )
+                    .col(integer_null(RequestLogs::ParseMs))
+                    .col(integer_null(RequestLogs::QueueMs))
+                    .col(integer_null(RequestLogs::SendMs))
+                    .col(integer_null(RequestLogs::TtftMs))
+                    .col(integer_null(RequestLogs::OutputMs))
+                    .col(integer_null(RequestLogs::TotalMs))
+                    .col(string_len_null(RequestLogs::ClientIp, 64))
+                    .col(string_len_null(RequestLogs::UserAgent, 512))
+                    .col(text_null(RequestLogs::RequestParams))
+                    .col(timestamp_with_time_zone(RequestLogs::CreatedAt))
+                    .col(timestamp_with_time_zone(RequestLogs::UpdatedAt))
+                    .foreign_key(
+                        ForeignKey::create()
+                            .name("fk_request_logs_parent")
+                            .from(RequestLogs::Table, RequestLogs::ParentId)
+                            .to(RequestLogs::Table, RequestLogs::ID)
+                            .on_delete(ForeignKeyAction::Cascade),
+                    )
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_table(
+                Table::create()
+                    .table(RequestLogBodies::Table)
+                    .if_not_exists()
+                    .col(pk_uuid(RequestLogBodies::ID))
+                    .col(uuid(RequestLogBodies::RequestLogId))
+                    .col(text_null(RequestLogBodies::RequestBody))
+                    .col(text_null(RequestLogBodies::ResponseBody))
+                    .col(timestamp_with_time_zone(RequestLogBodies::CreatedAt))
+                    .col(timestamp_with_time_zone(RequestLogBodies::UpdatedAt))
+                    .foreign_key(
+                        ForeignKey::create()
+                            .name("fk_request_log_bodies_request_log")
+                            .from(RequestLogBodies::Table, RequestLogBodies::RequestLogId)
+                            .to(RequestLogs::Table, RequestLogs::ID)
+                            .on_delete(ForeignKeyAction::Cascade),
+                    )
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_index(
+                Index::create()
+                    .name("uk_request_log_bodies_request_log_id")
+                    .table(RequestLogBodies::Table)
+                    .col(RequestLogBodies::RequestLogId)
+                    .unique()
+                    .if_not_exists()
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_index(
+                Index::create()
+                    .name("uk_request_logs_parent_id")
+                    .table(RequestLogs::Table)
+                    .col(RequestLogs::ParentId)
+                    .unique()
+                    .if_not_exists()
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_index(
+                Index::create()
+                    .name("idx_request_logs_root_created_at")
+                    .table(RequestLogs::Table)
+                    .col(RequestLogs::CreatedAt)
+                    .and_where(Expr::col(RequestLogs::ParentId).is_null())
+                    .if_not_exists()
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_index(
+                Index::create()
+                    .name("idx_request_logs_root_virtual_key_created_at")
+                    .table(RequestLogs::Table)
+                    .col(RequestLogs::VirtualKeyId)
+                    .col(RequestLogs::CreatedAt)
+                    .and_where(Expr::col(RequestLogs::ParentId).is_null())
+                    .if_not_exists()
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_index(
+                Index::create()
+                    .name("idx_request_logs_model")
+                    .table(RequestLogs::Table)
+                    .col(RequestLogs::Model)
+                    .if_not_exists()
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_index(
+                Index::create()
+                    .name("idx_request_logs_upstream_llm_id")
+                    .table(RequestLogs::Table)
+                    .col(RequestLogs::UpstreamLlmId)
+                    .if_not_exists()
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_index(
+                Index::create()
+                    .name("idx_request_logs_router_policy_id")
+                    .table(RequestLogs::Table)
+                    .col(RequestLogs::RouterPolicyId)
+                    .if_not_exists()
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_index(
+                Index::create()
+                    .name("idx_request_logs_status")
+                    .table(RequestLogs::Table)
+                    .col(RequestLogs::Status)
+                    .if_not_exists()
+                    .to_owned(),
+            )
+            .await?;
         Ok(())
     }
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .drop_table(Table::drop().table(RequestLogBodies::Table).to_owned())
+            .await?;
+        manager
+            .drop_table(Table::drop().table(RequestLogs::Table).to_owned())
+            .await?;
         manager
             .drop_table(
                 Table::drop()
@@ -204,6 +472,12 @@ impl MigrationTrait for Migration {
         manager
             .drop_table(Table::drop().table(Settings::Table).to_owned())
             .await?;
+        let mut status_type = Type::drop();
+        status_type.if_exists().name(RequestLogStatus::Type);
+        manager.drop_type(status_type).await?;
+        let mut provider_type = Type::drop();
+        provider_type.if_exists().name(LlmProvider::Type);
+        manager.drop_type(provider_type).await?;
         Ok(())
     }
 }

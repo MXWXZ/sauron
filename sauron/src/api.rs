@@ -96,6 +96,9 @@ pub struct Sauron {
 pub struct TokenCache {
     pub vkid: Option<HyUuid>,
     pub level: UserLevel,
+    /// Name of the virtual key, present for user-level tokens.
+    #[serde(default)]
+    pub vkname: Option<String>,
 }
 
 /// Resolve the real client address.
@@ -264,6 +267,7 @@ impl AuthChecker {
             token: TokenCache {
                 level: UserLevel::Guest,
                 vkid: None,
+                vkname: None,
             },
             extension: req.extensions().get::<Arc<Extension>>().unwrap().to_owned(),
         };

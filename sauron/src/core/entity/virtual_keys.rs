@@ -4,9 +4,10 @@ use actix_cloud_extra::{
     macros::{entity_behavior, entity_id, entity_timestamp},
 };
 use sea_orm::entity::prelude::*;
+use serde::{Deserialize, Serialize};
 
 #[sea_orm::model]
-#[derive(Clone, Debug, PartialEq, Eq, Default, DeriveEntityModel)]
+#[derive(Clone, Debug, PartialEq, Eq, Default, DeriveEntityModel, Serialize, Deserialize)]
 #[sea_orm(table_name = "virtual_keys")]
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]

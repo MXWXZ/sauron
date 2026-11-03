@@ -21,7 +21,7 @@ use crate::{
         Sauron, TRACE_HEADER, TracingMiddleware, error_middleware, get_lang, get_real_ip, new_api,
     },
     cmd::init,
-    core::{cel::CelEngine, setting::service::SettingService},
+    core::{cel::CelEngine, new_gateway_api, setting::service::SettingService},
 };
 
 pub async fn command(cli: &Cli, logger: Option<Logger>) {
@@ -59,6 +59,7 @@ pub async fn command(cli: &Cli, logger: Option<Logger>) {
         let sauron = sauron.clone();
         move || {
             App::new()
+                .configure(build_router(new_gateway_api()))
                 .service(
                     scope("/api")
                         .configure(build_router(new_api()))

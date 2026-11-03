@@ -17,8 +17,7 @@ use crate::{
         route_cache,
         router_policy::{
             RouterPolicyBatchDeleteReqData, RouterPolicyCheckCelReqData, RouterPolicyCreateReqData,
-            RouterPolicyListQuery, RouterPolicyListRespData, RouterPolicyRespData,
-            RouterPolicyUpdateReqData,
+            RouterPolicyListQuery, RouterPolicyListRespData, RouterPolicyUpdateReqData,
             service::{RouterPolicyService, RouterPolicyServiceError, check_cel},
         },
     },
@@ -65,7 +64,7 @@ pub async fn get_router_policy(
         Ok(policy) => policy,
         Err(e) => return error_response(e),
     };
-    finish_data!(RouterPolicyRespData::from(policy));
+    finish_data!(policy);
 }
 
 pub async fn create_router_policy(
@@ -86,7 +85,7 @@ pub async fn create_router_policy(
         "Create router policy"
     );
     let location = format!("/api/router-policies/{}", policy.id);
-    finish_created!(location, RouterPolicyRespData::from(policy));
+    finish_created!(location, policy);
 }
 
 pub async fn update_router_policy(
@@ -109,7 +108,7 @@ pub async fn update_router_policy(
         enable = policy.enable,
         "Update router policy"
     );
-    finish_data!(RouterPolicyRespData::from(policy));
+    finish_data!(policy);
 }
 
 pub async fn check_router_policy_cel(

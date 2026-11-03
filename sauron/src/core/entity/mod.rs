@@ -1,8 +1,10 @@
-use sea_orm::DeriveValueType;
+use sea_orm::FromJsonQueryResult;
 use serde::{Deserialize, Serialize};
 use serde_json::Map;
 use std::collections::BTreeMap;
 
+pub mod request_log_bodies;
+pub mod request_logs;
 pub mod router_policies;
 pub mod settings;
 pub mod upstream_llms;
@@ -20,24 +22,8 @@ pub struct ModelSchema {
     pub extra: Map<String, serde_json::Value>,
 }
 
-/// Model schemas keyed by model id, stored as a JSON object in a string
+/// Model schemas keyed by model id, stored as a JSON object in a `jsonb`
 /// column.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, DeriveValueType)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, FromJsonQueryResult)]
 #[serde(transparent)]
-#[sea_orm(value_type = "String")]
 pub struct ModelSchemas(pub BTreeMap<String, ModelSchema>);
-
-impl std::fmt::Display for ModelSchemas {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let json = serde_json::to_string(self).map_err(|_| std::fmt::Error)?;
-        f.write_str(&json)
-    }
-}
-
-impl std::str::FromStr for ModelSchemas {
-    type Err = serde_json::Error;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        serde_json::from_str(s)
-    }
-}

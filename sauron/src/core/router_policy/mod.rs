@@ -1,5 +1,5 @@
 use actix_cloud::chrono::{DateTime, Utc};
-use actix_cloud_extra::{HyUuid, macros::partial_entity};
+use actix_cloud_extra::HyUuid;
 use serde::{Deserialize, Serialize};
 use validator::Validate;
 
@@ -11,24 +11,6 @@ pub mod service;
 
 /// Maximum length of a router policy name, in characters.
 const MAX_LEN: u64 = 256;
-
-/// Router policy returned to the frontend.
-#[partial_entity(router_policies::Model)]
-#[derive(Debug, Serialize)]
-pub struct RouterPolicyRespData {
-    pub id: HyUuid,
-    pub name: String,
-    pub priority: i32,
-    /// Model schemas supported by the policy.
-    pub model_schema: ModelSchemas,
-    pub condition: String,
-    pub policy: String,
-    pub enable: bool,
-    /// Error of the most recent evaluation, `None` when it succeeded.
-    pub last_error: Option<String>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-}
 
 /// Router policy list item returned to the frontend.
 ///

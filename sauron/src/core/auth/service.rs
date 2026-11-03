@@ -68,6 +68,7 @@ where
         let cache = TokenCache {
             vkid: None,
             level: UserLevel::Admin,
+            vkname: None,
         };
         AuthRepo::set_token(&self.memorydb, &token, &cache, &ttl).await?;
         Ok(SigninRespData { token, expired_at })
@@ -91,6 +92,7 @@ where
         let cache = TokenCache {
             vkid: Some(vkey.id),
             level: UserLevel::User,
+            vkname: Some(vkey.name),
         };
         AuthRepo::set_token(&self.memorydb, token, &cache, &ttl).await?;
         Ok(Some(cache))

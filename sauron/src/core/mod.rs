@@ -1,10 +1,12 @@
 use actix_cloud::{actix_web::web, router::Router};
 
-use crate::api::{new_admin_checker, new_guest_checker};
+use crate::api::{new_admin_checker, new_guest_checker, new_user_checker};
 
 pub mod auth;
 pub mod cel;
 pub mod entity;
+pub mod gateway;
+pub mod request_log;
 pub mod route_cache;
 pub mod router_policy;
 pub mod setting;
@@ -28,6 +30,21 @@ pub fn new_api() -> Vec<Router> {
         Router {
             path: "/settings".into(),
             route: web::put().to(setting::api::update_settings),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/request-logs".into(),
+            route: web::get().to(request_log::api::get_request_logs),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/request-logs".into(),
+            route: web::delete().to(request_log::api::delete_request_logs),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/request-logs/{id}".into(),
+            route: web::get().to(request_log::api::get_request_log),
             checker: admin.clone(),
         },
         Router {
@@ -149,6 +166,24 @@ pub fn new_api() -> Vec<Router> {
             path: "/virtual-keys/{id}".into(),
             route: web::delete().to(virtual_key::api::delete_virtual_key),
             checker: admin,
+        },
+    ]
+}
+
+/// Gateway routes mounted at the application root, authenticated by virtual
+/// keys.
+pub fn new_gateway_api() -> Vec<Router> {
+    let user = new_user_checker();
+    vec![
+        Router {
+            path: "/openai/models".into(),
+            route: web::get().to(gateway::api::list_models),
+            checker: user.clone(),
+        },
+        Router {
+            path: "/anthropic/models".into(),
+            route: web::get().to(gateway::api::list_models),
+            checker: user,
         },
     ]
 }

@@ -18,8 +18,7 @@ use crate::{
         router_policy::{RouterPolicyListQuery, RouterPolicyListRespData},
         virtual_key::{
             VirtualKeyBatchDeleteReqData, VirtualKeyCreateReqData, VirtualKeyListQuery,
-            VirtualKeyRespData, VirtualKeyRouterPolicyIdsReqData, VirtualKeyUpdateReqData,
-            invalidate_caches,
+            VirtualKeyRouterPolicyIdsReqData, VirtualKeyUpdateReqData, invalidate_caches,
             service::{VirtualKeyService, VirtualKeyServiceError},
         },
     },
@@ -51,12 +50,7 @@ pub async fn get_virtual_keys(
     let (data, total) = VirtualKeyService::new(&sauron.db.conn)
         .list(filter.into_inner(), pagination.into_inner())
         .await?;
-    finish_data!(PageData::new((
-        data.into_iter()
-            .map(VirtualKeyRespData::from)
-            .collect::<Vec<_>>(),
-        total
-    )));
+    finish_data!(PageData::new((data, total)));
 }
 
 pub async fn get_virtual_key(path: Path<HyUuid>, sauron: Data<Sauron>) -> RspResult<JsonResponse> {
@@ -64,7 +58,7 @@ pub async fn get_virtual_key(path: Path<HyUuid>, sauron: Data<Sauron>) -> RspRes
         Ok(vkey) => vkey,
         Err(e) => return error_response(e),
     };
-    finish_data!(VirtualKeyRespData::from(vkey));
+    finish_data!(vkey);
 }
 
 pub async fn create_virtual_key(
@@ -87,7 +81,7 @@ pub async fn create_virtual_key(
         "Create virtual key"
     );
     let location = format!("/api/virtual-keys/{}", vkey.id);
-    finish_created!(location, VirtualKeyRespData::from(vkey));
+    finish_created!(location, vkey);
 }
 
 pub async fn update_virtual_key(
@@ -114,7 +108,7 @@ pub async fn update_virtual_key(
         enable = vkey.enable,
         "Update virtual key"
     );
-    finish_data!(VirtualKeyRespData::from(vkey));
+    finish_data!(vkey);
 }
 
 pub async fn batch_delete_virtual_keys(

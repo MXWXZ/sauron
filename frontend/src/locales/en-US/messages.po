@@ -54,7 +54,7 @@ msgstr "Add router policies"
 msgid "Add selected"
 msgstr "Add selected"
 
-#: src/pages/settings/settings-form.tsx:178
+#: src/pages/settings/settings-form.tsx:297
 msgid "All users have been signed out."
 msgstr "All users have been signed out."
 
@@ -99,7 +99,7 @@ msgstr "Back to home"
 msgid "Base URL"
 msgstr "Base URL"
 
-#: src/pages/settings/settings-form.tsx:177
+#: src/pages/settings/settings-form.tsx:296
 msgid "Cache cleared"
 msgstr "Cache cleared"
 
@@ -118,7 +118,7 @@ msgstr "Cache cleared"
 msgid "Cancel"
 msgstr "Cancel"
 
-#: src/pages/settings/settings-form.tsx:255
+#: src/pages/settings/settings-form.tsx:374
 msgid "CEL cache size"
 msgstr "CEL cache size"
 
@@ -134,7 +134,7 @@ msgstr "CEL expression is valid"
 msgid "Checking CEL expression"
 msgstr "Checking CEL expression"
 
-#: src/pages/settings/settings-form.tsx:218
+#: src/pages/settings/settings-form.tsx:337
 msgid "Clear all caches?"
 msgstr "Clear all caches?"
 
@@ -142,9 +142,9 @@ msgstr "Clear all caches?"
 msgid "Clear all models"
 msgstr "Clear all models"
 
-#: src/pages/settings/settings-form.tsx:196
-#: src/pages/settings/settings-form.tsx:211
-#: src/pages/settings/settings-form.tsx:220
+#: src/pages/settings/settings-form.tsx:315
+#: src/pages/settings/settings-form.tsx:330
+#: src/pages/settings/settings-form.tsx:339
 msgid "Clear cache"
 msgstr "Clear cache"
 
@@ -204,13 +204,17 @@ msgstr "Create"
 msgid "Created At"
 msgstr "Created At"
 
-#: src/pages/settings/settings-form.tsx:190
+#: src/pages/settings/settings-form.tsx:309
 msgid "Danger zone"
 msgstr "Danger zone"
 
 #: src/layouts/nav.ts:23
 msgid "Dashboard"
 msgstr "Dashboard"
+
+#: src/pages/settings/settings-form.tsx:47
+msgid "days"
+msgstr "days"
 
 #: src/pages/router-policy/batch-delete-dialog.tsx:42
 #: src/pages/router-policy/delete-dialog.tsx:39
@@ -373,11 +377,15 @@ msgstr "Enter a non-negative integer."
 msgid "Enter a signed 32-bit integer."
 msgstr "Enter a signed 32-bit integer."
 
-#: src/pages/settings/settings-form.tsx:266
+#: src/pages/settings/settings-form.tsx:385
 msgid "Enter a whole number of at least {MIN_MAX_CEL_ITEMS}."
 msgstr "Enter a whole number of at least {MIN_MAX_CEL_ITEMS}."
 
-#: src/pages/settings/settings-form.tsx:246
+#: src/pages/settings/settings-form.tsx:413
+msgid "Enter a whole number of at least {MIN_SESSION_TTL} seconds."
+msgstr "Enter a whole number of at least {MIN_SESSION_TTL} seconds."
+
+#: src/pages/settings/settings-form.tsx:365
 msgid "Enter a whole number of at least {MIN_TOKEN_TTL} seconds."
 msgstr "Enter a whole number of at least {MIN_TOKEN_TTL} seconds."
 
@@ -432,11 +440,19 @@ msgstr "Hide key"
 msgid "Hide password"
 msgstr "Hide password"
 
-#: src/pages/settings/settings-form.tsx:240
+#: src/pages/settings/settings-form.tsx:46
+msgid "hours"
+msgstr "hours"
+
+#: src/pages/settings/settings-form.tsx:359
 msgid "How long a login token stays valid."
 msgstr "How long a login token stays valid."
 
-#: src/pages/settings/settings-form.tsx:257
+#: src/pages/settings/settings-form.tsx:404
+msgid "How long an upstream route stays sticky for a session."
+msgstr "How long an upstream route stays sticky for a session."
+
+#: src/pages/settings/settings-form.tsx:376
 msgid "How many compiled CEL programs are kept in the cache."
 msgstr "How many compiled CEL programs are kept in the cache."
 
@@ -455,13 +471,17 @@ msgstr "Insert"
 msgid "Invalid JSON."
 msgstr "Invalid JSON."
 
-#: src/pages/settings/settings-form.tsx:199
+#: src/pages/settings/settings-form.tsx:318
 msgid "Invalidate every cached value, including all login tokens."
 msgstr "Invalidate every cached value, including all login tokens."
 
-#: src/pages/settings/settings-form.tsx:261
+#: src/pages/settings/settings-form.tsx:380
 msgid "items"
 msgstr "items"
+
+#: src/pages/settings/settings-form.tsx:395
+msgid "Keep the raw request content in the request logs."
+msgstr "Keep the raw request content in the request logs."
 
 #: src/pages/router-policy/quick-add.tsx:652
 msgid "key"
@@ -489,11 +509,15 @@ msgstr "LLM test succeeded"
 msgid "Loading..."
 msgstr "Loading..."
 
+#: src/pages/settings/settings-form.tsx:393
+msgid "Log request data"
+msgstr "Log request data"
+
 #: src/pages/login/login-form.tsx:124
 msgid "Login"
 msgstr "Login"
 
-#: src/pages/settings/settings-form.tsx:239
+#: src/pages/settings/settings-form.tsx:358
 msgid "Login token TTL"
 msgstr "Login token TTL"
 
@@ -504,6 +528,10 @@ msgstr "Lower values have a higher priority."
 #: src/components/model-schema/model-schema-dialog.tsx:379
 msgid "Max Output Tokens"
 msgstr "Max Output Tokens"
+
+#: src/pages/settings/settings-form.tsx:45
+msgid "minutes"
+msgstr "minutes"
 
 #: src/components/model-schema/model-schema-field.tsx:76
 #: src/pages/router-policy/index.tsx:404
@@ -627,7 +655,7 @@ msgstr "Page not found"
 msgid "Page number"
 msgstr "Page number"
 
-#: src/pages/settings/settings-form.tsx:234
+#: src/pages/settings/settings-form.tsx:353
 msgid "Parameter settings"
 msgstr "Parameter settings"
 
@@ -775,7 +803,7 @@ msgstr "Router policy removed from this virtual key"
 #: src/components/model-schema/model-schema-dialog.tsx:443
 #: src/pages/router-policy/edit-dialog.tsx:131
 #: src/pages/router-policy/option-picker-dialog.tsx:91
-#: src/pages/settings/settings-form.tsx:152
+#: src/pages/settings/settings-form.tsx:234
 #: src/pages/upstream-llm/edit-dialog.tsx:132
 #: src/pages/virtual-keys/edit-dialog.tsx:113
 msgid "Save"
@@ -816,7 +844,7 @@ msgstr "Search models"
 msgid "Search router policies"
 msgstr "Search router policies"
 
-#: src/pages/settings/settings-form.tsx:241
+#: src/pages/settings/settings-form.tsx:44
 msgid "seconds"
 msgstr "seconds"
 
@@ -850,6 +878,10 @@ msgstr "Select models"
 #: src/lib/api.ts:151
 msgid "Session expired, please sign in again"
 msgstr "Session expired, please sign in again"
+
+#: src/pages/settings/settings-form.tsx:402
+msgid "Session TTL"
+msgstr "Session TTL"
 
 #: src/layouts/nav.ts:43
 msgid "Setting"
@@ -907,7 +939,7 @@ msgstr "The page you're looking for doesn't exist."
 msgid "The provider returned no model entries."
 msgstr "The provider returned no model entries."
 
-#: src/pages/settings/settings-form.tsx:219
+#: src/pages/settings/settings-form.tsx:338
 msgid "This clears every cached value, including login tokens. All users, including you, will be signed out immediately."
 msgstr "This clears every cached value, including login tokens. All users, including you, will be signed out immediately."
 
@@ -943,6 +975,10 @@ msgstr "Triggered when the value is true."
 #: src/lib/api.ts:161
 msgid "Unexpected server response"
 msgstr "Unexpected server response"
+
+#: src/pages/settings/settings-form.tsx:214
+msgid "Unit"
+msgstr "Unit"
 
 #: src/components/status-cell.tsx:22
 msgid "Unknown"

@@ -158,6 +158,19 @@ where
             .map_err(UpstreamLlmServiceError::from_update_err)
     }
 
+    /// Store `last_error` of upstream LLM `id` without touching the route
+    /// cache.
+    pub async fn set_last_error(
+        &self,
+        id: HyUuid,
+        last_error: Option<String>,
+    ) -> Result<(), UpstreamLlmServiceError> {
+        UpstreamLlmRepo::update_last_error(self.db, id, last_error)
+            .await
+            .map_err(UpstreamLlmServiceError::from_update_err)?;
+        Ok(())
+    }
+
     /// Delete upstream LLM `id`, return the deleted model.
     pub async fn delete(
         &self,
