@@ -25,6 +25,7 @@ export function ModelSchemaField({
   required = false,
   emptyLabel,
   actions,
+  actionsFirst = false,
   help,
 }: {
   id: string
@@ -36,8 +37,10 @@ export function ModelSchemaField({
   required?: boolean
   /** Placeholder shown while the schema is empty. */
   emptyLabel: ReactNode
-  /** Extra controls on the label row, rendered after New. */
+  /** Extra controls on the label row, rendered after New by default. */
   actions?: ReactNode
+  /** Render `actions` before New, so New sits on the right. */
+  actionsFirst?: boolean
   /** Help control shown next to the field label. */
   help?: ReactNode
 }) {
@@ -78,6 +81,7 @@ export function ModelSchemaField({
             </span>
           </FieldTitle>
           <div className="flex items-center gap-2">
+            {actionsFirst && actions}
             <Button
               type="button"
               variant="outline"
@@ -87,7 +91,7 @@ export function ModelSchemaField({
               <Plus />
               <Trans>New</Trans>
             </Button>
-            {actions}
+            {!actionsFirst && actions}
           </div>
         </div>
         <InputGroup

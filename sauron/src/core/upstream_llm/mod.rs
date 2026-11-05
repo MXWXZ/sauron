@@ -55,7 +55,7 @@ impl From<upstream_llms::Model> for UpstreamLlmListRespData {
 /// Optional filters accepted by `GET /upstream-llms`.
 #[derive(Debug, Validate, Deserialize)]
 pub struct UpstreamLlmListQuery {
-    /// Substring matched against the upstream LLM name.
+    /// Case-insensitive substring matched against the upstream LLM name.
     pub q: Option<String>,
     /// Keep only upstream LLMs whose provider matches any of the given
     /// `provider[]` parameters, e.g.

@@ -4,7 +4,7 @@ use actix_cloud::{
 };
 use actix_cloud_extra::{
     HyUuid,
-    api::{Condition, IntoExpr as _, PaginationParam},
+    api::{Condition, PaginationParam},
 };
 use rig::{
     AgentBuilder,
@@ -13,6 +13,7 @@ use rig::{
 use sea_orm::{ConnectionTrait, DbErr, Order, SqlErr, prelude::*};
 
 use crate::core::{
+    IlikeExpr as _,
     entity::upstream_llms,
     upstream_llm::{
         TEST_EXPECTED, UpstreamLlmCreateReqData, UpstreamLlmListQuery, UpstreamLlmUpdateReqData,
@@ -58,11 +59,12 @@ where
 
     /// List upstream LLMs, newest first by default, one page at a time.
     ///
-    /// When `q` is set, only upstreams whose name contains it are kept. When
-    /// `provider` is set, only upstreams with a matching provider are kept.
-    /// When `enable` is set, only upstreams whose enable state is in the list
-    /// are kept. `sort` accepts `created_at`/`+created_at` (ascending) or
-    /// `-created_at` (descending); unknown values are ignored.
+    /// When `q` is set, only upstreams whose name contains it
+    /// case-insensitively are kept. When `provider` is set, only upstreams
+    /// with a matching provider are kept. When `enable` is set, only upstreams
+    /// whose enable state is in the list are kept. `sort` accepts
+    /// `created_at`/`+created_at` (ascending) or `-created_at` (descending);
+    /// unknown values are ignored.
     pub async fn list(
         &self,
         filter: UpstreamLlmListQuery,
@@ -78,7 +80,7 @@ where
             .add_option(
                 q.as_ref()
                     .filter(|q| !q.is_empty())
-                    .map(|q| q.like_expr(upstream_llms::Column::Name)),
+                    .map(|q| q.ilike_expr(upstream_llms::Column::Name)),
             )
             .add_option(provider.map(|provider| upstream_llms::Column::Provider.is_in(provider)))
             .add_option(enable.map(|enable| upstream_llms::Column::Enable.is_in(enable)))

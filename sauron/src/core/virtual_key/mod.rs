@@ -33,7 +33,7 @@ const VIRTUAL_KEY_PREFIX: &str = "sk-dl-";
 /// Optional filters accepted by `GET /virtual-keys`.
 #[derive(Debug, Validate, Deserialize)]
 pub struct VirtualKeyListQuery {
-    /// Substring matched against the virtual key name.
+    /// Case-insensitive substring matched against the virtual key name.
     pub q: Option<String>,
     /// Keep only keys whose enable state matches any of the given
     /// `enable[]` parameters, e.g. `?enable[]=true&enable[]=false`.

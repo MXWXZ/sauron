@@ -78,7 +78,7 @@ function CurrentPageInput({
           if (e.key === "Enter") commit()
           else if (e.key === "Escape") setEditing(false)
         }}
-        className="h-8 w-12 text-center"
+        className="h-8 w-8 px-0 text-center"
       />
     )
   }
@@ -96,6 +96,9 @@ function CurrentPageInput({
   )
 }
 
+/** Fixed page size used by compact (dialog) pagination. */
+export const DIALOG_PAGE_SIZE = 10
+
 export function PaginationControl({
   page,
   size,
@@ -103,86 +106,115 @@ export function PaginationControl({
   maxPageSize,
   onPageChange,
   onSizeChange,
+  compact = false,
 }: {
   page: number
   size: number
   total: number
-  /** Backend bound, so the largest size option cannot drift from the API. */
-  maxPageSize: number
+  /** Backend bound for the size options; required when not compact. */
+  maxPageSize?: number
   onPageChange: (page: number) => void
-  onSizeChange: (size: number) => void
+  /** Called when the page size changes; only used while the selector shows. */
+  onSizeChange?: (size: number) => void
+  /**
+   * Dialog mode: fixed page size, no size selector, and only Previous/Next
+   * around an editable "current / total" indicator.
+   */
+  compact?: boolean
 }) {
   const { i18n } = useLingui()
   const totalPages = Math.max(1, Math.ceil(total / size))
-  const sizeOptions = [...new Set([5, 10, 50, maxPageSize])].sort(
-    (a, b) => a - b
-  )
+  const sizeOptions = compact
+    ? []
+    : [...new Set([5, 10, 50, maxPageSize ?? size])].sort((a, b) => a - b)
   // One formatter per locale instead of one per render.
   const totalFormat = useMemo(
     () => new Intl.NumberFormat(i18n.locale),
     [i18n.locale]
   )
 
+  /** The active page, editable in place; reused by both layouts. */
+  function currentPageItem(key?: number) {
+    return (
+      <PaginationItem key={key}>
+        <CurrentPageInput
+          page={page}
+          totalPages={totalPages}
+          onPageChange={onPageChange}
+        />
+      </PaginationItem>
+    )
+  }
+
   return (
     <div className="flex items-center justify-between">
       <div className="flex items-center gap-2 text-sm whitespace-nowrap">
-        {i18n._(msg`Per page`)}
-        <Select
-          value={String(size)}
-          onValueChange={(v) => onSizeChange(Number(v))}
-        >
-          <SelectTrigger className="h-8 w-[70px]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {sizeOptions.map((s) => (
-              <SelectItem key={s} value={String(s)}>
-                {s}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <span aria-hidden>|</span>
+        {!compact && (
+          <>
+            {i18n._(msg`Per page`)}
+            <Select
+              value={String(size)}
+              onValueChange={(v) => onSizeChange?.(Number(v))}
+            >
+              <SelectTrigger className="h-8 w-[70px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {sizeOptions.map((s) => (
+                  <SelectItem key={s} value={String(s)}>
+                    {s}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <span aria-hidden>|</span>
+          </>
+        )}
         <Trans>Total {totalFormat.format(total)}</Trans>
       </div>
       <Pagination className="mx-0 w-auto">
         <PaginationContent>
           <PaginationItem>
             <PaginationPrevious
-              text={i18n._(msg`Previous page`)}
+              text={i18n._(msg`Previous`)}
               onClick={() => page > 1 && onPageChange(page - 1)}
               className={
                 page === 1 ? "pointer-events-none opacity-50" : "cursor-pointer"
               }
             />
           </PaginationItem>
-          {getPageNumbers(page, totalPages).map((p, i) =>
-            p === "ellipsis" ? (
-              <PaginationItem key={`e${i}`}>
-                <PaginationEllipsis />
+          {compact ? (
+            <>
+              {currentPageItem()}
+              <PaginationItem>
+                <span className="px-1 text-sm text-muted-foreground">
+                  / {totalPages}
+                </span>
               </PaginationItem>
-            ) : p === page ? (
-              <PaginationItem key={p}>
-                <CurrentPageInput
-                  page={page}
-                  totalPages={totalPages}
-                  onPageChange={onPageChange}
-                />
-              </PaginationItem>
-            ) : (
-              <PaginationItem key={p}>
-                <PaginationLink
-                  onClick={() => onPageChange(p)}
-                  className="cursor-pointer"
-                >
-                  {p}
-                </PaginationLink>
-              </PaginationItem>
+            </>
+          ) : (
+            getPageNumbers(page, totalPages).map((p, i) =>
+              p === "ellipsis" ? (
+                <PaginationItem key={`e${i}`}>
+                  <PaginationEllipsis />
+                </PaginationItem>
+              ) : p === page ? (
+                currentPageItem(p)
+              ) : (
+                <PaginationItem key={p}>
+                  <PaginationLink
+                    onClick={() => onPageChange(p)}
+                    className="cursor-pointer"
+                  >
+                    {p}
+                  </PaginationLink>
+                </PaginationItem>
+              )
             )
           )}
           <PaginationItem>
             <PaginationNext
-              text={i18n._(msg`Next page`)}
+              text={i18n._(msg`Next`)}
               onClick={() => page < totalPages && onPageChange(page + 1)}
               className={
                 page >= totalPages

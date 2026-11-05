@@ -23,6 +23,11 @@ msgstr "\"max_output_tokens\" must be a non-negative integer."
 msgid "\"name\" must be a string."
 msgstr "\"name\" must be a string."
 
+#. placeholder {0}: llm.models.length
+#: src/pages/router-policy/import-schema-button.tsx:209
+msgid "{0, plural, one {# model} other {# models}}"
+msgstr "{0, plural, one {# model} other {# models}}"
+
 #: src/pages/router-policy/quick-add.tsx:311
 msgid "{selectedCount} selected"
 msgstr "{selectedCount} selected"
@@ -37,7 +42,7 @@ msgstr "A model with this ID already exists."
 msgid "Actions"
 msgstr "Actions"
 
-#: src/pages/virtual-keys/policies-dialog.tsx:211
+#: src/pages/virtual-keys/policies-dialog.tsx:221
 msgid "Add"
 msgstr "Add"
 
@@ -45,12 +50,12 @@ msgstr "Add"
 msgid "Add \"{option}\""
 msgstr "Add \"{option}\""
 
-#: src/pages/virtual-keys/add-policies-dialog.tsx:135
+#: src/pages/virtual-keys/add-policies-dialog.tsx:137
 msgid "Add router policies"
 msgstr "Add router policies"
 
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:126
-#: src/pages/virtual-keys/add-policies-dialog.tsx:243
+#: src/pages/virtual-keys/add-policies-dialog.tsx:241
 msgid "Add selected"
 msgstr "Add selected"
 
@@ -78,7 +83,7 @@ msgstr "Are you sure you want to delete the upstream LLM \"{0}\"? This action ca
 msgid "Are you sure you want to delete the virtual key \"{0}\"? This action cannot be undone."
 msgstr "Are you sure you want to delete the virtual key \"{0}\"? This action cannot be undone."
 
-#: src/pages/virtual-keys/add-policies-dialog.tsx:214
+#: src/pages/virtual-keys/add-policies-dialog.tsx:216
 msgid "Authorized"
 msgstr "Authorized"
 
@@ -107,12 +112,13 @@ msgstr "Cache cleared"
 #: src/components/model-schema/model-schema-dialog.tsx:437
 #: src/pages/router-policy/create-dialog.tsx:86
 #: src/pages/router-policy/edit-dialog.tsx:127
+#: src/pages/router-policy/import-schema-button.tsx:241
 #: src/pages/router-policy/option-picker-dialog.tsx:88
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:123
 #: src/pages/upstream-llm/create-dialog.tsx:85
 #: src/pages/upstream-llm/edit-dialog.tsx:128
 #: src/pages/upstream-llm/test-dialog.tsx:128
-#: src/pages/virtual-keys/add-policies-dialog.tsx:236
+#: src/pages/virtual-keys/add-policies-dialog.tsx:234
 #: src/pages/virtual-keys/create-dialog.tsx:104
 #: src/pages/virtual-keys/edit-dialog.tsx:109
 msgid "Cancel"
@@ -122,15 +128,15 @@ msgstr "Cancel"
 msgid "CEL cache size"
 msgstr "CEL cache size"
 
-#: src/pages/router-policy/fields.tsx:210
+#: src/pages/router-policy/fields.tsx:211
 msgid "CEL expression"
 msgstr "CEL expression"
 
-#: src/pages/router-policy/fields.tsx:165
+#: src/pages/router-policy/fields.tsx:166
 msgid "CEL expression is valid"
 msgstr "CEL expression is valid"
 
-#: src/pages/router-policy/fields.tsx:164
+#: src/pages/router-policy/fields.tsx:165
 msgid "Checking CEL expression"
 msgstr "Checking CEL expression"
 
@@ -138,7 +144,7 @@ msgstr "Checking CEL expression"
 msgid "Clear all caches?"
 msgstr "Clear all caches?"
 
-#: src/components/model-schema/model-schema-field.tsx:113
+#: src/components/model-schema/model-schema-field.tsx:117
 msgid "Clear all models"
 msgstr "Clear all models"
 
@@ -300,8 +306,8 @@ msgstr "Disable virtual key"
 #: src/components/enabled-filter.tsx:22
 #: src/pages/router-policy/view-dialog.tsx:84
 #: src/pages/upstream-llm/view-dialog.tsx:107
-#: src/pages/virtual-keys/add-policies-dialog.tsx:211
-#: src/pages/virtual-keys/policies-dialog.tsx:314
+#: src/pages/virtual-keys/add-policies-dialog.tsx:213
+#: src/pages/virtual-keys/policies-dialog.tsx:324
 #: src/pages/virtual-keys/view-dialog.tsx:79
 msgid "Disabled"
 msgstr "Disabled"
@@ -357,12 +363,12 @@ msgstr "Edit virtual key"
 #: src/pages/upstream-llm/index.tsx:547
 #: src/pages/upstream-llm/view-dialog.tsx:105
 #: src/pages/upstream-llm/view-dialog.tsx:107
-#: src/pages/virtual-keys/add-policies-dialog.tsx:187
-#: src/pages/virtual-keys/add-policies-dialog.tsx:211
+#: src/pages/virtual-keys/add-policies-dialog.tsx:189
+#: src/pages/virtual-keys/add-policies-dialog.tsx:213
 #: src/pages/virtual-keys/index.tsx:421
 #: src/pages/virtual-keys/index.tsx:496
-#: src/pages/virtual-keys/policies-dialog.tsx:245
-#: src/pages/virtual-keys/policies-dialog.tsx:314
+#: src/pages/virtual-keys/policies-dialog.tsx:255
+#: src/pages/virtual-keys/policies-dialog.tsx:324
 #: src/pages/virtual-keys/view-dialog.tsx:77
 #: src/pages/virtual-keys/view-dialog.tsx:79
 msgid "Enabled"
@@ -394,8 +400,8 @@ msgid "Failed to fetch models"
 msgstr "Failed to fetch models"
 
 #: src/pages/router-policy/index.tsx:452
-#: src/pages/virtual-keys/add-policies-dialog.tsx:158
-#: src/pages/virtual-keys/policies-dialog.tsx:261
+#: src/pages/virtual-keys/add-policies-dialog.tsx:160
+#: src/pages/virtual-keys/policies-dialog.tsx:271
 msgid "Failed to load router policies."
 msgstr "Failed to load router policies."
 
@@ -403,6 +409,7 @@ msgstr "Failed to load router policies."
 msgid "Failed to load settings."
 msgstr "Failed to load settings."
 
+#: src/pages/router-policy/import-schema-button.tsx:170
 #: src/pages/upstream-llm/index.tsx:490
 msgid "Failed to load upstream LLMs."
 msgstr "Failed to load upstream LLMs."
@@ -463,6 +470,15 @@ msgstr "How many compiled CEL programs are kept in the cache."
 msgid "ID"
 msgstr "ID"
 
+#: src/pages/router-policy/import-schema-button.tsx:63
+#: src/pages/router-policy/import-schema-button.tsx:252
+msgid "Import"
+msgstr "Import"
+
+#: src/pages/router-policy/import-schema-button.tsx:147
+msgid "Import model schema"
+msgstr "Import model schema"
+
 #: src/pages/router-policy/quick-add.tsx:561
 msgid "Insert"
 msgstr "Insert"
@@ -501,11 +517,12 @@ msgstr "LLM test in progress"
 msgid "LLM test succeeded"
 msgstr "LLM test succeeded"
 
+#: src/pages/router-policy/import-schema-button.tsx:166
 #: src/pages/router-policy/index.tsx:448
 #: src/pages/upstream-llm/index.tsx:486
-#: src/pages/virtual-keys/add-policies-dialog.tsx:154
+#: src/pages/virtual-keys/add-policies-dialog.tsx:156
 #: src/pages/virtual-keys/index.tsx:439
-#: src/pages/virtual-keys/policies-dialog.tsx:257
+#: src/pages/virtual-keys/policies-dialog.tsx:267
 msgid "Loading..."
 msgstr "Loading..."
 
@@ -533,14 +550,14 @@ msgstr "Max Output Tokens"
 msgid "minutes"
 msgstr "minutes"
 
-#: src/components/model-schema/model-schema-field.tsx:76
+#: src/components/model-schema/model-schema-field.tsx:79
 #: src/pages/router-policy/index.tsx:404
 #: src/pages/router-policy/model-hint.tsx:12
 #: src/pages/router-policy/view-dialog.tsx:66
 #: src/pages/upstream-llm/index.tsx:442
 #: src/pages/upstream-llm/test-dialog.tsx:93
 #: src/pages/upstream-llm/view-dialog.tsx:99
-#: src/pages/virtual-keys/policies-dialog.tsx:239
+#: src/pages/virtual-keys/policies-dialog.tsx:249
 msgid "Model"
 msgstr "Model"
 
@@ -548,6 +565,10 @@ msgstr "Model"
 #: src/pages/router-policy/quick-add.tsx:299
 msgid "Model name"
 msgstr "Model name"
+
+#: src/pages/router-policy/import-schema-button.tsx:127
+msgid "Model schema imported"
+msgstr "Model schema imported"
 
 #: src/pages/upstream-llm/fields.tsx:199
 msgid "Model URL:"
@@ -558,7 +579,7 @@ msgid "More not shown"
 msgstr "More not shown"
 
 #: src/components/model-schema/model-schema-dialog.tsx:347
-#: src/pages/router-policy/fields.tsx:236
+#: src/pages/router-policy/fields.tsx:243
 #: src/pages/router-policy/index.tsx:373
 #: src/pages/router-policy/view-dialog.tsx:62
 #: src/pages/upstream-llm/fields.tsx:144
@@ -567,7 +588,7 @@ msgstr "More not shown"
 #: src/pages/virtual-keys/create-dialog.tsx:73
 #: src/pages/virtual-keys/edit-dialog.tsx:91
 #: src/pages/virtual-keys/index.tsx:407
-#: src/pages/virtual-keys/policies-dialog.tsx:233
+#: src/pages/virtual-keys/policies-dialog.tsx:243
 #: src/pages/virtual-keys/view-dialog.tsx:67
 msgid "Name"
 msgstr "Name"
@@ -576,7 +597,7 @@ msgstr "Name"
 msgid "Network error, please try again"
 msgstr "Network error, please try again"
 
-#: src/components/model-schema/model-schema-field.tsx:88
+#: src/components/model-schema/model-schema-field.tsx:92
 #: src/pages/router-policy/index.tsx:350
 #: src/pages/upstream-llm/index.tsx:413
 #: src/pages/virtual-keys/index.tsx:384
@@ -599,9 +620,9 @@ msgstr "New upstream LLM"
 msgid "New virtual key"
 msgstr "New virtual key"
 
-#: src/components/pagination-control.tsx:185
-msgid "Next page"
-msgstr "Next page"
+#: src/components/pagination-control.tsx:217
+msgid "Next"
+msgstr "Next"
 
 #: src/pages/router-policy/index.tsx:463
 #: src/pages/upstream-llm/index.tsx:501
@@ -611,7 +632,7 @@ msgstr "No data"
 
 #: src/components/model-schema/model-badge-cell.tsx:184
 #: src/components/model-schema/model-summary.tsx:10
-#: src/pages/router-policy/fields.tsx:259
+#: src/pages/router-policy/fields.tsx:264
 msgid "No models"
 msgstr "No models"
 
@@ -623,13 +644,17 @@ msgstr "No models fetched yet"
 msgid "No models found"
 msgstr "No models found"
 
-#: src/pages/virtual-keys/policies-dialog.tsx:272
+#: src/pages/virtual-keys/policies-dialog.tsx:282
 msgid "No router policies authorized."
 msgstr "No router policies authorized."
 
-#: src/pages/virtual-keys/add-policies-dialog.tsx:169
+#: src/pages/virtual-keys/add-policies-dialog.tsx:171
 msgid "No router policies found"
 msgstr "No router policies found"
+
+#: src/pages/router-policy/import-schema-button.tsx:181
+msgid "No upstream LLMs found"
+msgstr "No upstream LLMs found"
 
 #: src/components/status-cell.tsx:22
 msgid "Normal"
@@ -663,7 +688,7 @@ msgstr "Parameter settings"
 msgid "Password"
 msgstr "Password"
 
-#: src/components/pagination-control.tsx:129
+#: src/components/pagination-control.tsx:154
 msgid "Per page"
 msgstr "Per page"
 
@@ -673,17 +698,17 @@ msgstr "Per page"
 msgid "Policy"
 msgstr "Policy"
 
-#: src/components/pagination-control.tsx:152
-msgid "Previous page"
-msgstr "Previous page"
+#: src/components/pagination-control.tsx:179
+msgid "Previous"
+msgstr "Previous"
 
 #: src/components/priority-field.tsx:28
 #: src/components/priority-field.tsx:29
 #: src/pages/router-policy/index.tsx:386
 #: src/pages/router-policy/view-dialog.tsx:63
-#: src/pages/virtual-keys/add-policies-dialog.tsx:184
+#: src/pages/virtual-keys/add-policies-dialog.tsx:186
 #: src/pages/virtual-keys/index.tsx:411
-#: src/pages/virtual-keys/policies-dialog.tsx:236
+#: src/pages/virtual-keys/policies-dialog.tsx:246
 #: src/pages/virtual-keys/view-dialog.tsx:68
 msgid "Priority"
 msgstr "Priority"
@@ -713,14 +738,14 @@ msgstr "Regular expression"
 msgid "reject: returns 403."
 msgstr "reject: returns 403."
 
-#: src/pages/virtual-keys/policies-dialog.tsx:249
-#: src/pages/virtual-keys/policies-dialog.tsx:320
-#: src/pages/virtual-keys/policies-dialog.tsx:361
-#: src/pages/virtual-keys/policies-dialog.tsx:372
+#: src/pages/virtual-keys/policies-dialog.tsx:259
+#: src/pages/virtual-keys/policies-dialog.tsx:330
+#: src/pages/virtual-keys/policies-dialog.tsx:366
+#: src/pages/virtual-keys/policies-dialog.tsx:377
 msgid "Remove"
 msgstr "Remove"
 
-#: src/pages/virtual-keys/policies-dialog.tsx:206
+#: src/pages/virtual-keys/policies-dialog.tsx:216
 msgid "Remove ({selectedCount})"
 msgstr "Remove ({selectedCount})"
 
@@ -732,11 +757,11 @@ msgstr "Remove {model}"
 msgid "Remove filter"
 msgstr "Remove filter"
 
-#: src/pages/virtual-keys/policies-dialog.tsx:359
+#: src/pages/virtual-keys/policies-dialog.tsx:364
 msgid "Remove router policy"
 msgstr "Remove router policy"
 
-#: src/pages/virtual-keys/policies-dialog.tsx:370
+#: src/pages/virtual-keys/policies-dialog.tsx:375
 msgid "Remove selected router policies"
 msgstr "Remove selected router policies"
 
@@ -750,12 +775,13 @@ msgstr "Request failed"
 msgid "Request failed with status {status}"
 msgstr "Request failed with status {status}"
 
+#: src/pages/router-policy/import-schema-button.tsx:176
 #: src/pages/router-policy/index.tsx:458
 #: src/pages/settings/index.tsx:33
 #: src/pages/upstream-llm/index.tsx:496
-#: src/pages/virtual-keys/add-policies-dialog.tsx:164
+#: src/pages/virtual-keys/add-policies-dialog.tsx:166
 #: src/pages/virtual-keys/index.tsx:449
-#: src/pages/virtual-keys/policies-dialog.tsx:267
+#: src/pages/virtual-keys/policies-dialog.tsx:277
 msgid "Retry"
 msgstr "Retry"
 
@@ -763,7 +789,7 @@ msgstr "Retry"
 msgid "Router policies"
 msgstr "Router policies"
 
-#: src/pages/virtual-keys/add-policies-dialog.tsx:112
+#: src/pages/virtual-keys/add-policies-dialog.tsx:114
 msgid "Router policies added"
 msgstr "Router policies added"
 
@@ -772,11 +798,11 @@ msgid "Router policies deleted"
 msgstr "Router policies deleted"
 
 #. placeholder {0}: vk.name
-#: src/pages/virtual-keys/policies-dialog.tsx:179
+#: src/pages/virtual-keys/policies-dialog.tsx:189
 msgid "Router policies of \"{0}\""
 msgstr "Router policies of \"{0}\""
 
-#: src/pages/virtual-keys/policies-dialog.tsx:161
+#: src/pages/virtual-keys/policies-dialog.tsx:171
 msgid "Router policies removed from this virtual key"
 msgstr "Router policies removed from this virtual key"
 
@@ -796,7 +822,7 @@ msgstr "Router policy disabled"
 msgid "Router policy enabled"
 msgstr "Router policy enabled"
 
-#: src/pages/virtual-keys/policies-dialog.tsx:149
+#: src/pages/virtual-keys/policies-dialog.tsx:159
 msgid "Router policy removed from this virtual key"
 msgstr "Router policy removed from this virtual key"
 
@@ -821,14 +847,14 @@ msgstr "Schema must be a JSON object."
 #: src/pages/router-policy/index.tsx:315
 #: src/pages/upstream-llm/index.tsx:372
 #: src/pages/virtual-keys/index.tsx:350
-#: src/pages/virtual-keys/policies-dialog.tsx:191
+#: src/pages/virtual-keys/policies-dialog.tsx:201
 msgid "search"
 msgstr "search"
 
 #: src/pages/router-policy/index.tsx:316
 #: src/pages/upstream-llm/index.tsx:373
 #: src/pages/virtual-keys/index.tsx:351
-#: src/pages/virtual-keys/policies-dialog.tsx:192
+#: src/pages/virtual-keys/policies-dialog.tsx:202
 msgid "Search by name"
 msgstr "Search by name"
 
@@ -839,10 +865,15 @@ msgstr "Search by name"
 msgid "Search models"
 msgstr "Search models"
 
-#: src/pages/virtual-keys/add-policies-dialog.tsx:144
-#: src/pages/virtual-keys/add-policies-dialog.tsx:145
+#: src/pages/virtual-keys/add-policies-dialog.tsx:146
+#: src/pages/virtual-keys/add-policies-dialog.tsx:147
 msgid "Search router policies"
 msgstr "Search router policies"
+
+#: src/pages/router-policy/import-schema-button.tsx:156
+#: src/pages/router-policy/import-schema-button.tsx:157
+msgid "Search upstream LLMs"
+msgstr "Search upstream LLMs"
 
 #: src/pages/settings/settings-form.tsx:44
 msgid "seconds"
@@ -854,7 +885,7 @@ msgstr "seconds"
 #: src/pages/router-policy/index.tsx:484
 #: src/pages/upstream-llm/index.tsx:520
 #: src/pages/virtual-keys/index.tsx:473
-#: src/pages/virtual-keys/policies-dialog.tsx:295
+#: src/pages/virtual-keys/policies-dialog.tsx:305
 msgid "Select {0}"
 msgstr "Select {0}"
 
@@ -864,10 +895,10 @@ msgstr "Select {0}"
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:88
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:99
 #: src/pages/upstream-llm/index.tsx:432
-#: src/pages/virtual-keys/add-policies-dialog.tsx:174
-#: src/pages/virtual-keys/add-policies-dialog.tsx:181
+#: src/pages/virtual-keys/add-policies-dialog.tsx:176
+#: src/pages/virtual-keys/add-policies-dialog.tsx:183
 #: src/pages/virtual-keys/index.tsx:403
-#: src/pages/virtual-keys/policies-dialog.tsx:229
+#: src/pages/virtual-keys/policies-dialog.tsx:239
 msgid "Select all"
 msgstr "Select all"
 
@@ -914,7 +945,7 @@ msgstr "Sort by Priority"
 #: src/pages/router-policy/view-dialog.tsx:79
 #: src/pages/upstream-llm/index.tsx:445
 #: src/pages/upstream-llm/view-dialog.tsx:102
-#: src/pages/virtual-keys/policies-dialog.tsx:242
+#: src/pages/virtual-keys/policies-dialog.tsx:252
 msgid "Status"
 msgstr "Status"
 
@@ -948,17 +979,17 @@ msgid "This upstream has no models."
 msgstr "This upstream has no models."
 
 #. placeholder {0}: removeTarget.name
-#: src/pages/virtual-keys/policies-dialog.tsx:360
+#: src/pages/virtual-keys/policies-dialog.tsx:365
 msgid "This virtual key will no longer be authorized to use \"{0}\"."
 msgstr "This virtual key will no longer be authorized to use \"{0}\"."
 
 #. placeholder {0}: batchIds.length
-#: src/pages/virtual-keys/policies-dialog.tsx:371
+#: src/pages/virtual-keys/policies-dialog.tsx:376
 msgid "This virtual key will no longer be authorized to use {0} router policies."
 msgstr "This virtual key will no longer be authorized to use {0} router policies."
 
 #. placeholder {0}: totalFormat.format(total)
-#: src/components/pagination-control.tsx:146
+#: src/components/pagination-control.tsx:173
 msgid "Total {0}"
 msgstr "Total {0}"
 
@@ -1018,7 +1049,7 @@ msgstr "upstream: a single target matches exactly; multiple targets are tried in
 msgid "Username"
 msgstr "Username"
 
-#: src/pages/router-policy/fields.tsx:199
+#: src/pages/router-policy/fields.tsx:200
 msgid "Validate"
 msgstr "Validate"
 

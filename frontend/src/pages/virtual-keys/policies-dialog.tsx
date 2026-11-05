@@ -11,7 +11,10 @@ import { useEffect, useState } from "react"
 
 import { ConfirmDialog } from "@/components/confirm-dialog.tsx"
 import { ModelBadgeCell } from "@/components/model-schema/model-badge-cell.tsx"
-import { PaginationControl } from "@/components/pagination-control.tsx"
+import {
+  DIALOG_PAGE_SIZE,
+  PaginationControl,
+} from "@/components/pagination-control.tsx"
 import { RowAction } from "@/components/row-action.tsx"
 import { StatusCell } from "@/components/status-cell.tsx"
 import { StatusRow } from "@/components/status-row.tsx"
@@ -44,7 +47,6 @@ import { useSelectionSet } from "@/lib/use-selection-set.ts"
 import type { RouterPolicyListItem } from "../router-policy/api.ts"
 import { AddVirtualKeyPoliciesDialog } from "./add-policies-dialog.tsx"
 import {
-  MAX_PAGE_SIZE,
   deleteVirtualKeyRouterPolicies,
   deleteVirtualKeyRouterPolicy,
   getVirtualKeyRouterPolicies,
@@ -71,7 +73,6 @@ export function VirtualKeyPoliciesDialog({
 }) {
   const { i18n, t } = useLingui()
   const [page, setPage] = useState(1)
-  const [size, setSize] = useState(10)
   const [search, setSearch] = useState("")
   // Debounced search term actually sent to the backend.
   const [q, setQ] = useState("")
@@ -85,11 +86,17 @@ export function VirtualKeyPoliciesDialog({
   )
   const [removeOpen, setRemoveOpen] = useState(false)
 
-  const queryKey = virtualKeyRouterPoliciesQueryKey(vk.id, page, size, q)
+  const queryKey = virtualKeyRouterPoliciesQueryKey(
+    vk.id,
+    page,
+    DIALOG_PAGE_SIZE,
+    q
+  )
   const query = useQuery({
     queryKey,
     queryFn: async () =>
-      (await getVirtualKeyRouterPolicies(vk.id, page, size, q)).data,
+      (await getVirtualKeyRouterPolicies(vk.id, page, DIALOG_PAGE_SIZE, q))
+        .data,
     enabled: open,
     placeholderData: keepPreviousData,
   })
@@ -130,7 +137,10 @@ export function VirtualKeyPoliciesDialog({
    *  removal; the last page falls back when its rows are gone. */
   function afterRemove(removedIds: string[]) {
     clearSelection()
-    const lastPage = Math.max(1, Math.ceil((total - removedIds.length) / size))
+    const lastPage = Math.max(
+      1,
+      Math.ceil((total - removedIds.length) / DIALOG_PAGE_SIZE)
+    )
     const clamp = page > lastPage
     if (clamp) {
       setPage(lastPage)
@@ -331,17 +341,12 @@ export function VirtualKeyPoliciesDialog({
 
         <PaginationControl
           page={page}
-          size={size}
+          size={DIALOG_PAGE_SIZE}
           total={total}
-          maxPageSize={MAX_PAGE_SIZE}
+          compact
           onPageChange={(next) => {
             clearSelection()
             setPage(next)
-          }}
-          onSizeChange={(next) => {
-            clearSelection()
-            setSize(next)
-            setPage(1)
           }}
         />
 

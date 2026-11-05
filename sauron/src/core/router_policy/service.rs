@@ -4,11 +4,12 @@ use actix_cloud::{
 };
 use actix_cloud_extra::{
     HyUuid,
-    api::{Condition, IntoExpr as _, PaginationParam},
+    api::{Condition, PaginationParam},
 };
 use sea_orm::{ConnectionTrait, DbErr, Order, SqlErr, prelude::*};
 
 use crate::core::{
+    IlikeExpr as _,
     cel::CelEngine,
     entity::router_policies,
     router_policy::{
@@ -49,10 +50,11 @@ where
     /// List router policies, lowest priority first by default, one page at a
     /// time.
     ///
-    /// When `q` is set, only policies whose name contains it are kept. When
-    /// `enable` is set, only policies whose enable state is in the list are
-    /// kept. `sort` accepts `priority` and `created_at`, ascending by default
-    /// or descending with a `-` prefix; unknown values are ignored.
+    /// When `q` is set, only policies whose name contains it
+    /// case-insensitively are kept. When `enable` is set, only policies whose
+    /// enable state is in the list are kept. `sort` accepts `priority` and
+    /// `created_at`, ascending by default or descending with a `-` prefix;
+    /// unknown values are ignored.
     pub async fn list(
         &self,
         filter: RouterPolicyListQuery,
@@ -194,7 +196,7 @@ pub(crate) fn list_condition(filter: RouterPolicyListQuery) -> Condition {
         .add_option(
             q.as_ref()
                 .filter(|q| !q.is_empty())
-                .map(|q| q.like_expr(router_policies::Column::Name)),
+                .map(|q| q.ilike_expr(router_policies::Column::Name)),
         )
         .add_option(enable.map(|enable| router_policies::Column::Enable.is_in(enable)))
         .parse_sort_option(

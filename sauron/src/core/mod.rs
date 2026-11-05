@@ -1,6 +1,29 @@
 use actix_cloud::{actix_web::web, router::Router};
+use actix_cloud_extra::utils::StringUtil as _;
+use sea_orm::{
+    ColumnTrait,
+    sea_query::{LikeExpr, SimpleExpr, extension::postgres::PgExpr},
+};
 
 use crate::api::{new_admin_checker, new_guest_checker, new_user_checker};
+
+/// Helpers to turn strings into case-insensitive SeaORM/SeaQuery expressions.
+pub trait IlikeExpr {
+    /// Build `col ILIKE '%<self>%'`, escaping `\`, `%` and `_` in `self`.
+    fn ilike_expr<T>(&self, col: T) -> SimpleExpr
+    where
+        T: ColumnTrait;
+}
+
+impl IlikeExpr for &String {
+    fn ilike_expr<T>(&self, col: T) -> SimpleExpr
+    where
+        T: ColumnTrait,
+    {
+        sea_orm::prelude::Expr::col((col.entity_name(), col))
+            .ilike(LikeExpr::new(format!("%{}%", self.like_escape())).escape('\\'))
+    }
+}
 
 pub mod auth;
 pub mod cel;

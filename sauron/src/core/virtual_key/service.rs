@@ -3,11 +3,12 @@ use std::collections::HashMap;
 use actix_cloud::anyhow::{self, Result};
 use actix_cloud_extra::{
     HyUuid,
-    api::{Condition, IntoExpr as _, PaginationParam},
+    api::{Condition, PaginationParam},
 };
 use sea_orm::{ConnectionTrait, DbErr, Order, SqlErr, prelude::*};
 
 use crate::core::{
+    IlikeExpr as _,
     entity::{router_policies, virtual_keys},
     router_policy::{
         RouterPolicyListQuery,
@@ -60,10 +61,10 @@ where
 
     /// List virtual keys, newest first by default, one page at a time.
     ///
-    /// When `q` is set, only keys whose name contains it are kept. When
-    /// `enable` is set, only keys whose enable state is in the list are kept.
-    /// `sort` accepts `priority` and `created_at`, ascending by default or
-    /// descending with a `-` prefix; unknown values are ignored.
+    /// When `q` is set, only keys whose name contains it case-insensitively
+    /// are kept. When `enable` is set, only keys whose enable state is in the
+    /// list are kept. `sort` accepts `priority` and `created_at`, ascending by
+    /// default or descending with a `-` prefix; unknown values are ignored.
     pub async fn list(
         &self,
         filter: VirtualKeyListQuery,
@@ -74,7 +75,7 @@ where
             .add_option(
                 q.as_ref()
                     .filter(|q| !q.is_empty())
-                    .map(|q| q.like_expr(virtual_keys::Column::Name)),
+                    .map(|q| q.ilike_expr(virtual_keys::Column::Name)),
             )
             .add_option(enable.map(|enable| virtual_keys::Column::Enable.is_in(enable)))
             .parse_sort_option(

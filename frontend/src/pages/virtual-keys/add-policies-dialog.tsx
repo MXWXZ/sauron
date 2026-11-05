@@ -10,7 +10,10 @@ import { Search } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { CheckRow } from "@/components/check-row.tsx"
-import { PaginationControl } from "@/components/pagination-control.tsx"
+import {
+  DIALOG_PAGE_SIZE,
+  PaginationControl,
+} from "@/components/pagination-control.tsx"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -32,7 +35,6 @@ import {
   routerPoliciesQueryKey,
 } from "../router-policy/api.ts"
 import {
-  MAX_PAGE_SIZE,
   addVirtualKeyRouterPolicies,
   getVirtualKeyRouterPolicyIds,
   virtualKeyRouterPoliciesQueryScope,
@@ -56,7 +58,6 @@ export function AddVirtualKeyPoliciesDialog({
 }) {
   const { i18n, t } = useLingui()
   const [page, setPage] = useState(1)
-  const [size, setSize] = useState(10)
   const [search, setSearch] = useState("")
   // Debounced search term actually sent to the backend.
   const [q, setQ] = useState("")
@@ -83,8 +84,9 @@ export function AddVirtualKeyPoliciesDialog({
   })
 
   const query = useQuery({
-    queryKey: routerPoliciesQueryKey(page, size, q, null, []),
-    queryFn: async () => (await getRouterPolicies(page, size, q)).data,
+    queryKey: routerPoliciesQueryKey(page, DIALOG_PAGE_SIZE, q, null, []),
+    queryFn: async () =>
+      (await getRouterPolicies(page, DIALOG_PAGE_SIZE, q)).data,
     placeholderData: keepPreviousData,
   })
 
@@ -221,14 +223,10 @@ export function AddVirtualKeyPoliciesDialog({
           </div>
           <PaginationControl
             page={page}
-            size={size}
+            size={DIALOG_PAGE_SIZE}
             total={total}
-            maxPageSize={MAX_PAGE_SIZE}
+            compact
             onPageChange={setPage}
-            onSizeChange={(next) => {
-              setSize(next)
-              setPage(1)
-            }}
           />
         </div>
         <DialogFooter>

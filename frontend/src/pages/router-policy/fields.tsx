@@ -23,6 +23,7 @@ import {
   type RouterPolicyUpdateInput,
 } from "./api.ts"
 import { ConditionLabel } from "./condition-label.tsx"
+import { ImportSchemaButton } from "./import-schema-button.tsx"
 import { ModelHint } from "./model-hint.tsx"
 import { PolicyLabel } from "./policy-label.tsx"
 import { CelQuickAdd, PolicyQuickAdd } from "./quick-add.tsx"
@@ -228,6 +229,12 @@ export function RouterPolicyFields({
 }) {
   const id = useId()
 
+  /** Any model-schema edit (manual or imported) marks the field dirty so the
+   *  edit dialog submits it. */
+  function handleModelSchemaChange(modelSchema: ModelSchemas) {
+    onChange({ modelSchema, modelSchemaDirty: true })
+  }
+
   return (
     <FieldGroup className="gap-4 pt-4">
       <div className="grid grid-cols-2 gap-4">
@@ -252,11 +259,16 @@ export function RouterPolicyFields({
       <ModelSchemaField
         id={`${id}-model`}
         schema={draft.modelSchema}
-        onChange={(modelSchema) =>
-          onChange({ modelSchema, modelSchemaDirty: true })
-        }
+        onChange={handleModelSchemaChange}
         defaultOwner="sauron"
         emptyLabel={<Trans>No models</Trans>}
+        actions={
+          <ImportSchemaButton
+            schema={draft.modelSchema}
+            onChange={handleModelSchemaChange}
+          />
+        }
+        actionsFirst
         help={<ModelHint />}
       />
       <CelField
