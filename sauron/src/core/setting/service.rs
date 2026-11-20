@@ -1,6 +1,6 @@
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
-use actix_cloud::{anyhow, memorydb::MemoryDB, tokio::task::spawn_blocking};
+use actix_cloud::{memorydb::MemoryDB, tokio::task::spawn_blocking};
 use argon2::{
     Argon2,
     password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
@@ -8,9 +8,9 @@ use argon2::{
 use sea_orm::{DatabaseTransaction, TransactionTrait, prelude::*};
 
 use crate::core::setting::{
-    ADMIN_PASSWORD_KEY, ADMIN_USERNAME_KEY, ADMIN_USERNAME_MAX_LEN, LOG_DATA_CACHE_KEY,
-    LOG_DATA_DEFAULT, LOG_DATA_KEY, MAX_CEL_ITEMS_DEFAULT, MAX_CEL_ITEMS_KEY,
-    SESSION_TTL_CACHE_KEY, SESSION_TTL_DEFAULT, SESSION_TTL_KEY, TOKEN_TTL_DEFAULT, TOKEN_TTL_KEY,
+    ADMIN_PASSWORD_KEY, ADMIN_USERNAME_KEY, ADMIN_USERNAME_MAX_LEN, AUTH_TOKEN_TTL, AuthSettings,
+    CACHE_MAX_CEL_ITEMS, CACHE_MAX_REQUEST_BUFFER, CacheSettings, DEFAULTS, REQUEST_LOG_DATA,
+    REQUEST_SESSION_TTL, RequestSettings, SettingDef, SettingMeta, SettingValue, SettingsRespData,
     repo::SettingRepo,
 };
 
@@ -32,14 +32,6 @@ pub enum SettingServiceError {
     Other(#[from] anyhow::Error),
 }
 
-/// Typed values returned by the settings endpoints.
-pub struct SettingsValues {
-    pub token_ttl: Duration,
-    pub max_cel_items: u64,
-    pub log_data: bool,
-    pub session_ttl: Duration,
-}
-
 pub struct SettingService<'a, C>
 where
     C: ConnectionTrait,
@@ -55,48 +47,68 @@ where
         Self { db }
     }
 
-    /// Get the login token TTL.
-    pub async fn get_token_ttl(&self) -> Result<Duration, SettingServiceError> {
-        Ok(Duration::from_secs(self.get_parsed(TOKEN_TTL_KEY).await?))
+    /// Read typed setting `def`.
+    pub async fn get<T>(&self, def: &SettingDef<T>) -> Result<T, SettingServiceError>
+    where
+        T: SettingValue,
+    {
+        let value = SettingRepo::get(self.db, def.key)
+            .await?
+            .ok_or(SettingServiceError::MissingSetting(def.key))?;
+        Self::parse_setting(def.key, &value)
     }
 
-    /// Get the maximum number of cached CEL programs.
-    pub async fn get_max_cel_items(&self) -> Result<u64, SettingServiceError> {
-        self.get_parsed(MAX_CEL_ITEMS_KEY).await
+    /// Read typed setting `def`, serving it from its memory db cache when
+    /// possible and caching the database value on a miss.
+    pub async fn get_cached<T>(
+        &self,
+        memorydb: &Arc<dyn MemoryDB>,
+        def: &SettingDef<T>,
+    ) -> Result<T, SettingServiceError>
+    where
+        T: SettingValue,
+    {
+        let Some(cache_key) = def.cache_key else {
+            return self.get(def).await;
+        };
+        if let Some(value) = memorydb.get(cache_key).await.map_err(anyhow::Error::from)?
+            && let Ok(value) = T::parse(&value)
+        {
+            return Ok(value);
+        }
+        let value = self.get(def).await?;
+        memorydb
+            .set(cache_key, &value.format())
+            .await
+            .map_err(anyhow::Error::from)?;
+        Ok(value)
     }
 
     /// Read every setting returned by the settings endpoints in one query.
-    pub async fn get_values(&self) -> Result<SettingsValues, SettingServiceError> {
+    pub async fn get_values(&self) -> Result<SettingsRespData, SettingServiceError> {
         let settings = self.read_settings().await?;
-        Ok(SettingsValues {
-            token_ttl: Duration::from_secs(Self::parse_map(&settings, TOKEN_TTL_KEY)?),
-            max_cel_items: Self::parse_map(&settings, MAX_CEL_ITEMS_KEY)?,
-            log_data: Self::parse_map(&settings, LOG_DATA_KEY)?,
-            session_ttl: Duration::from_secs(Self::parse_map(&settings, SESSION_TTL_KEY)?),
+        Ok(SettingsRespData {
+            auth: AuthSettings {
+                token_ttl: Self::parse_map::<Duration>(&settings, AUTH_TOKEN_TTL.key)?.as_secs(),
+            },
+            cache: CacheSettings {
+                max_cel_items: Self::parse_map(&settings, CACHE_MAX_CEL_ITEMS.key)?,
+                max_request_buffer: Self::parse_map(&settings, CACHE_MAX_REQUEST_BUFFER.key)?,
+            },
+            request: RequestSettings {
+                log_data: Self::parse_map(&settings, REQUEST_LOG_DATA.key)?,
+                session_ttl: Self::parse_map::<Duration>(&settings, REQUEST_SESSION_TTL.key)?
+                    .as_secs(),
+            },
         })
-    }
-
-    /// Read and parse the typed setting `key`.
-    async fn get_parsed<T>(&self, key: &'static str) -> Result<T, SettingServiceError>
-    where
-        T: std::str::FromStr,
-        T::Err: std::error::Error + Send + Sync + 'static,
-    {
-        let value = SettingRepo::get(self.db, key)
-            .await?
-            .ok_or(SettingServiceError::MissingSetting(key))?;
-        Self::parse_setting(key, &value)
     }
 
     /// Parse a raw typed setting value.
     fn parse_setting<T>(key: &'static str, value: &str) -> Result<T, SettingServiceError>
     where
-        T: std::str::FromStr,
-        T::Err: std::error::Error + Send + Sync + 'static,
+        T: SettingValue,
     {
-        value
-            .parse::<T>()
-            .map_err(|e| SettingServiceError::InvalidSetting(key, e.into()))
+        T::parse(value).map_err(|e| SettingServiceError::InvalidSetting(key, e))
     }
 
     /// Parse the typed setting `key` from an already-read settings map.
@@ -105,8 +117,7 @@ where
         key: &'static str,
     ) -> Result<T, SettingServiceError>
     where
-        T: std::str::FromStr,
-        T::Err: std::error::Error + Send + Sync + 'static,
+        T: SettingValue,
     {
         let value = settings
             .get(key)
@@ -151,12 +162,10 @@ where
         if username != admin_username.as_str() || !password_ok {
             return Ok(None);
         }
-        let ttl = settings
-            .get(TOKEN_TTL_KEY)
-            .ok_or(SettingServiceError::MissingSetting(TOKEN_TTL_KEY))
-            .and_then(|value| Self::parse_setting::<u64>(TOKEN_TTL_KEY, value))
-            .map(Duration::from_secs)?;
-        Ok(Some(ttl))
+        Ok(Some(Self::parse_map::<Duration>(
+            &settings,
+            AUTH_TOKEN_TTL.key,
+        )?))
     }
 }
 
@@ -173,16 +182,10 @@ where
         {
             return Err(SettingServiceError::MissingAdminUser);
         }
-        let defaults = [
-            (TOKEN_TTL_KEY, TOKEN_TTL_DEFAULT.to_string()),
-            (MAX_CEL_ITEMS_KEY, MAX_CEL_ITEMS_DEFAULT.to_string()),
-            (LOG_DATA_KEY, LOG_DATA_DEFAULT.to_string()),
-            (SESSION_TTL_KEY, SESSION_TTL_DEFAULT.to_string()),
-        ];
-        if defaults.iter().any(|(key, _)| !settings.contains_key(*key)) {
+        if DEFAULTS.iter().any(|def| !settings.contains_key(def.key())) {
             let tx = self.db.begin().await.map_err(anyhow::Error::from)?;
-            for (key, default) in defaults {
-                SettingRepo::get_or_init(&tx, key, &default).await?;
+            for def in DEFAULTS {
+                SettingRepo::get_or_init(&tx, def.key(), &def.default_value()).await?;
             }
             tx.commit().await.map_err(anyhow::Error::from)?;
         }
@@ -230,113 +233,32 @@ where
 }
 
 impl<'a> SettingService<'a, DatabaseTransaction> {
-    /// Set the login token TTL, in seconds, on the underlying transaction,
-    /// and return the latest value.
-    ///
-    /// Only available when the service is built over a [`DatabaseTransaction`];
-    /// the caller decides when the transaction is committed.
-    pub async fn set_token_ttl(&self, ttl: u64) -> Result<Duration, SettingServiceError> {
-        Ok(Duration::from_secs(
-            self.set_parsed(TOKEN_TTL_KEY, ttl).await?,
-        ))
-    }
-
-    /// Set the maximum number of cached CEL programs, on the underlying
-    /// transaction, and return the latest value.
-    pub async fn set_max_cel_items(&self, max_cel_items: u64) -> Result<u64, SettingServiceError> {
-        self.set_parsed(MAX_CEL_ITEMS_KEY, max_cel_items).await
-    }
-
-    /// Set whether raw request/response bodies are captured, on the underlying transaction, and
+    /// Set typed setting `def` to `value` on the underlying transaction, and
     /// return the latest value.
-    pub async fn set_request_log_data(&self, enable: bool) -> Result<bool, SettingServiceError> {
-        self.set_parsed(LOG_DATA_KEY, enable).await
-    }
-
-    /// Set the gateway session route cache TTL, in seconds, on the underlying
-    /// transaction, and return the latest value.
-    pub async fn set_session_ttl(&self, ttl: u64) -> Result<Duration, SettingServiceError> {
-        Ok(Duration::from_secs(
-            self.set_parsed(SESSION_TTL_KEY, ttl).await?,
-        ))
-    }
-
-    /// Set typed `key` to `value`, and return the latest value.
-    async fn set_parsed<T>(&self, key: &'static str, value: T) -> Result<T, SettingServiceError>
+    ///
+    /// Only available when the service is built over a
+    /// [`DatabaseTransaction`]; the caller decides when the transaction is
+    /// committed.
+    pub async fn set<T>(&self, def: &SettingDef<T>, value: T) -> Result<T, SettingServiceError>
     where
-        T: std::str::FromStr + std::fmt::Display,
-        T::Err: std::error::Error + Send + Sync + 'static,
+        T: SettingValue,
     {
-        let value = SettingRepo::set(self.db, key, &value.to_string()).await?;
-        Self::parse_setting(key, &value)
+        let value = SettingRepo::set(self.db, def.key, &value.format()).await?;
+        Self::parse_setting(def.key, &value)
     }
 }
 
-/// Get the raw body capture switch, caching it in the memory db.
-pub async fn get_log_data_cached<C>(
-    db: &C,
+/// Drop the memory db cache of setting `def`.
+pub async fn invalidate_cached(
     memorydb: &Arc<dyn MemoryDB>,
-) -> Result<bool, SettingServiceError>
-where
-    C: ConnectionTrait,
-{
-    get_cached(db, memorydb, LOG_DATA_KEY, LOG_DATA_CACHE_KEY).await
-}
-
-/// Drop the cached raw body capture switch.
-pub async fn invalidate_log_data_cache(
-    memorydb: &Arc<dyn MemoryDB>,
+    def: &dyn SettingMeta,
 ) -> Result<(), SettingServiceError> {
-    invalidate_cached(memorydb, LOG_DATA_CACHE_KEY).await
-}
-
-/// Get the gateway session route TTL, caching it in the memory db.
-pub async fn get_session_ttl_cached<C>(
-    db: &C,
-    memorydb: &Arc<dyn MemoryDB>,
-) -> Result<Duration, SettingServiceError>
-where
-    C: ConnectionTrait,
-{
-    let seconds = get_cached(db, memorydb, SESSION_TTL_KEY, SESSION_TTL_CACHE_KEY).await?;
-    Ok(Duration::from_secs(seconds))
-}
-
-/// Drop the cached gateway session route TTL.
-pub async fn invalidate_session_ttl_cache(
-    memorydb: &Arc<dyn MemoryDB>,
-) -> Result<(), SettingServiceError> {
-    invalidate_cached(memorydb, SESSION_TTL_CACHE_KEY).await
-}
-
-/// Read typed setting `db_key`, serving it from `cache_key` when possible and
-/// caching the database value on a miss.
-async fn get_cached<T, C>(
-    db: &C,
-    memorydb: &Arc<dyn MemoryDB>,
-    db_key: &'static str,
-    cache_key: &str,
-) -> Result<T, SettingServiceError>
-where
-    C: ConnectionTrait,
-    T: std::str::FromStr + ToString,
-    T::Err: std::error::Error + Send + Sync + 'static,
-{
-    if let Some(value) = memorydb.get(cache_key).await?
-        && let Ok(value) = value.parse::<T>()
-    {
-        return Ok(value);
+    if let Some(cache_key) = def.cache_key() {
+        memorydb
+            .del(cache_key)
+            .await
+            .map(|_| ())
+            .map_err(anyhow::Error::from)?;
     }
-    let value: T = SettingService::new(db).get_parsed(db_key).await?;
-    memorydb.set(cache_key, &value.to_string()).await?;
-    Ok(value)
-}
-
-/// Drop the cached setting stored under `cache_key`.
-async fn invalidate_cached(
-    memorydb: &Arc<dyn MemoryDB>,
-    cache_key: &str,
-) -> Result<(), SettingServiceError> {
-    memorydb.del(cache_key).await.map(|_| ())?;
     Ok(())
 }

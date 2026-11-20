@@ -21,6 +21,7 @@ import {
 } from "./api.ts"
 import {
   UpstreamLlmFields,
+  cloneDraft,
   draftToUpdateInput,
   type UpstreamLlmDraft,
 } from "./fields.tsx"
@@ -89,12 +90,8 @@ function EditUpstreamLlmForm({
   onSuccess: (updated: UpstreamLlmData) => void
 }) {
   const [draft, setDraft] = useState<UpstreamLlmDraft>({
+    ...cloneDraft(llm),
     name: llm.name,
-    provider: llm.provider,
-    modelSchema: llm.model_schema,
-    modelSchemaDirty: false,
-    baseUrl: llm.base_url,
-    apiKey: llm.api_key,
   })
 
   const mutation = useMutation({

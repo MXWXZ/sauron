@@ -1,5 +1,5 @@
-use actix_cloud::anyhow::{self, Result};
 use actix_cloud_extra::{HyUuid, macros::default_repo};
+use anyhow::Result;
 use sea_orm::{
     ActiveValue::{NotSet, Set},
     DbErr,
@@ -21,6 +21,8 @@ impl From<UpstreamLlmUpdateReqData> for upstream_llms::ActiveModel {
             model_schema: data.model_schema.map_or(NotSet, Set),
             base_url: data.base_url.map_or(NotSet, Set),
             api_key: data.api_key.map_or(NotSet, Set),
+            idle_timeout: data.idle_timeout.map_or(NotSet, Set),
+            timeout: data.timeout.map_or(NotSet, Set),
             enable: data.enable.map_or(NotSet, Set),
             ..Default::default()
         }
@@ -56,6 +58,8 @@ impl UpstreamLlmRepo {
             model_schema: Set(data.model_schema),
             base_url: Set(data.base_url),
             api_key: Set(data.api_key),
+            idle_timeout: Set(data.idle_timeout),
+            timeout: Set(data.timeout),
             enable: Set(true),
             ..Default::default()
         }

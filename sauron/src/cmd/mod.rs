@@ -43,15 +43,16 @@ async fn init(cli: &Cli, logger: Option<actix_cloud::logger::Logger>) -> InitInf
 
     // init memory/redis cache backend
     let memorydb: Arc<dyn MemoryDB> = match config.cache.r#type {
-        config::CacheType::Memory => Arc::new(DefaultBackend::new(Some(
-            config.cache.cache_max.try_into().unwrap(),
-        ))),
+        config::CacheType::Memory => Arc::new(
+            DefaultBackend::new().max_bytes(Some(config.cache.max_size.try_into().unwrap())),
+        ),
         config::CacheType::Redis => Arc::new(
             RedisBackend::new(&config.cache.dsn.clone().unwrap())
                 .await
                 .unwrap(),
         ),
     };
+    memorydb.flush().await.unwrap();
 
     let state = GlobalState {
         config: state_config,

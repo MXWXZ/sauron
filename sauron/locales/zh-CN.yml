@@ -12,3 +12,5 @@ response:
     name_exists: "路由策略名称已存在"
     priority_exists: "路由策略优先级已存在"
     invalid_cel: "CEL 表达式无效"
+  setting:
+    max_request_buffer_too_large: "最大请求缓冲区大小必须小于 cache.max_size"

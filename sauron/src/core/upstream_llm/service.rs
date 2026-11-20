@@ -1,20 +1,18 @@
-use actix_cloud::{
-    anyhow::{self, Result},
-    utils::is_default,
-};
+use actix_cloud::utils::is_default;
 use actix_cloud_extra::{
     HyUuid,
     api::{Condition, PaginationParam},
 };
+use anyhow::Result;
 use rig::{
     AgentBuilder,
     providers::{anthropic::AnthropicConfig, openai::OpenAIConfig},
 };
-use sea_orm::{ConnectionTrait, DbErr, Order, SqlErr, prelude::*};
+use sea_orm::{ConnectionTrait, DbErr, Order, SqlErr, prelude::*, sea_query::ExprTrait};
 
 use crate::core::{
-    IlikeExpr as _,
     entity::upstream_llms,
+    ilike_query, ilike_term, json_key_term_expr,
     upstream_llm::{
         TEST_EXPECTED, UpstreamLlmCreateReqData, UpstreamLlmListQuery, UpstreamLlmUpdateReqData,
         repo::UpstreamLlmRepo,
@@ -59,9 +57,9 @@ where
 
     /// List upstream LLMs, newest first by default, one page at a time.
     ///
-    /// When `q` is set, only upstreams whose name contains it
-    /// case-insensitively are kept. When `provider` is set, only upstreams
-    /// with a matching provider are kept. When `enable` is set, only upstreams
+    /// When `q` is set, only upstreams whose name or one of whose model ids
+    /// matches it case-insensitively are kept. When `provider` is set, only
+    /// upstreams with a matching provider are kept. When `enable` is set, only
     /// whose enable state is in the list are kept. `sort` accepts
     /// `created_at`/`+created_at` (ascending) or `-created_at` (descending);
     /// unknown values are ignored.
@@ -77,11 +75,14 @@ where
             sort,
         } = filter;
         let cond = Condition::new_all()
-            .add_option(
-                q.as_ref()
-                    .filter(|q| !q.is_empty())
-                    .map(|q| q.ilike_expr(upstream_llms::Column::Name)),
-            )
+            .add_option(q.as_ref().and_then(|q| {
+                ilike_query(q, |term| {
+                    ilike_term(&upstream_llms::Column::Name, term).or(json_key_term_expr(
+                        &upstream_llms::Column::ModelSchema,
+                        term,
+                    ))
+                })
+            }))
             .add_option(provider.map(|provider| upstream_llms::Column::Provider.is_in(provider)))
             .add_option(enable.map(|enable| upstream_llms::Column::Enable.is_in(enable)))
             .parse_sort_option(&sort, vec![upstream_llms::Column::CreatedAt.into()]);
@@ -92,13 +93,16 @@ where
             cond
         };
         let cond = cond.add_page(page);
-        Ok(UpstreamLlmRepo::find(self.db, cond).await?)
+        Ok(UpstreamLlmRepo::find(self.db, cond)
+            .await
+            .map_err(anyhow::Error::from)?)
     }
 
     /// Get upstream LLM `id`, return the model.
     pub async fn get(&self, id: HyUuid) -> Result<upstream_llms::Model, UpstreamLlmServiceError> {
         UpstreamLlmRepo::find_by_id(self.db, &id)
-            .await?
+            .await
+            .map_err(anyhow::Error::from)?
             .ok_or(UpstreamLlmServiceError::NotFound)
     }
 

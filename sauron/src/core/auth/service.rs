@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use actix_cloud::{
-    anyhow,
     chrono::{Duration, Utc},
     memorydb::MemoryDB,
     utils,
@@ -12,7 +11,10 @@ use crate::{
     api::{TokenCache, UserLevel},
     core::{
         auth::{SigninReqData, SigninRespData, repo::AuthRepo},
-        setting::service::{SettingService, SettingServiceError},
+        setting::{
+            AUTH_TOKEN_TTL,
+            service::{SettingService, SettingServiceError},
+        },
         virtual_key::service::{VirtualKeyService, VirtualKeyServiceError},
     },
 };
@@ -88,7 +90,7 @@ where
         let Some(vkey) = vkey.filter(|x| x.enable) else {
             return Ok(None);
         };
-        let ttl = SettingService::new(self.db).get_token_ttl().await?;
+        let ttl = SettingService::new(self.db).get(&AUTH_TOKEN_TTL).await?;
         let cache = TokenCache {
             vkid: Some(vkey.id),
             level: UserLevel::User,

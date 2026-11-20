@@ -1,15 +1,15 @@
 use std::collections::HashMap;
 
-use actix_cloud::anyhow::{self, Result};
 use actix_cloud_extra::{
     HyUuid,
     api::{Condition, PaginationParam},
 };
+use anyhow::Result;
 use sea_orm::{ConnectionTrait, DbErr, Order, SqlErr, prelude::*};
 
 use crate::core::{
-    IlikeExpr as _,
     entity::{router_policies, virtual_keys},
+    ilike_query, ilike_term,
     router_policy::{
         RouterPolicyListQuery,
         service::{RouterPolicyService, list_condition},
@@ -61,7 +61,7 @@ where
 
     /// List virtual keys, newest first by default, one page at a time.
     ///
-    /// When `q` is set, only keys whose name contains it case-insensitively
+    /// When `q` is set, only keys whose name matches it case-insensitively
     /// are kept. When `enable` is set, only keys whose enable state is in the
     /// list are kept. `sort` accepts `priority` and `created_at`, ascending by
     /// default or descending with a `-` prefix; unknown values are ignored.
@@ -71,20 +71,19 @@ where
         page: PaginationParam,
     ) -> Result<(Vec<virtual_keys::Model>, u64), VirtualKeyServiceError> {
         let VirtualKeyListQuery { q, enable, sort } = filter;
-        let cond = Condition::new_all()
-            .add_option(
-                q.as_ref()
-                    .filter(|q| !q.is_empty())
-                    .map(|q| q.ilike_expr(virtual_keys::Column::Name)),
-            )
-            .add_option(enable.map(|enable| virtual_keys::Column::Enable.is_in(enable)))
-            .parse_sort_option(
-                &sort,
-                vec![
-                    virtual_keys::Column::CreatedAt.into(),
-                    virtual_keys::Column::Priority.into(),
-                ],
-            );
+        let cond =
+            Condition::new_all()
+                .add_option(q.as_ref().and_then(|q| {
+                    ilike_query(q, |term| ilike_term(&virtual_keys::Column::Name, term))
+                }))
+                .add_option(enable.map(|enable| virtual_keys::Column::Enable.is_in(enable)))
+                .parse_sort_option(
+                    &sort,
+                    vec![
+                        virtual_keys::Column::CreatedAt.into(),
+                        virtual_keys::Column::Priority.into(),
+                    ],
+                );
         // Keep the default order when no valid sort was requested.
         let cond = if cond.order.is_empty() {
             cond.add_sort(virtual_keys::Column::CreatedAt.into_expr(), Order::Desc)
@@ -92,7 +91,9 @@ where
             cond
         };
         let cond = cond.add_page(page);
-        Ok(VirtualKeyRepo::find(self.db, cond).await?)
+        Ok(VirtualKeyRepo::find(self.db, cond)
+            .await
+            .map_err(anyhow::Error::from)?)
     }
 
     /// List router policies authorized to virtual key `id`, using the same
@@ -111,7 +112,8 @@ where
     /// Get virtual key `id`, return the model.
     pub async fn get(&self, id: HyUuid) -> Result<virtual_keys::Model, VirtualKeyServiceError> {
         VirtualKeyRepo::find_by_id(self.db, &id)
-            .await?
+            .await
+            .map_err(anyhow::Error::from)?
             .ok_or(VirtualKeyServiceError::NotFound)
     }
 

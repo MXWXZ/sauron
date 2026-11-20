@@ -1,4 +1,5 @@
-use actix_cloud::{anyhow::Result, tracing::info};
+use actix_cloud::tracing::info;
+use anyhow::Result;
 use migration::Migrator;
 use sea_orm::{ConnectOptions, Database, DatabaseConnection};
 use sea_orm_migration::MigratorTrait as _;

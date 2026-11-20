@@ -25,3 +25,6 @@ RouterPolicyPriorityExists:
 RouterPolicyInvalidCel:
   code: 4003
   message: "response.router_policy.invalid_cel"
+SettingMaxRequestBufferTooLarge:
+  code: 5001
+  message: "response.setting.max_request_buffer_too_large"

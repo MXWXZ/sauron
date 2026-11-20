@@ -59,11 +59,11 @@ msgstr "添加路由策略"
 msgid "Add selected"
 msgstr "添加所选"
 
-#: src/pages/settings/settings-form.tsx:297
+#: src/pages/settings/settings-form.tsx:338
 msgid "All users have been signed out."
 msgstr "所有用户已被登出。"
 
-#: src/pages/upstream-llm/fields.tsx:211
+#: src/pages/upstream-llm/fields.tsx:294
 #: src/pages/upstream-llm/view-dialog.tsx:83
 msgid "API Key"
 msgstr "API 密钥"
@@ -99,12 +99,16 @@ msgstr "留空时自动生成"
 msgid "Back to home"
 msgstr "返回首页"
 
-#: src/pages/upstream-llm/fields.tsx:182
+#: src/pages/upstream-llm/fields.tsx:265
 #: src/pages/upstream-llm/view-dialog.tsx:76
 msgid "Base URL"
 msgstr "基础 URL"
 
-#: src/pages/settings/settings-form.tsx:296
+#: src/pages/settings/settings-form.tsx:55
+msgid "bytes"
+msgstr "字节"
+
+#: src/pages/settings/settings-form.tsx:337
 msgid "Cache cleared"
 msgstr "缓存已清理"
 
@@ -113,10 +117,10 @@ msgstr "缓存已清理"
 #: src/pages/router-policy/create-dialog.tsx:86
 #: src/pages/router-policy/edit-dialog.tsx:127
 #: src/pages/router-policy/import-schema-button.tsx:241
-#: src/pages/router-policy/option-picker-dialog.tsx:88
+#: src/pages/router-policy/option-picker-dialog.tsx:167
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:123
-#: src/pages/upstream-llm/create-dialog.tsx:85
-#: src/pages/upstream-llm/edit-dialog.tsx:128
+#: src/pages/upstream-llm/create-dialog.tsx:89
+#: src/pages/upstream-llm/edit-dialog.tsx:125
 #: src/pages/upstream-llm/test-dialog.tsx:128
 #: src/pages/virtual-keys/add-policies-dialog.tsx:234
 #: src/pages/virtual-keys/create-dialog.tsx:104
@@ -124,7 +128,7 @@ msgstr "缓存已清理"
 msgid "Cancel"
 msgstr "取消"
 
-#: src/pages/settings/settings-form.tsx:374
+#: src/pages/settings/settings-form.tsx:415
 msgid "CEL cache size"
 msgstr "CEL 缓存大小"
 
@@ -140,7 +144,7 @@ msgstr "CEL 表达式有效"
 msgid "Checking CEL expression"
 msgstr "正在检查 CEL 表达式"
 
-#: src/pages/settings/settings-form.tsx:337
+#: src/pages/settings/settings-form.tsx:378
 msgid "Clear all caches?"
 msgstr "清理所有缓存？"
 
@@ -148,9 +152,9 @@ msgstr "清理所有缓存？"
 msgid "Clear all models"
 msgstr "清除全部模型"
 
-#: src/pages/settings/settings-form.tsx:315
-#: src/pages/settings/settings-form.tsx:330
-#: src/pages/settings/settings-form.tsx:339
+#: src/pages/settings/settings-form.tsx:356
+#: src/pages/settings/settings-form.tsx:371
+#: src/pages/settings/settings-form.tsx:380
 msgid "Clear cache"
 msgstr "清理缓存"
 
@@ -196,7 +200,7 @@ msgstr "无法连接提供商，请检查模型 URL 和网络访问。"
 
 #: src/components/model-schema/model-schema-dialog.tsx:441
 #: src/pages/router-policy/create-dialog.tsx:90
-#: src/pages/upstream-llm/create-dialog.tsx:89
+#: src/pages/upstream-llm/create-dialog.tsx:93
 #: src/pages/virtual-keys/create-dialog.tsx:108
 msgid "Create"
 msgstr "创建"
@@ -204,13 +208,13 @@ msgstr "创建"
 #: src/pages/router-policy/index.tsx:423
 #: src/pages/router-policy/view-dialog.tsx:87
 #: src/pages/upstream-llm/index.tsx:461
-#: src/pages/upstream-llm/view-dialog.tsx:110
+#: src/pages/upstream-llm/view-dialog.tsx:124
 #: src/pages/virtual-keys/index.tsx:425
 #: src/pages/virtual-keys/view-dialog.tsx:82
 msgid "Created At"
 msgstr "创建时间"
 
-#: src/pages/settings/settings-form.tsx:309
+#: src/pages/settings/settings-form.tsx:350
 msgid "Danger zone"
 msgstr "危险操作"
 
@@ -218,7 +222,7 @@ msgstr "危险操作"
 msgid "Dashboard"
 msgstr "仪表盘"
 
-#: src/pages/settings/settings-form.tsx:47
+#: src/pages/settings/settings-form.tsx:50
 msgid "days"
 msgstr "天"
 
@@ -305,7 +309,7 @@ msgstr "禁用密钥"
 
 #: src/components/enabled-filter.tsx:22
 #: src/pages/router-policy/view-dialog.tsx:84
-#: src/pages/upstream-llm/view-dialog.tsx:107
+#: src/pages/upstream-llm/view-dialog.tsx:121
 #: src/pages/virtual-keys/add-policies-dialog.tsx:213
 #: src/pages/virtual-keys/policies-dialog.tsx:324
 #: src/pages/virtual-keys/view-dialog.tsx:79
@@ -341,11 +345,11 @@ msgstr "编辑模型"
 msgid "Edit router policy"
 msgstr "编辑路由策略"
 
-#: src/pages/router-policy/option-picker-dialog.tsx:54
+#: src/pages/router-policy/option-picker-dialog.tsx:97
 msgid "Edit selection"
 msgstr "编辑选择"
 
-#: src/pages/upstream-llm/edit-dialog.tsx:63
+#: src/pages/upstream-llm/edit-dialog.tsx:64
 msgid "Edit upstream LLM"
 msgstr "编辑上游 LLM"
 
@@ -361,8 +365,8 @@ msgstr "编辑密钥"
 #: src/pages/router-policy/view-dialog.tsx:84
 #: src/pages/upstream-llm/index.tsx:448
 #: src/pages/upstream-llm/index.tsx:547
-#: src/pages/upstream-llm/view-dialog.tsx:105
-#: src/pages/upstream-llm/view-dialog.tsx:107
+#: src/pages/upstream-llm/view-dialog.tsx:119
+#: src/pages/upstream-llm/view-dialog.tsx:121
 #: src/pages/virtual-keys/add-policies-dialog.tsx:189
 #: src/pages/virtual-keys/add-policies-dialog.tsx:213
 #: src/pages/virtual-keys/index.tsx:421
@@ -383,15 +387,19 @@ msgstr "请输入非负整数。"
 msgid "Enter a signed 32-bit integer."
 msgstr "请输入 32 位有符号整数。"
 
-#: src/pages/settings/settings-form.tsx:385
+#: src/pages/settings/settings-form.tsx:426
 msgid "Enter a whole number of at least {MIN_MAX_CEL_ITEMS}."
 msgstr "请输入不小于 {MIN_MAX_CEL_ITEMS} 的整数。"
 
-#: src/pages/settings/settings-form.tsx:413
+#: src/pages/settings/settings-form.tsx:446
+msgid "Enter a whole number of at least {MIN_MAX_REQUEST_BUFFER} bytes."
+msgstr "请输入不小于 {MIN_MAX_REQUEST_BUFFER} 的整数。"
+
+#: src/pages/settings/settings-form.tsx:477
 msgid "Enter a whole number of at least {MIN_SESSION_TTL} seconds."
 msgstr "请输入不小于 {MIN_SESSION_TTL} 的整数秒数。"
 
-#: src/pages/settings/settings-form.tsx:365
+#: src/pages/settings/settings-form.tsx:406
 msgid "Enter a whole number of at least {MIN_TOKEN_TTL} seconds."
 msgstr "请输入不小于 {MIN_TOKEN_TTL} 的整数秒数。"
 
@@ -418,12 +426,12 @@ msgstr "加载上游 LLM 失败。"
 msgid "Failed to load virtual keys."
 msgstr "加载虚拟密钥失败。"
 
-#: src/pages/router-policy/quick-add.tsx:637
-#: src/pages/router-policy/quick-add.tsx:766
+#: src/pages/router-policy/quick-add.tsx:638
+#: src/pages/router-policy/quick-add.tsx:802
 msgid "Field"
 msgstr "字段"
 
-#: src/pages/upstream-llm/fields.tsx:195
+#: src/pages/upstream-llm/fields.tsx:278
 msgid "Final URL: {finalUrl}"
 msgstr "最终地址：{finalUrl}"
 
@@ -431,11 +439,15 @@ msgstr "最终地址：{finalUrl}"
 msgid "Format JSON"
 msgstr "格式化 JSON"
 
-#: src/pages/router-policy/quick-add.tsx:653
+#: src/pages/settings/settings-form.tsx:58
+msgid "GiB"
+msgstr "GiB"
+
+#: src/pages/router-policy/quick-add.tsx:654
 msgid "Header key"
 msgstr "请求头名称"
 
-#: src/pages/upstream-llm/fields.tsx:225
+#: src/pages/upstream-llm/fields.tsx:308
 msgid "Hide API key"
 msgstr "隐藏 API 密钥"
 
@@ -447,19 +459,19 @@ msgstr "隐藏密钥"
 msgid "Hide password"
 msgstr "隐藏密码"
 
-#: src/pages/settings/settings-form.tsx:46
+#: src/pages/settings/settings-form.tsx:49
 msgid "hours"
 msgstr "小时"
 
-#: src/pages/settings/settings-form.tsx:359
+#: src/pages/settings/settings-form.tsx:400
 msgid "How long a login token stays valid."
 msgstr "登录令牌的有效时长。"
 
-#: src/pages/settings/settings-form.tsx:404
+#: src/pages/settings/settings-form.tsx:468
 msgid "How long an upstream route stays sticky for a session."
 msgstr "每个会话的上游粘滞缓存时间。"
 
-#: src/pages/settings/settings-form.tsx:376
+#: src/pages/settings/settings-form.tsx:417
 msgid "How many compiled CEL programs are kept in the cache."
 msgstr "缓存中保留的已编译 CEL 程序数量。"
 
@@ -470,6 +482,12 @@ msgstr "缓存中保留的已编译 CEL 程序数量。"
 msgid "ID"
 msgstr "ID"
 
+#: src/pages/upstream-llm/fields.tsx:319
+#: src/pages/upstream-llm/fields.tsx:320
+#: src/pages/upstream-llm/view-dialog.tsx:99
+msgid "Idle timeout"
+msgstr "空闲超时"
+
 #: src/pages/router-policy/import-schema-button.tsx:63
 #: src/pages/router-policy/import-schema-button.tsx:252
 msgid "Import"
@@ -479,7 +497,7 @@ msgstr "导入"
 msgid "Import model schema"
 msgstr "导入模型 schema"
 
-#: src/pages/router-policy/quick-add.tsx:561
+#: src/pages/router-policy/quick-add.tsx:562
 msgid "Insert"
 msgstr "插入"
 
@@ -487,19 +505,19 @@ msgstr "插入"
 msgid "Invalid JSON."
 msgstr "JSON 无效。"
 
-#: src/pages/settings/settings-form.tsx:318
+#: src/pages/settings/settings-form.tsx:359
 msgid "Invalidate every cached value, including all login tokens."
 msgstr "使所有缓存失效，包括全部登录令牌。"
 
-#: src/pages/settings/settings-form.tsx:380
+#: src/pages/settings/settings-form.tsx:421
 msgid "items"
 msgstr "条"
 
-#: src/pages/settings/settings-form.tsx:395
+#: src/pages/settings/settings-form.tsx:459
 msgid "Keep the raw request content in the request logs."
 msgstr "在请求日志中保留请求的原始内容。"
 
-#: src/pages/router-policy/quick-add.tsx:652
+#: src/pages/router-policy/quick-add.tsx:653
 msgid "key"
 msgstr "键"
 
@@ -508,6 +526,10 @@ msgstr "键"
 #: src/pages/virtual-keys/view-dialog.tsx:71
 msgid "Key"
 msgstr "密钥"
+
+#: src/pages/settings/settings-form.tsx:56
+msgid "KiB"
+msgstr "KiB"
 
 #: src/pages/upstream-llm/test-dialog.tsx:61
 msgid "LLM test in progress"
@@ -526,7 +548,7 @@ msgstr "LLM 测试成功"
 msgid "Loading..."
 msgstr "加载中..."
 
-#: src/pages/settings/settings-form.tsx:393
+#: src/pages/settings/settings-form.tsx:457
 msgid "Log request data"
 msgstr "记录请求数据"
 
@@ -534,7 +556,7 @@ msgstr "记录请求数据"
 msgid "Login"
 msgstr "登录"
 
-#: src/pages/settings/settings-form.tsx:358
+#: src/pages/settings/settings-form.tsx:399
 msgid "Login token TTL"
 msgstr "登录令牌有效期"
 
@@ -546,7 +568,15 @@ msgstr "值越小优先级越高。"
 msgid "Max Output Tokens"
 msgstr "最大输出 Token 数"
 
-#: src/pages/settings/settings-form.tsx:45
+#: src/pages/upstream-llm/fields.tsx:322
+msgid "Maximum time to wait for new data before closing the request."
+msgstr "单次请求无新数据时，等待关闭的最大时长。"
+
+#: src/pages/settings/settings-form.tsx:57
+msgid "MiB"
+msgstr "MiB"
+
+#: src/pages/settings/settings-form.tsx:48
 msgid "minutes"
 msgstr "分钟"
 
@@ -556,12 +586,12 @@ msgstr "分钟"
 #: src/pages/router-policy/view-dialog.tsx:66
 #: src/pages/upstream-llm/index.tsx:442
 #: src/pages/upstream-llm/test-dialog.tsx:93
-#: src/pages/upstream-llm/view-dialog.tsx:99
+#: src/pages/upstream-llm/view-dialog.tsx:113
 #: src/pages/virtual-keys/policies-dialog.tsx:249
 msgid "Model"
 msgstr "模型"
 
-#: src/pages/router-policy/quick-add.tsx:212
+#: src/pages/router-policy/quick-add.tsx:207
 #: src/pages/router-policy/quick-add.tsx:299
 msgid "Model name"
 msgstr "模型名称"
@@ -570,11 +600,11 @@ msgstr "模型名称"
 msgid "Model schema imported"
 msgstr "已导入模型 schema"
 
-#: src/pages/upstream-llm/fields.tsx:199
+#: src/pages/upstream-llm/fields.tsx:282
 msgid "Model URL:"
 msgstr "模型 URL："
 
-#: src/pages/router-policy/quick-add.tsx:173
+#: src/pages/router-policy/quick-add.tsx:168
 msgid "More not shown"
 msgstr "更多未显示"
 
@@ -582,7 +612,7 @@ msgstr "更多未显示"
 #: src/pages/router-policy/fields.tsx:243
 #: src/pages/router-policy/index.tsx:373
 #: src/pages/router-policy/view-dialog.tsx:62
-#: src/pages/upstream-llm/fields.tsx:144
+#: src/pages/upstream-llm/fields.tsx:227
 #: src/pages/upstream-llm/index.tsx:436
 #: src/pages/upstream-llm/view-dialog.tsx:72
 #: src/pages/virtual-keys/create-dialog.tsx:73
@@ -612,7 +642,7 @@ msgstr "新建模型"
 msgid "New router policy"
 msgstr "新建路由策略"
 
-#: src/pages/upstream-llm/create-dialog.tsx:76
+#: src/pages/upstream-llm/create-dialog.tsx:80
 msgid "New upstream LLM"
 msgstr "新建上游 LLM"
 
@@ -668,7 +698,7 @@ msgstr "未设置"
 msgid "Only affects the value returned by the /models endpoint."
 msgstr "只影响/models接口取值"
 
-#: src/pages/router-policy/quick-add.tsx:525
+#: src/pages/router-policy/quick-add.tsx:526
 msgid "Operator"
 msgstr "操作符"
 
@@ -680,7 +710,7 @@ msgstr "页面不存在"
 msgid "Page number"
 msgstr "页码"
 
-#: src/pages/settings/settings-form.tsx:353
+#: src/pages/settings/settings-form.tsx:394
 msgid "Parameter settings"
 msgstr "参数设置"
 
@@ -713,12 +743,16 @@ msgstr "上一页"
 msgid "Priority"
 msgstr "优先级"
 
-#: src/pages/upstream-llm/fields.tsx:156
+#: src/pages/upstream-llm/fields.tsx:239
 #: src/pages/upstream-llm/index.tsx:377
 #: src/pages/upstream-llm/index.tsx:439
 #: src/pages/upstream-llm/view-dialog.tsx:73
 msgid "Provider"
 msgstr "提供商"
+
+#: src/pages/router-policy/policy-label.tsx:31
+msgid "random: picks one target with probability proportional to its weight."
+msgstr "random：按权重比例随机选择一个目标。"
 
 #: src/pages/router-policy/index.tsx:339
 #: src/pages/upstream-llm/index.tsx:402
@@ -726,11 +760,11 @@ msgstr "提供商"
 msgid "Refresh"
 msgstr "刷新"
 
-#: src/pages/router-policy/quick-add.tsx:412
+#: src/pages/router-policy/quick-add.tsx:413
 msgid "Regex expression"
 msgstr "regex表达式"
 
-#: src/pages/router-policy/quick-add.tsx:413
+#: src/pages/router-policy/quick-add.tsx:414
 msgid "Regular expression"
 msgstr "正则表达式"
 
@@ -765,6 +799,10 @@ msgstr "移除路由策略"
 msgid "Remove selected router policies"
 msgstr "移除所选路由策略"
 
+#: src/pages/settings/settings-form.tsx:434
+msgid "Request data buffer"
+msgstr "请求数据缓冲"
+
 #: src/lib/api.ts:164
 #: src/lib/api.ts:181
 msgid "Request failed"
@@ -774,6 +812,10 @@ msgstr "请求失败"
 #: src/pages/upstream-llm/models.ts:108
 msgid "Request failed with status {status}"
 msgstr "请求失败，状态码 {status}"
+
+#: src/pages/settings/settings-form.tsx:436
+msgid "Request log records are buffered and written to the database once this size is reached."
+msgstr "请求日志的记录缓冲，达到此大小才写入数据库。"
 
 #: src/pages/router-policy/import-schema-button.tsx:176
 #: src/pages/router-policy/index.tsx:458
@@ -828,9 +870,9 @@ msgstr "已从该密钥移除该路由策略"
 
 #: src/components/model-schema/model-schema-dialog.tsx:443
 #: src/pages/router-policy/edit-dialog.tsx:131
-#: src/pages/router-policy/option-picker-dialog.tsx:91
-#: src/pages/settings/settings-form.tsx:234
-#: src/pages/upstream-llm/edit-dialog.tsx:132
+#: src/pages/router-policy/option-picker-dialog.tsx:170
+#: src/pages/settings/settings-form.tsx:275
+#: src/pages/upstream-llm/edit-dialog.tsx:129
 #: src/pages/virtual-keys/edit-dialog.tsx:113
 msgid "Save"
 msgstr "保存"
@@ -858,7 +900,7 @@ msgstr "搜索"
 msgid "Search by name"
 msgstr "按名称搜索"
 
-#: src/pages/router-policy/quick-add.tsx:211
+#: src/pages/router-policy/quick-add.tsx:206
 #: src/pages/router-policy/quick-add.tsx:298
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:73
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:74
@@ -875,7 +917,8 @@ msgstr "搜索路由策略"
 msgid "Search upstream LLMs"
 msgstr "搜索 upstream LLM"
 
-#: src/pages/settings/settings-form.tsx:44
+#: src/pages/settings/settings-form.tsx:47
+#: src/pages/upstream-llm/fields.tsx:196
 msgid "seconds"
 msgstr "秒"
 
@@ -890,8 +933,8 @@ msgid "Select {0}"
 msgstr "选择 {0}"
 
 #: src/pages/router-policy/index.tsx:369
-#: src/pages/router-policy/option-picker-dialog.tsx:60
-#: src/pages/router-policy/option-picker-dialog.tsx:66
+#: src/pages/router-policy/option-picker-dialog.tsx:103
+#: src/pages/router-policy/option-picker-dialog.tsx:109
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:88
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:99
 #: src/pages/upstream-llm/index.tsx:432
@@ -910,7 +953,7 @@ msgstr "选择模型"
 msgid "Session expired, please sign in again"
 msgstr "登录已过期，请重新登录"
 
-#: src/pages/settings/settings-form.tsx:402
+#: src/pages/settings/settings-form.tsx:466
 msgid "Session TTL"
 msgstr "会话有效期"
 
@@ -918,7 +961,7 @@ msgstr "会话有效期"
 msgid "Setting"
 msgstr "设置"
 
-#: src/pages/upstream-llm/fields.tsx:225
+#: src/pages/upstream-llm/fields.tsx:308
 msgid "Show API key"
 msgstr "显示 API 密钥"
 
@@ -944,7 +987,7 @@ msgstr "按优先级排序"
 #: src/pages/router-policy/index.tsx:407
 #: src/pages/router-policy/view-dialog.tsx:79
 #: src/pages/upstream-llm/index.tsx:445
-#: src/pages/upstream-llm/view-dialog.tsx:102
+#: src/pages/upstream-llm/view-dialog.tsx:116
 #: src/pages/virtual-keys/policies-dialog.tsx:252
 msgid "Status"
 msgstr "状态"
@@ -958,7 +1001,7 @@ msgstr "测试"
 msgid "Test upstream LLM"
 msgstr "测试上游 LLM"
 
-#: src/pages/router-policy/quick-add.tsx:386
+#: src/pages/router-policy/quick-add.tsx:387
 msgid "Text"
 msgstr "文本"
 
@@ -970,7 +1013,7 @@ msgstr "您访问的页面不存在。"
 msgid "The provider returned no model entries."
 msgstr "提供商未返回任何模型条目。"
 
-#: src/pages/settings/settings-form.tsx:338
+#: src/pages/settings/settings-form.tsx:379
 msgid "This clears every cached value, including login tokens. All users, including you, will be signed out immediately."
 msgstr "这会清理所有缓存（包括登录令牌），所有用户（包括你）将立即被登出。"
 
@@ -993,6 +1036,16 @@ msgstr "该密钥将不再被授权使用 {0} 个路由策略。"
 msgid "Total {0}"
 msgstr "共 {0} 条"
 
+#: src/pages/upstream-llm/fields.tsx:334
+msgid "Total time limit for one request to the upstream."
+msgstr "单次上游请求的总超时时长。"
+
+#: src/pages/upstream-llm/fields.tsx:331
+#: src/pages/upstream-llm/fields.tsx:332
+#: src/pages/upstream-llm/view-dialog.tsx:106
+msgid "Total timeout"
+msgstr "总超时"
+
 #: src/pages/router-policy/condition-label.tsx:13
 #: src/pages/router-policy/condition-label.tsx:14
 #: src/pages/router-policy/view-dialog.tsx:69
@@ -1007,7 +1060,7 @@ msgstr "当取值为true时触发"
 msgid "Unexpected server response"
 msgstr "服务器响应异常"
 
-#: src/pages/settings/settings-form.tsx:214
+#: src/pages/settings/settings-form.tsx:255
 msgid "Unit"
 msgstr "单位"
 
@@ -1016,7 +1069,7 @@ msgid "Unknown"
 msgstr "未知"
 
 #: src/pages/router-policy/view-dialog.tsx:90
-#: src/pages/upstream-llm/view-dialog.tsx:113
+#: src/pages/upstream-llm/view-dialog.tsx:127
 #: src/pages/virtual-keys/view-dialog.tsx:85
 msgid "Updated At"
 msgstr "更新时间"
@@ -1053,7 +1106,7 @@ msgstr "用户名"
 msgid "Validate"
 msgstr "校验"
 
-#: src/pages/router-policy/quick-add.tsx:387
+#: src/pages/router-policy/quick-add.tsx:388
 msgid "Value"
 msgstr "值"
 
@@ -1082,3 +1135,12 @@ msgstr "密钥已启用"
 #: src/pages/virtual-keys/batch-delete-dialog.tsx:27
 msgid "Virtual keys deleted"
 msgstr "虚拟密钥已删除"
+
+#: src/pages/router-policy/option-picker-dialog.tsx:131
+#: src/pages/router-policy/option-picker-dialog.tsx:140
+msgid "Weight"
+msgstr "权重"
+
+#: src/pages/router-policy/option-picker-dialog.tsx:162
+msgid "Weights must be positive integers."
+msgstr "权重必须为正整数。"

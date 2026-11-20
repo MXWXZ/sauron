@@ -12,3 +12,5 @@ response:
     name_exists: "Router policy name already exists"
     priority_exists: "Router policy priority already exists"
     invalid_cel: "Invalid CEL expression"
+  setting:
+    max_request_buffer_too_large: "Max request buffer size must be less than cache.max_size"

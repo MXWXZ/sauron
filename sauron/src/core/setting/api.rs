@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use actix_cloud::{
     actix_web::web::Data,
     response::{JsonResponse, RspResult},
@@ -8,23 +10,20 @@ use actix_web_validator::Json;
 use sea_orm::TransactionTrait;
 
 use crate::{
+    SauronResponse,
     api::Sauron,
     core::setting::{
-        SettingsReqData, SettingsRespData,
-        service::{SettingService, invalidate_log_data_cache, invalidate_session_ttl_cache},
+        AUTH_TOKEN_TTL, CACHE_MAX_CEL_ITEMS, CACHE_MAX_REQUEST_BUFFER, REQUEST_LOG_DATA,
+        REQUEST_SESSION_TTL, SettingsReqData,
+        service::{SettingService, invalidate_cached},
     },
-    finish_data,
+    finish_data, finish_err,
 };
 
 pub async fn get_settings(sauron: Data<Sauron>) -> RspResult<JsonResponse> {
     let service = SettingService::new(&sauron.db.conn);
     let values = service.get_values().await?;
-    finish_data!(SettingsRespData {
-        token_ttl: values.token_ttl.as_secs(),
-        max_cel_items: values.max_cel_items,
-        log_data: values.log_data,
-        session_ttl: values.session_ttl.as_secs(),
-    });
+    finish_data!(values);
 }
 
 pub async fn update_settings(
@@ -33,49 +32,68 @@ pub async fn update_settings(
     global: Data<GlobalState>,
 ) -> RspResult<JsonResponse> {
     let data = data.into_inner();
+    let flush_cache = data.flush_cache;
+    let token_ttl = data.auth.token_ttl;
+    let max_cel_items = data.cache.max_cel_items;
+    let max_request_buffer = data.cache.max_request_buffer;
+    let log_data = data.request.log_data;
+    let session_ttl = data.request.session_ttl;
+
+    if let Some(value) = max_request_buffer
+        && value >= sauron.config.cache.max_size
+    {
+        finish_err!(SauronResponse::SettingMaxRequestBufferTooLarge);
+    }
+
     let tx = sauron.db.conn.begin().await?;
     let service = SettingService::new(&tx);
-    let values = service.get_values().await?;
-    let token_ttl = match data.token_ttl {
-        Some(token_ttl) => service.set_token_ttl(token_ttl).await?,
-        None => values.token_ttl,
-    };
-    let max_cel_items = match data.max_cel_items {
-        Some(max_cel_items) => service.set_max_cel_items(max_cel_items).await?,
-        None => values.max_cel_items,
-    };
-    let (log_data, log_changed) = match data.log_data {
-        Some(enable) => (service.set_request_log_data(enable).await?, true),
-        None => (values.log_data, false),
-    };
-    let (session_ttl, session_ttl_changed) = match data.session_ttl {
-        Some(ttl) => (service.set_session_ttl(ttl).await?, true),
-        None => (values.session_ttl, false),
-    };
+    let mut values = service.get_values().await?;
+    if let Some(ttl) = token_ttl {
+        values.auth.token_ttl = service
+            .set(&AUTH_TOKEN_TTL, Duration::from_secs(ttl))
+            .await?
+            .as_secs();
+    }
+    if let Some(max_cel_items) = max_cel_items {
+        values.cache.max_cel_items = service.set(&CACHE_MAX_CEL_ITEMS, max_cel_items).await?;
+    }
+    if let Some(max_request_buffer) = max_request_buffer {
+        values.cache.max_request_buffer = service
+            .set(&CACHE_MAX_REQUEST_BUFFER, max_request_buffer)
+            .await?;
+    }
+    if let Some(enable) = log_data {
+        values.request.log_data = service.set(&REQUEST_LOG_DATA, enable).await?;
+    }
+    if let Some(ttl) = session_ttl {
+        values.request.session_ttl = service
+            .set(&REQUEST_SESSION_TTL, Duration::from_secs(ttl))
+            .await?
+            .as_secs();
+    }
     tx.commit().await?;
-    sauron.cel.set_max(max_cel_items);
-    if log_changed {
-        invalidate_log_data_cache(&global.memorydb).await?;
+    sauron.cel.set_max(values.cache.max_cel_items);
+    if log_data.is_some() {
+        invalidate_cached(&global.memorydb, &REQUEST_LOG_DATA).await?;
     }
-    if session_ttl_changed {
-        invalidate_session_ttl_cache(&global.memorydb).await?;
+    if max_request_buffer.is_some() {
+        invalidate_cached(&global.memorydb, &CACHE_MAX_REQUEST_BUFFER).await?;
     }
-    if data.flush_cache == Some(true) {
+    if session_ttl.is_some() {
+        invalidate_cached(&global.memorydb, &REQUEST_SESSION_TTL).await?;
+    }
+    if flush_cache == Some(true) {
         global.memorydb.flush().await?;
         sauron.cel.clear();
     }
     info!(
-        token_ttl = ?data.token_ttl,
-        max_cel_items = ?data.max_cel_items,
-        log_data = ?data.log_data,
-        session_ttl = ?data.session_ttl,
-        flush_cache = ?data.flush_cache,
-        "Update settings"
+        token_ttl = ?token_ttl,
+        max_cel_items = ?max_cel_items,
+        max_request_buffer = ?max_request_buffer,
+        log_data = ?log_data,
+        session_ttl = ?session_ttl,
+        flush_cache = ?flush_cache,
+        "update settings"
     );
-    finish_data!(SettingsRespData {
-        token_ttl: token_ttl.as_secs(),
-        max_cel_items,
-        log_data,
-        session_ttl: session_ttl.as_secs(),
-    });
+    finish_data!(values);
 }

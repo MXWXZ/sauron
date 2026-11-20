@@ -46,6 +46,10 @@ pub struct Model {
     /// Upstream endpoint base URL.
     pub base_url: String,
     pub api_key: String,
+    /// Maximum idle time between two response chunks, in seconds.
+    pub idle_timeout: i32,
+    /// Total timeout of a request to the upstream, in seconds.
+    pub timeout: i32,
     pub enable: bool,
     pub last_error: Option<String>,
     /// Model schemas supported by the upstream.

@@ -14,7 +14,6 @@ use actix_cloud::{
         middleware::Next,
         web::{Data, Query},
     },
-    anyhow::Result,
     async_trait,
     chrono::Utc,
     request::Extension,
@@ -24,6 +23,7 @@ use actix_cloud::{
     tracing_actix_web::{DefaultRootSpanBuilder, RootSpanBuilder, root_span},
 };
 use actix_cloud_extra::HyUuid;
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -36,6 +36,8 @@ use crate::{
 pub const TRACE_HEADER: &str = "x-trace-id";
 /// Bearer token header, checked by [`AuthChecker`].
 const AUTH_HEADER: &str = "Authorization";
+/// API key header, accepted as an alternative to the bearer header.
+const API_KEY_HEADER: &str = "x-api-key";
 
 /// Return the given response from a handler.
 #[macro_export]
@@ -253,6 +255,24 @@ impl AuthChecker {
         Self { level }
     }
 
+    /// Extract the login token from `Authorization: Bearer <token>`, falling
+    /// back to the `x-api-key` header when it is absent or malformed.
+    fn extract_token(headers: &header::HeaderMap) -> Option<&str> {
+        headers
+            .get(AUTH_HEADER)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| {
+                let (scheme, token) = value.split_once(' ')?;
+                scheme.eq_ignore_ascii_case("Bearer").then_some(token)
+            })
+            .or_else(|| {
+                headers
+                    .get(API_KEY_HEADER)
+                    .and_then(|value| value.to_str().ok())
+            })
+            .filter(|token| !token.is_empty())
+    }
+
     /// Parse the login token (if any), look it up in the memory db and store
     /// the result as [`Request`].
     ///
@@ -261,7 +281,7 @@ impl AuthChecker {
     async fn check_token(req: &mut ServiceRequest) -> Result<UserLevel> {
         let sauron = req.app_data::<Data<Sauron>>().unwrap();
         let global = req.app_data::<Data<GlobalState>>().unwrap();
-        let token = req.headers().get(AUTH_HEADER);
+        let token = Self::extract_token(req.headers());
         let span = Span::current();
         let mut req_ext = Request {
             token: TokenCache {
@@ -273,10 +293,6 @@ impl AuthChecker {
         };
         let auth = AuthService::new(&sauron.db.conn, global.memorydb.clone());
         if let Some(token) = token
-            && let Some(token) = token.to_str().ok().and_then(|x| {
-                let (scheme, value) = x.split_once(' ')?;
-                scheme.eq_ignore_ascii_case("Bearer").then_some(value)
-            })
             && let Some(cache) = auth.check_token(token).await?
         {
             req_ext.token = cache;
@@ -332,4 +348,57 @@ pub fn new_api() -> Vec<Router> {
     let mut router = Vec::new();
     router.extend(crate::core::new_api());
     router
+}
+
+#[cfg(test)]
+mod tests {
+    use actix_cloud::actix_web::http::header::{HeaderMap, HeaderName, HeaderValue};
+
+    use super::AuthChecker;
+
+    fn header_map(pairs: &[(&str, &str)]) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        for (name, value) in pairs {
+            headers.insert(
+                HeaderName::from_bytes(name.as_bytes()).unwrap(),
+                value.parse::<HeaderValue>().unwrap(),
+            );
+        }
+        headers
+    }
+
+    #[test]
+    fn extracts_bearer_token() {
+        let headers = header_map(&[("authorization", "Bearer token")]);
+        assert_eq!(AuthChecker::extract_token(&headers), Some("token"));
+        let headers = header_map(&[("authorization", "bearer token")]);
+        assert_eq!(AuthChecker::extract_token(&headers), Some("token"));
+    }
+
+    #[test]
+    fn falls_back_to_api_key() {
+        let headers = header_map(&[("x-api-key", "key")]);
+        assert_eq!(AuthChecker::extract_token(&headers), Some("key"));
+        let headers = header_map(&[("authorization", "Basic token"), ("x-api-key", "key")]);
+        assert_eq!(AuthChecker::extract_token(&headers), Some("key"));
+    }
+
+    #[test]
+    fn prefers_authorization() {
+        let headers = header_map(&[("authorization", "Bearer token"), ("x-api-key", "key")]);
+        assert_eq!(AuthChecker::extract_token(&headers), Some("token"));
+    }
+
+    #[test]
+    fn rejects_empty_tokens() {
+        assert_eq!(
+            AuthChecker::extract_token(&header_map(&[("authorization", "Bearer ")])),
+            None
+        );
+        assert_eq!(
+            AuthChecker::extract_token(&header_map(&[("x-api-key", "")])),
+            None
+        );
+        assert_eq!(AuthChecker::extract_token(&HeaderMap::new()), None);
+    }
 }

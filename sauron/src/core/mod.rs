@@ -1,31 +1,118 @@
-use actix_cloud::{actix_web::web, router::Router};
+use actix_cloud::{
+    actix_web::{middleware::from_fn, web},
+    router::Router,
+};
 use actix_cloud_extra::utils::StringUtil as _;
 use sea_orm::{
     ColumnTrait,
-    sea_query::{LikeExpr, SimpleExpr, extension::postgres::PgExpr},
+    sea_query::{ExprTrait, SimpleExpr, extension::postgres::PgExpr},
 };
 
 use crate::api::{new_admin_checker, new_guest_checker, new_user_checker};
 
-/// Helpers to turn strings into case-insensitive SeaORM/SeaQuery expressions.
-pub trait IlikeExpr {
-    /// Build `col ILIKE '%<self>%'`, escaping `\`, `%` and `_` in `self`.
-    fn ilike_expr<T>(&self, col: T) -> SimpleExpr
-    where
-        T: ColumnTrait;
+/// Combine the terms of `query` into one expression.
+///
+/// Whitespace separates OR groups and `+` joins adjacent terms with AND (even
+/// when surrounded by whitespace). The groups are OR-ed and the terms inside
+/// a group are AND-ed. Returns `None` when `query` has no term.
+pub(crate) fn ilike_query<F>(query: &str, mut term_expr: F) -> Option<SimpleExpr>
+where
+    F: FnMut(&str) -> SimpleExpr,
+{
+    let mut groups = parse_query(query)?.into_iter().filter_map(|terms| {
+        let mut terms = terms.into_iter();
+        let first = terms.next()?;
+        Some(terms.fold(term_expr(first), |expr, term| expr.and(term_expr(term))))
+    });
+    let first = groups.next()?;
+    Some(groups.fold(first, |expr, group| expr.or(group)))
 }
 
-impl IlikeExpr for &String {
-    fn ilike_expr<T>(&self, col: T) -> SimpleExpr
-    where
-        T: ColumnTrait,
-    {
-        sea_orm::prelude::Expr::col((col.entity_name(), col))
-            .ilike(LikeExpr::new(format!("%{}%", self.like_escape())).escape('\\'))
+/// Parse a search query into whitespace-separated OR groups of terms.
+///
+/// `+` joins adjacent terms with AND (even when surrounded by whitespace),
+/// runs of separators collapse, and separators at the ends are ignored.
+/// Return `None` when the query has no term.
+fn parse_query(query: &str) -> Option<Vec<Vec<&str>>> {
+    /// Append `word` to the current AND group, starting a new OR group first
+    /// unless a `+` joined it to the previous word.
+    fn push_word<'a>(
+        groups: &mut Vec<Vec<&'a str>>,
+        group: &mut Vec<&'a str>,
+        pending_and: &mut bool,
+        word: &'a str,
+    ) {
+        if !*pending_and && !group.is_empty() {
+            groups.push(std::mem::take(group));
+        }
+        group.push(word);
+        *pending_and = false;
     }
+
+    let mut groups = Vec::new();
+    let mut group = Vec::new();
+    let mut pending_and = false;
+    let mut start = None;
+    for (index, ch) in query.char_indices() {
+        if ch == '+' || ch.is_whitespace() {
+            if let Some(start) = start.take() {
+                push_word(
+                    &mut groups,
+                    &mut group,
+                    &mut pending_and,
+                    &query[start..index],
+                );
+            }
+            if ch == '+' {
+                pending_and = true;
+            }
+        } else if start.is_none() {
+            start = Some(index);
+        }
+    }
+    if let Some(start) = start {
+        push_word(&mut groups, &mut group, &mut pending_and, &query[start..]);
+    }
+    if !group.is_empty() {
+        groups.push(group);
+    }
+    (!groups.is_empty()).then_some(groups)
+}
+
+/// Build `col ILIKE '%<term>%'` for one search term.
+pub(crate) fn ilike_term<T>(col: &T, term: &str) -> SimpleExpr
+where
+    T: ColumnTrait,
+{
+    // PostgreSQL's default LIKE escape character is a backslash, which is the
+    // one `like_escape` uses. The explicit ESCAPE clause cannot be used here:
+    // sea-query 1.0 only drops the parentheses around it for LIKE, not ILIKE,
+    // producing invalid SQL such as `col ILIKE (pattern ESCAPE E'\\')`.
+    SimpleExpr::col(col.as_column_ref()).ilike(ilike_pattern(term))
+}
+
+/// Escape `term` and wrap it in `%` wildcards for a case-insensitive `LIKE`.
+fn ilike_pattern(term: &str) -> String {
+    format!("%{}%", term.like_escape())
+}
+
+/// Build a JSONB key match expression for one term.
+pub(crate) fn json_key_term_expr<T>(col: &T, term: &str) -> SimpleExpr
+where
+    T: ColumnTrait,
+{
+    SimpleExpr::cust_with_exprs(
+        "EXISTS (SELECT 1 FROM jsonb_object_keys($1) AS model_key \
+         WHERE model_key ILIKE $2)",
+        [
+            SimpleExpr::col(col.as_column_ref()),
+            SimpleExpr::val(ilike_pattern(term)),
+        ],
+    )
 }
 
 pub mod auth;
+mod cache;
 pub mod cel;
 pub mod entity;
 pub mod gateway;
@@ -58,16 +145,6 @@ pub fn new_api() -> Vec<Router> {
         Router {
             path: "/request-logs".into(),
             route: web::get().to(request_log::api::get_request_logs),
-            checker: admin.clone(),
-        },
-        Router {
-            path: "/request-logs".into(),
-            route: web::delete().to(request_log::api::delete_request_logs),
-            checker: admin.clone(),
-        },
-        Router {
-            path: "/request-logs/{id}".into(),
-            route: web::get().to(request_log::api::get_request_log),
             checker: admin.clone(),
         },
         Router {
@@ -197,16 +274,203 @@ pub fn new_api() -> Vec<Router> {
 /// keys.
 pub fn new_gateway_api() -> Vec<Router> {
     let user = new_user_checker();
-    vec![
-        Router {
-            path: "/openai/models".into(),
-            route: web::get().to(gateway::api::list_models),
-            checker: user.clone(),
-        },
-        Router {
-            path: "/anthropic/models".into(),
-            route: web::get().to(gateway::api::list_models),
-            checker: user,
-        },
+    [
+        ("/openai/models", web::get().to(gateway::api::list_models)),
+        (
+            "/anthropic/models",
+            web::get().to(gateway::api::list_models),
+        ),
+        (
+            "/anthropic/messages",
+            web::post().to(gateway::api::anthropic_messages),
+        ),
+        (
+            "/anthropic/v1/messages",
+            web::post().to(gateway::api::anthropic_messages),
+        ),
     ]
+    .into_iter()
+    .map(|(path, route)| Router {
+        path: path.into(),
+        route: route.wrap(from_fn(gateway::log_request)),
+        checker: user.clone(),
+    })
+    .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use sea_orm::sea_query::{Alias, ExprTrait, PostgresQueryBuilder, Query, SimpleExpr};
+
+    use super::{ilike_query, ilike_term, json_key_term_expr, parse_query};
+    use crate::core::entity::{upstream_llms, virtual_keys};
+
+    /// Expression matching `virtual_keys.name` for `value`.
+    fn name_expr(value: &str) -> Option<SimpleExpr> {
+        ilike_query(value, |term| ilike_term(&virtual_keys::Column::Name, term))
+    }
+
+    /// Render `SELECT "name" FROM "t" WHERE <expr>` with PostgreSQL.
+    fn render(expr: SimpleExpr) -> String {
+        Query::select()
+            .column(Alias::new("name"))
+            .from(Alias::new("t"))
+            .and_where(expr)
+            .to_owned()
+            .to_string(PostgresQueryBuilder)
+    }
+
+    #[test]
+    fn ilike_expr_renders_valid_postgres() {
+        let value = "a%b_c\\d".to_owned();
+        let sql = render(name_expr(&value).unwrap());
+        assert!(sql.contains(r#""name" ILIKE"#), "{sql}");
+        assert!(!sql.contains("ESCAPE"), "{sql}");
+    }
+
+    #[test]
+    fn ilike_expr_ors_whitespace_separated_terms() {
+        let value = "abc def".to_owned();
+        let sql = render(name_expr(&value).unwrap());
+        assert_eq!(sql.matches("ILIKE").count(), 2, "{sql}");
+        assert!(sql.contains(" OR "), "{sql}");
+    }
+
+    #[test]
+    fn ilike_expr_ands_plus_separated_terms() {
+        let value = "abc+def".to_owned();
+        let sql = render(name_expr(&value).unwrap());
+        assert_eq!(sql.matches("ILIKE").count(), 2, "{sql}");
+        assert!(sql.contains(" AND "), "{sql}");
+        assert!(!sql.contains(" OR "), "{sql}");
+    }
+
+    #[test]
+    fn ilike_expr_combines_and_and_or_terms() {
+        let value = "abc+def ghi".to_owned();
+        let sql = render(name_expr(&value).unwrap());
+        assert_eq!(sql.matches("ILIKE").count(), 3, "{sql}");
+        assert!(sql.contains(" AND "), "{sql}");
+        assert!(sql.contains(" OR "), "{sql}");
+    }
+
+    #[test]
+    fn ilike_expr_treats_space_wrapped_plus_as_and() {
+        let value = "  abc + def  ".to_owned();
+        let sql = render(name_expr(&value).unwrap());
+        assert_eq!(sql.matches("ILIKE").count(), 2, "{sql}");
+        assert!(sql.contains(" AND "), "{sql}");
+        assert!(!sql.contains(" OR "), "{sql}");
+    }
+
+    #[test]
+    fn parse_query_groups_terms() {
+        let cases: &[(&str, Option<Vec<Vec<&str>>>)] = &[
+            ("abc def", Some(vec![vec!["abc"], vec!["def"]])),
+            ("  abc   def  ", Some(vec![vec!["abc"], vec!["def"]])),
+            (
+                "abc\tdef\nghi",
+                Some(vec![vec!["abc"], vec!["def"], vec!["ghi"]]),
+            ),
+            ("abc+def", Some(vec![vec!["abc", "def"]])),
+            ("abc + def", Some(vec![vec!["abc", "def"]])),
+            ("abc+ def", Some(vec![vec!["abc", "def"]])),
+            ("abc +def", Some(vec![vec!["abc", "def"]])),
+            ("abc + + def", Some(vec![vec!["abc", "def"]])),
+            ("abc+++def", Some(vec![vec!["abc", "def"]])),
+            ("+abc+", Some(vec![vec!["abc"]])),
+            (" + abc + def + ", Some(vec![vec!["abc", "def"]])),
+            (
+                "abc+def ghi+jkl",
+                Some(vec![vec!["abc", "def"], vec!["ghi", "jkl"]]),
+            ),
+            ("abc + def ghi", Some(vec![vec!["abc", "def"], vec!["ghi"]])),
+            ("", None),
+            ("   ", None),
+            ("+++", None),
+            (" + \t + ", None),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(
+                parse_query(input).as_deref(),
+                expected.as_deref(),
+                "parsing {input:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn ilike_expr_is_none_for_blank_query() {
+        let value = " \t\n ".to_owned();
+        assert!(name_expr(&value).is_none());
+        assert!(
+            ilike_query(&value, |term| json_key_term_expr(
+                &upstream_llms::Column::ModelSchema,
+                term
+            ))
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn json_key_ilike_expr_ors_whitespace_separated_terms() {
+        let value = "abc def".to_owned();
+        let sql = render(
+            ilike_query(&value, |term| {
+                json_key_term_expr(&upstream_llms::Column::ModelSchema, term)
+            })
+            .unwrap(),
+        );
+        assert_eq!(sql.matches("jsonb_object_keys").count(), 2, "{sql}");
+        assert!(sql.contains(" OR "), "{sql}");
+    }
+
+    #[test]
+    fn json_key_ilike_expr_ands_plus_separated_terms() {
+        let value = "abc+def".to_owned();
+        let sql = render(
+            ilike_query(&value, |term| {
+                json_key_term_expr(&upstream_llms::Column::ModelSchema, term)
+            })
+            .unwrap(),
+        );
+        assert_eq!(sql.matches("jsonb_object_keys").count(), 2, "{sql}");
+        assert!(sql.contains(" AND "), "{sql}");
+    }
+
+    #[test]
+    fn json_key_ilike_expr_renders_valid_postgres() {
+        let value = "a%b_c\\d".to_owned();
+        let sql = render(
+            ilike_query(&value, |term| {
+                ilike_term(&upstream_llms::Column::Name, term).or(json_key_term_expr(
+                    &upstream_llms::Column::ModelSchema,
+                    term,
+                ))
+            })
+            .unwrap(),
+        );
+        assert!(sql.contains(r#""name" ILIKE"#), "{sql}");
+        assert!(sql.contains("jsonb_object_keys"), "{sql}");
+        assert!(sql.contains(" OR "), "{sql}");
+        assert!(!sql.contains("ESCAPE"), "{sql}");
+    }
+
+    #[test]
+    fn upstream_query_matches_each_term_across_name_and_models() {
+        let value = "abc+def".to_owned();
+        let sql = render(
+            ilike_query(&value, |term| {
+                ilike_term(&upstream_llms::Column::Name, term).or(json_key_term_expr(
+                    &upstream_llms::Column::ModelSchema,
+                    term,
+                ))
+            })
+            .unwrap(),
+        );
+        assert_eq!(sql.matches("ILIKE").count(), 4, "{sql}");
+        assert_eq!(sql.matches("jsonb_object_keys").count(), 2, "{sql}");
+        assert!(sql.contains(" AND "), "{sql}");
+        assert!(sql.contains(" OR "), "{sql}");
+    }
 }

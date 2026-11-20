@@ -27,6 +27,12 @@ export function PolicyLabel() {
               tried in order and fall back on failure.
             </Trans>
           </span>
+          <span>
+            <Trans>
+              random: picks one target with probability proportional to its
+              weight.
+            </Trans>
+          </span>
         </span>
       </HintIcon>
     </span>

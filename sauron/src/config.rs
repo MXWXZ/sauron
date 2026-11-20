@@ -1,6 +1,5 @@
 use actix_cloud::expect_fatal;
 use serde::Deserialize;
-use serde_inline_default::serde_inline_default;
 use validator::Validate;
 
 #[derive(Deserialize, Debug, Validate)]
@@ -67,8 +66,8 @@ pub struct ConfigCache {
     pub r#type: CacheType,
     #[validate(length(min = 1))]
     pub dsn: Option<String>,
-    #[validate(range(min = 100))]
-    pub cache_max: u32,
+    #[validate(range(min = 1024))]
+    pub max_size: u64,
 }
 
 impl Default for ConfigCache {
@@ -76,12 +75,11 @@ impl Default for ConfigCache {
         Self {
             r#type: CacheType::Memory,
             dsn: None,
-            cache_max: 100_000,
+            max_size: 134_217_728,
         }
     }
 }
 
-#[serde_inline_default]
 #[derive(Deserialize, Debug, Validate)]
 pub struct Config {
     #[validate(nested)]
@@ -95,9 +93,13 @@ pub struct Config {
     #[serde(default)]
     #[validate(nested)]
     pub proxy: ConfigProxy,
-    #[serde_inline_default("en-US".to_string())]
+    #[serde(default = "default_lang")]
     #[validate(length(min = 1))]
     pub lang: String,
+}
+
+fn default_lang() -> String {
+    "en-US".to_owned()
 }
 
 pub fn load_file<S: AsRef<str>>(path: S) -> (Config, actix_cloud::config::Config) {

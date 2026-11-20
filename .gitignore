@@ -25,3 +25,4 @@ rustc-ice-*.txt
 
 bin/
 volume/**/data
+test_data

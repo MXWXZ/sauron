@@ -82,7 +82,7 @@ pub async fn create_router_policy(
         id = %policy.id,
         name = %policy.name,
         priority = policy.priority,
-        "Create router policy"
+        "create router policy"
     );
     let location = format!("/api/router-policies/{}", policy.id);
     finish_created!(location, policy);
@@ -106,7 +106,7 @@ pub async fn update_router_policy(
         id = %policy.id,
         name = %policy.name,
         enable = policy.enable,
-        "Update router policy"
+        "update router policy"
     );
     finish_data!(policy);
 }
@@ -130,7 +130,7 @@ pub async fn batch_delete_router_policies(
         .delete_many(&data.ids)
         .await?;
     route_cache::invalidate_policies(&global.memorydb, &data.ids).await?;
-    info!(count, "Batch delete router policies");
+    info!(count, "batch delete router policies");
     finish!(JsonResponse::no_content())
 }
 
@@ -147,6 +147,6 @@ pub async fn delete_router_policy(
         Err(e) => return error_response(e),
     };
     route_cache::invalidate_policies(&global.memorydb, &[policy.id]).await?;
-    info!(id = %policy.id, name = %policy.name, "Delete router policy");
+    info!(id = %policy.id, name = %policy.name, "delete router policy");
     finish!(JsonResponse::no_content())
 }

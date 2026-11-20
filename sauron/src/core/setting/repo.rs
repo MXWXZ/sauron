@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
-use actix_cloud::anyhow::{self, Result};
 use actix_cloud_extra::macros::default_repo;
+use anyhow::Result;
 use base64::prelude::*;
 use sea_orm::{ActiveValue::Set, DatabaseTransaction, IntoActiveModel as _, prelude::*};
 

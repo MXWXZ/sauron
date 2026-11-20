@@ -1,10 +1,13 @@
 use std::collections::HashMap;
 
-use actix_cloud::{anyhow, tracing::warn};
+use actix_cloud::tracing::warn;
 use anyhow::Result;
 use cel::Value;
 
-use crate::core::{cel::CelEngine, entity::router_policies};
+use crate::core::{
+    cel::{CelEngine, random},
+    entity::router_policies,
+};
 
 /// Variables exposed to router-policy CEL expressions.
 pub(super) struct CelVariables<'a> {
@@ -18,6 +21,7 @@ impl CelVariables<'_> {
         let mut context = cel.context();
         context.add_variable("model", self.model)?;
         context.add_variable("headers", self.headers)?;
+        context.add_function("random", random)?;
         Ok(context)
     }
 }
@@ -47,12 +51,12 @@ pub(super) fn condition_matches(
             warn!(
                 policy = %policy.name,
                 value = ?value,
-                "Router policy condition did not return a bool, skipping"
+                "router policy condition did not return a bool, skipping"
             );
             false
         }
         Err(err) => {
-            warn!(policy = %policy.name, error = %err, "Failed to evaluate router policy condition");
+            warn!(policy = %policy.name, error = %err, "failed to evaluate router policy condition");
             false
         }
     }
@@ -80,7 +84,7 @@ pub(super) fn evaluate_policy(
                         warn!(
                             policy = %policy.name,
                             value = ?other,
-                            "Ignoring non-string router policy target"
+                            "ignoring non-string router policy target"
                         );
                         None
                     }
@@ -96,12 +100,12 @@ pub(super) fn evaluate_policy(
             warn!(
                 policy = %policy.name,
                 value = ?value,
-                "Router policy returned an unsupported type, skipping"
+                "router policy returned an unsupported type, skipping"
             );
             PolicyDecision::Continue
         }
         Err(err) => {
-            warn!(policy = %policy.name, error = %err, "Failed to evaluate router policy");
+            warn!(policy = %policy.name, error = %err, "failed to evaluate router policy");
             PolicyDecision::Continue
         }
     }
@@ -211,5 +215,20 @@ mod tests {
             evaluate_policy(&engine, &policy("true", "missing"), &context),
             PolicyDecision::Continue
         ));
+    }
+
+    #[test]
+    fn evaluates_random_target() {
+        let engine = CelEngine::new(16);
+        let headers = HashMap::new();
+        let context = vars("model", &headers).context(&engine).unwrap();
+        match evaluate_policy(
+            &engine,
+            &policy("true", r#"random([["a.b", 1]])"#),
+            &context,
+        ) {
+            PolicyDecision::Targets(targets) => assert_eq!(targets, vec!["a.b"]),
+            _ => panic!("expected targets"),
+        }
     }
 }

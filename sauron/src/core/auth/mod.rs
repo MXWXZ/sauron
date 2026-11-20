@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
 use actix_cloud::{
-    anyhow::Result,
     chrono::{DateTime, Utc},
     memorydb::MemoryDB,
 };
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use validator::Validate;
 

@@ -182,34 +182,54 @@ export function checkRouterPolicyCel(expr: string) {
   })
 }
 
+/** Number of upstreams fetched per quick-add lookup page. */
+const OPTION_LOOKUP_PAGE_SIZE = 10
+
 /** Narrowed lookup result kept in the query cache (no full upstream rows). */
 export type UpstreamLlmOptions = {
-  /** Distinct model ids across the scanned upstreams, sorted. */
+  /** Distinct model ids across the matched upstreams, sorted. */
   models: string[]
-  /** `<upstream name>.<model id>` routing targets across the scanned
+  /** `<upstream name>.<model id>` routing targets across the matched
    *  upstreams, sorted. */
   targets: string[]
-  /** Whether more upstreams exist beyond the scanned window. */
+  /** Whether more upstreams match beyond the returned page. */
   hasMore: boolean
 }
 
 /**
- * Query key for the quick-add model lookup. Sharing the upstream list's root
+ * Query key for one quick-add lookup page. Sharing the upstream list's root
  * prefix lets its invalidations refresh suggestions.
  */
-export const upstreamLlmOptionsQueryKey = [
-  ...upstreamLlmsQueryRoot,
-  "options",
-] as const
+export function upstreamLlmOptionsQueryKey(q: string, target: boolean) {
+  return [
+    ...upstreamLlmsQueryRoot,
+    "options",
+    target ? "target" : "model",
+    q,
+  ] as const
+}
 
 /**
- * Model ids and routing targets offered by the quick-add controls: scans up to
- * `MAX_PAGE_SIZE` enabled upstreams in default server order (newest first) and
- * flattens their model lists. `hasMore` tells whether more upstreams exist
- * beyond the scanned window.
+ * Model ids and routing targets offered by the quick-add controls: searches
+ * enabled upstreams server-side (matching the upstream name or a model id,
+ * like the list search) and flattens one page of results. A target lookup
+ * turns the `<name>.<model>` dot into `+`, which the backend reads as an AND
+ * between the upstream name and a model id. `hasMore` tells whether more
+ * upstreams match beyond that page.
  */
-export async function getUpstreamLlmOptions(): Promise<UpstreamLlmOptions> {
-  const { data } = await getUpstreamLlms(1, MAX_PAGE_SIZE, "", null, [], [true])
+export async function getUpstreamLlmOptions(
+  q = "",
+  target = false
+): Promise<UpstreamLlmOptions> {
+  const term = target ? q.replace(/\./g, "+") : q
+  const { data } = await getUpstreamLlms(
+    1,
+    OPTION_LOOKUP_PAGE_SIZE,
+    term,
+    null,
+    [],
+    [true]
+  )
   const models = new Set<string>()
   const targets = new Set<string>()
   for (const item of data.data) {

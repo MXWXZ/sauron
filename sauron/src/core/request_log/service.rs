@@ -1,18 +1,24 @@
-use std::collections::{HashMap, HashSet};
+use std::{
+    cmp::Ordering,
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use actix_cloud::{
-    anyhow,
     chrono::{DateTime, Utc},
+    memorydb::MemoryDB,
+    tracing::warn,
 };
-use actix_cloud_extra::{
-    HyUuid,
-    api::{Condition, PaginationParam, TimeParam},
-};
-use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, Order, QueryFilter};
+use actix_cloud_extra::{HyUuid, api::PaginationParam};
+use anyhow::Result;
+use sea_orm::{ActiveValue::Set, prelude::*};
 
 use crate::core::{
-    entity::{request_log_bodies, request_logs},
-    request_log::{AttemptTimings, NewRequestLog, RequestLogListQuery, repo::RequestLogRepo},
+    entity::request_logs,
+    request_log::{
+        AwakedLog, CompletedLog, CreatedLog, OutputtingLog, QueuedLog, RequestLogListChain,
+        SentLog, repo::RequestLogRepo,
+    },
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -23,10 +29,13 @@ pub enum RequestLogServiceError {
     Other(#[from] anyhow::Error),
 }
 
-/// A root request log together with its retry chain, oldest first.
-pub struct RequestLogChain {
-    pub root: request_logs::Model,
-    pub chain: Vec<request_logs::Model>,
+/// How a transition is persisted.
+#[derive(Clone, Copy)]
+enum Persist {
+    /// Write back to the cache; the log stays in flight.
+    Cache,
+    /// Persist to the database and drop the cached copy.
+    Final,
 }
 
 pub struct RequestLogService<'a, C>
@@ -34,215 +43,1571 @@ where
     C: ConnectionTrait,
 {
     db: &'a C,
+    memorydb: Arc<dyn MemoryDB>,
 }
 
 impl<'a, C> RequestLogService<'a, C>
 where
     C: ConnectionTrait,
 {
-    pub fn new(db: &'a C) -> Self {
-        Self { db }
+    pub fn new(db: &'a C, memorydb: Arc<dyn MemoryDB>) -> Self {
+        Self { db, memorydb }
     }
 
-    /// Insert a new request log entry.
-    pub async fn create(
+    /// Create a request log in the cache with the `created` status.
+    ///
+    /// When the cache rejects the write, the whole log is inserted into the
+    /// database instead and every later transition goes through the database.
+    pub async fn mark_created(
         &self,
-        log: NewRequestLog,
+        log: CreatedLog,
     ) -> Result<request_logs::Model, RequestLogServiceError> {
-        Ok(RequestLogRepo::create(self.db, log).await?)
+        let model = new_model(log, Utc::now());
+        match RequestLogRepo::cache_set(&self.memorydb, &model).await {
+            Ok(()) => Ok(model),
+            Err(err) => {
+                warn!(
+                    id = %model.id,
+                    error = %err,
+                    "failed to cache new request log, falling back to database"
+                );
+                // Make later transitions take the database path even when the
+                // cache write partially succeeded.
+                let _ = RequestLogRepo::cache_delete(&self.memorydb, model.id).await;
+                RequestLogRepo::insert(self.db, &model).await?;
+                Ok(model)
+            }
+        }
     }
 
-    /// Insert a new queued attempt; `total_ms` is written only on completion.
-    pub async fn create_attempt(
-        &self,
-        log: NewRequestLog,
-    ) -> Result<request_logs::Model, RequestLogServiceError> {
-        Ok(RequestLogRepo::create_attempt(self.db, log).await?)
-    }
-
-    /// Insert the empty raw body row of log `id`.
-    pub async fn create_bodies(
-        &self,
-        id: HyUuid,
-    ) -> Result<request_log_bodies::Model, RequestLogServiceError> {
-        Ok(RequestLogRepo::create_bodies(self.db, id).await?)
-    }
-
-    /// Find the raw body row of log `id`.
-    pub async fn find_bodies(
-        &self,
-        id: HyUuid,
-    ) -> Result<Option<request_log_bodies::Model>, RequestLogServiceError> {
-        Ok(RequestLogRepo::find_bodies(self.db, id).await?)
-    }
-
-    /// Append a chunk to the raw request body of log `id`.
-    pub async fn append_request_body(
+    /// Mark request log `id` as queued, recording the routing decision.
+    pub async fn mark_queued(
         &self,
         id: HyUuid,
-        chunk: String,
-    ) -> Result<u64, RequestLogServiceError> {
-        Ok(RequestLogRepo::append_request_body(self.db, id, chunk).await?)
-    }
-
-    /// Append a chunk to the raw response body of log `id`.
-    pub async fn append_response_body(
-        &self,
-        id: HyUuid,
-        chunk: String,
-    ) -> Result<u64, RequestLogServiceError> {
-        Ok(RequestLogRepo::append_response_body(self.db, id, chunk).await?)
-    }
-
-    /// Mark log `id` as outputting, recording response metadata and time to
-    /// first token.
-    pub async fn start_output(
-        &self,
-        id: HyUuid,
-        status_code: Option<i32>,
-        error: Option<String>,
-        stream: bool,
-        ttft_ms: i32,
+        data: QueuedLog,
     ) -> Result<(), RequestLogServiceError> {
-        Ok(RequestLogRepo::start_output(self.db, id, status_code, error, stream, ttft_ms).await?)
+        self.update_log(id, data, Persist::Cache).await
     }
 
-    /// Mark log `id` as sent once the request body was consumed, recording the
-    /// queue and send phases.
-    pub async fn mark_sent(
+    /// Mark request log `id` as awaked, recording the queue time.
+    pub async fn mark_awaked(
         &self,
         id: HyUuid,
-        queue_ms: i32,
-        send_ms: i32,
+        data: AwakedLog,
     ) -> Result<(), RequestLogServiceError> {
-        Ok(RequestLogRepo::mark_sent(self.db, id, queue_ms, send_ms).await?)
+        self.update_log(id, data, Persist::Cache).await
     }
 
-    /// Mark log `id` as completed with response metadata and phase timings.
-    pub async fn finish_attempt(
+    /// Mark request log `id` as sent, recording the send time.
+    pub async fn mark_sent(&self, id: HyUuid, data: SentLog) -> Result<(), RequestLogServiceError> {
+        self.update_log(id, data, Persist::Cache).await
+    }
+
+    /// Mark request log `id` as outputting, recording the time to first token.
+    pub async fn mark_outputting(
         &self,
         id: HyUuid,
-        status_code: Option<i32>,
-        error: Option<String>,
-        stream: bool,
-        timings: AttemptTimings,
+        data: OutputtingLog,
     ) -> Result<(), RequestLogServiceError> {
-        Ok(
-            RequestLogRepo::finish_attempt(self.db, id, status_code, error, stream, timings)
-                .await?,
-        )
+        self.update_log(id, data, Persist::Cache).await
     }
 
-    /// List root request logs, newest first, one page at a time, together with
-    /// their retry chains.
+    /// Mark request log `id` as completed and persist it.
+    pub async fn mark_completed(
+        &self,
+        id: HyUuid,
+        data: CompletedLog,
+    ) -> Result<(), RequestLogServiceError> {
+        self.update_log(id, data, Persist::Final).await
+    }
+
+    /// Apply `update` to request log `id`: cache first, database fallback.
+    ///
+    /// The database update is derived from the same value that patches the
+    /// cached model, so both stores always receive identical fields.
+    async fn update_log<U>(
+        &self,
+        id: HyUuid,
+        update: U,
+        persist: Persist,
+    ) -> Result<(), RequestLogServiceError>
+    where
+        U: LogUpdate,
+    {
+        let result = match self.cached_log(id).await {
+            Some(mut log) => {
+                update.apply(&mut log);
+                log.status = update.status();
+                log.updated_at = Utc::now();
+                match persist {
+                    Persist::Cache => {
+                        if let Err(err) = RequestLogRepo::cache_set(&self.memorydb, &log).await {
+                            warn!(
+                                id = %id,
+                                error = %err,
+                                "failed to update cached request log, falling back to database"
+                            );
+                            let result = RequestLogRepo::upsert(self.db, &log, update.columns())
+                                .await
+                                .map_err(RequestLogServiceError::from);
+                            let _ = RequestLogRepo::cache_delete(&self.memorydb, id).await;
+                            result
+                        } else {
+                            Ok(())
+                        }
+                    }
+                    Persist::Final => RequestLogRepo::upsert(self.db, &log, update.columns())
+                        .await
+                        .map_err(RequestLogServiceError::from),
+                }
+            }
+            None => self.update_active_database(update.active_model(id)).await,
+        };
+        if matches!(persist, Persist::Final)
+            && let Err(err) = RequestLogRepo::cache_delete(&self.memorydb, id).await
+        {
+            warn!(
+                id = %id,
+                error = %err,
+                "failed to drop completed request log from cache"
+            );
+        }
+        result
+    }
+
+    /// Load a request log from the cache, treating read failures as misses.
+    async fn cached_log(&self, id: HyUuid) -> Option<request_logs::Model> {
+        match RequestLogRepo::cache_get(&self.memorydb, id).await {
+            Ok(log) => log,
+            Err(err) => {
+                warn!(
+                    id = %id,
+                    error = %err,
+                    "request log cache read failed, falling back to database"
+                );
+                None
+            }
+        }
+    }
+
+    /// Update the fields set on `active`, or report that the log is unknown.
+    async fn update_active_database(
+        &self,
+        active: request_logs::ActiveModel,
+    ) -> Result<(), RequestLogServiceError> {
+        if RequestLogRepo::update_active(self.db, active).await? {
+            Ok(())
+        } else {
+            Err(RequestLogServiceError::NotFound)
+        }
+    }
+
+    /// List root request logs newest first, together with their retry chains.
+    ///
+    /// Cached and persisted logs form a single ordered set. A cache failure
+    /// degrades to the persisted logs only.
     pub async fn list(
         &self,
-        filter: RequestLogListQuery,
-        time: TimeParam,
         page: PaginationParam,
-    ) -> Result<(Vec<RequestLogChain>, u64), RequestLogServiceError> {
-        let cond = Condition::new_all()
-            .add_option(Some(request_logs::Column::ParentId.is_null()))
-            .add_option(
-                filter
-                    .virtual_key_id
-                    .map(|id| request_logs::Column::VirtualKeyId.eq(id)),
-            )
-            .add_option(
-                filter
-                    .upstream_llm_id
-                    .map(|id| request_logs::Column::UpstreamLlmId.eq(id)),
-            )
-            .add_option(
-                filter
-                    .router_policy_id
-                    .map(|id| request_logs::Column::RouterPolicyId.eq(id)),
-            )
-            .add_option(
-                filter
-                    .status
-                    .map(|status| request_logs::Column::Status.eq(status)),
-            )
-            .add_option(
-                filter
-                    .model
-                    .map(|model| request_logs::Column::Model.eq(model)),
-            )
-            .add_time::<request_logs::Column>(&time)
-            .add_sort(request_logs::Column::CreatedAt.into_expr(), Order::Desc)
-            .add_page(page);
-        let (roots, total) = RequestLogRepo::find(self.db, cond).await?;
-        let mut chains = self.descendants(&roots).await?;
+    ) -> Result<(Vec<RequestLogListChain>, u64), RequestLogServiceError> {
+        let cached = self.cached_models().await?;
+        let (cached_roots, cached_children): (Vec<_>, Vec<_>) = cached
+            .into_iter()
+            .partition(|model| model.parent_id.is_none());
+
+        let (roots, total) = self.root_page(&page, cached_roots).await?;
+        let mut chains = self.descendants(&roots, cached_children).await?;
         Ok((
             roots
                 .into_iter()
-                .map(|root| RequestLogChain {
+                .map(|root| RequestLogListChain {
                     chain: chains.remove(&root.id).unwrap_or_default(),
-                    root,
+                    log: root,
                 })
                 .collect(),
             total,
         ))
     }
 
-    /// Fetch every descendant of `roots`, grouped by root id and ordered from
-    /// oldest to newest.
+    /// Load cached logs that are not persisted yet; the database copy wins.
+    async fn cached_models(&self) -> Result<Vec<request_logs::Model>, RequestLogServiceError> {
+        let cached = match RequestLogRepo::cache_list(&self.memorydb).await {
+            Ok(cached) => cached,
+            Err(err) => {
+                warn!(
+                    error = %err,
+                    "request log cache unavailable, listing database only"
+                );
+                return Ok(Vec::new());
+            }
+        };
+        if cached.is_empty() {
+            return Ok(cached);
+        }
+        let ids: Vec<HyUuid> = cached.iter().map(|model| model.id).collect();
+        let persisted: HashSet<HyUuid> = RequestLogRepo::find_ids(self.db, &ids)
+            .await?
+            .into_iter()
+            .collect();
+        Ok(cached
+            .into_iter()
+            .filter(|model| !persisted.contains(&model.id))
+            .collect())
+    }
+
+    /// Return one page of root logs and the total number of roots.
+    async fn root_page(
+        &self,
+        page: &PaginationParam,
+        cached_roots: Vec<request_logs::Model>,
+    ) -> Result<(Vec<request_logs::Model>, u64), RequestLogServiceError> {
+        let db_total = RequestLogRepo::count_roots(self.db).await?;
+        let total = db_total + cached_roots.len() as u64;
+        let left = page.left();
+        if left >= total {
+            return Ok((Vec::new(), total));
+        }
+
+        // A cached root can shift a database row by at most the cached root
+        // count, so the requested page only needs database rows starting at
+        // `left - cached`.
+        let cached = cached_roots.len() as u64;
+        let offset = left.saturating_sub(cached);
+        let limit = cached.saturating_add(page.size);
+        let db_roots = RequestLogRepo::find_roots(self.db, offset, limit).await?;
+        Ok((
+            merge_root_page(cached_roots, db_roots, left, offset, page.size),
+            total,
+        ))
+    }
+
+    /// Attach every descendant of `roots`, merging database and cached rows.
     async fn descendants(
         &self,
         roots: &[request_logs::Model],
+        cached: Vec<request_logs::Model>,
     ) -> Result<HashMap<HyUuid, Vec<request_logs::Model>>, RequestLogServiceError> {
-        let mut chains: HashMap<HyUuid, Vec<request_logs::Model>> =
-            roots.iter().map(|root| (root.id, Vec::new())).collect();
+        let mut chains: HashMap<HyUuid, Vec<request_logs::Model>> = HashMap::new();
         let mut root_of: HashMap<HyUuid, HyUuid> =
             roots.iter().map(|root| (root.id, root.id)).collect();
-        let mut visited: HashSet<HyUuid> = roots.iter().map(|root| root.id).collect();
+
+        let mut cached_children: HashMap<HyUuid, Vec<request_logs::Model>> = HashMap::new();
+        for model in cached {
+            if let Some(parent) = model.parent_id {
+                cached_children.entry(parent).or_default().push(model);
+            }
+        }
+
         let mut current: Vec<HyUuid> = roots.iter().map(|root| root.id).collect();
         while !current.is_empty() {
-            let rows = request_logs::Entity::find()
-                .filter(request_logs::Column::ParentId.is_in(current.iter().copied()))
-                .all(self.db)
-                .await
-                .map_err(anyhow::Error::from)?;
+            let mut children = RequestLogRepo::find_children(self.db, &current).await?;
+            for id in &current {
+                if let Some(cached) = cached_children.remove(id) {
+                    children.extend(cached);
+                }
+            }
             let mut next = Vec::new();
-            for row in rows {
+            for row in children {
                 let Some(parent) = row.parent_id else {
                     continue;
                 };
                 let Some(&root) = root_of.get(&parent) else {
                     continue;
                 };
-                if !visited.insert(row.id) {
-                    // Broken data formed a cycle; stop expanding it.
+                if root_of.contains_key(&row.id) {
                     continue;
                 }
                 root_of.insert(row.id, root);
                 next.push(row.id);
-                if let Some(chain) = chains.get_mut(&root) {
-                    chain.push(row);
-                }
+                chains.entry(root).or_default().push(row);
             }
             current = next;
         }
+
         for chain in chains.values_mut() {
-            chain.sort_by_key(|row| row.created_at);
+            chain.sort_by(oldest_cmp);
         }
         Ok(chains)
     }
+}
 
-    /// Get request log `id`.
-    pub async fn get(&self, id: HyUuid) -> Result<request_logs::Model, RequestLogServiceError> {
-        RequestLogRepo::find_by_id(self.db, &id)
-            .await?
-            .ok_or(RequestLogServiceError::NotFound)
+/// A partial request-log update that can be applied to both stores.
+trait LogUpdate {
+    /// Target status.
+    fn status(&self) -> request_logs::Status;
+
+    /// Patch the cached log.
+    fn apply(&self, log: &mut request_logs::Model);
+
+    /// Build the equivalent database update.
+    fn active_model(&self, id: HyUuid) -> request_logs::ActiveModel;
+
+    /// Columns refreshed on an upsert after a failed cache write.
+    fn columns(&self) -> &'static [request_logs::Column];
+}
+
+impl LogUpdate for AwakedLog {
+    fn status(&self) -> request_logs::Status {
+        request_logs::Status::Awaked
     }
 
-    /// Delete root request logs created before `before`, or every root when it
-    /// is `None`; retries are removed by the database cascade. Return the
-    /// number of deleted root rows.
-    pub async fn delete_all(
-        &self,
-        before: Option<DateTime<Utc>>,
-    ) -> Result<u64, RequestLogServiceError> {
-        Ok(RequestLogRepo::delete_all(self.db, before).await?)
+    fn apply(&self, log: &mut request_logs::Model) {
+        log.queue_ms = self.queue_ms;
+    }
+
+    fn active_model(&self, id: HyUuid) -> request_logs::ActiveModel {
+        request_logs::ActiveModel {
+            id: Set(id),
+            status: Set(request_logs::Status::Awaked),
+            queue_ms: Set(self.queue_ms),
+            ..Default::default()
+        }
+    }
+
+    fn columns(&self) -> &'static [request_logs::Column] {
+        &[
+            request_logs::Column::Status,
+            request_logs::Column::UpdatedAt,
+            request_logs::Column::QueueMs,
+        ]
+    }
+}
+
+impl LogUpdate for SentLog {
+    fn status(&self) -> request_logs::Status {
+        request_logs::Status::Sent
+    }
+
+    fn apply(&self, log: &mut request_logs::Model) {
+        log.send_ms = self.send_ms;
+    }
+
+    fn active_model(&self, id: HyUuid) -> request_logs::ActiveModel {
+        request_logs::ActiveModel {
+            id: Set(id),
+            status: Set(request_logs::Status::Sent),
+            send_ms: Set(self.send_ms),
+            ..Default::default()
+        }
+    }
+
+    fn columns(&self) -> &'static [request_logs::Column] {
+        &[
+            request_logs::Column::Status,
+            request_logs::Column::UpdatedAt,
+            request_logs::Column::SendMs,
+        ]
+    }
+}
+
+impl LogUpdate for OutputtingLog {
+    fn status(&self) -> request_logs::Status {
+        request_logs::Status::Outputting
+    }
+
+    fn apply(&self, log: &mut request_logs::Model) {
+        log.ttft_ms = self.ttft_ms;
+    }
+
+    fn active_model(&self, id: HyUuid) -> request_logs::ActiveModel {
+        request_logs::ActiveModel {
+            id: Set(id),
+            status: Set(request_logs::Status::Outputting),
+            ttft_ms: Set(self.ttft_ms),
+            ..Default::default()
+        }
+    }
+
+    fn columns(&self) -> &'static [request_logs::Column] {
+        &[
+            request_logs::Column::Status,
+            request_logs::Column::UpdatedAt,
+            request_logs::Column::TtftMs,
+        ]
+    }
+}
+
+impl LogUpdate for QueuedLog {
+    fn status(&self) -> request_logs::Status {
+        request_logs::Status::Queued
+    }
+
+    fn apply(&self, log: &mut request_logs::Model) {
+        log.model.clone_from(&self.model);
+        log.upstream_model.clone_from(&self.upstream_model);
+        log.provider.clone_from(&self.provider);
+        log.router_policy_id = self.router_policy_id;
+        log.router_policy_name.clone_from(&self.router_policy_name);
+        log.upstream_llm_id = self.upstream_llm_id;
+        log.upstream_llm_name.clone_from(&self.upstream_llm_name);
+        log.stream = self.stream;
+        log.parse_ms = self.parse_ms;
+    }
+
+    fn active_model(&self, id: HyUuid) -> request_logs::ActiveModel {
+        request_logs::ActiveModel {
+            id: Set(id),
+            status: Set(request_logs::Status::Queued),
+            model: Set(self.model.clone()),
+            upstream_model: Set(self.upstream_model.clone()),
+            provider: Set(self.provider.clone()),
+            router_policy_id: Set(self.router_policy_id),
+            router_policy_name: Set(self.router_policy_name.clone()),
+            upstream_llm_id: Set(self.upstream_llm_id),
+            upstream_llm_name: Set(self.upstream_llm_name.clone()),
+            stream: Set(self.stream),
+            parse_ms: Set(self.parse_ms),
+            ..Default::default()
+        }
+    }
+
+    fn columns(&self) -> &'static [request_logs::Column] {
+        &[
+            request_logs::Column::Status,
+            request_logs::Column::UpdatedAt,
+            request_logs::Column::Model,
+            request_logs::Column::UpstreamModel,
+            request_logs::Column::Provider,
+            request_logs::Column::RouterPolicyId,
+            request_logs::Column::RouterPolicyName,
+            request_logs::Column::UpstreamLlmId,
+            request_logs::Column::UpstreamLlmName,
+            request_logs::Column::Stream,
+            request_logs::Column::ParseMs,
+        ]
+    }
+}
+
+impl LogUpdate for CompletedLog {
+    fn status(&self) -> request_logs::Status {
+        request_logs::Status::Completed
+    }
+
+    fn apply(&self, log: &mut request_logs::Model) {
+        log.status_code = self.status_code;
+        log.error.clone_from(&self.error);
+        log.stop_reason.clone_from(&self.stop_reason);
+        log.input_tokens = self.input_tokens;
+        log.output_tokens = self.output_tokens;
+        log.cached_tokens = self.cached_tokens;
+        log.output_ms = self.output_ms;
+        log.total_ms = self.total_ms;
+    }
+
+    fn active_model(&self, id: HyUuid) -> request_logs::ActiveModel {
+        request_logs::ActiveModel {
+            id: Set(id),
+            status: Set(request_logs::Status::Completed),
+            status_code: Set(self.status_code),
+            error: Set(self.error.clone()),
+            stop_reason: Set(self.stop_reason.clone()),
+            input_tokens: Set(self.input_tokens),
+            output_tokens: Set(self.output_tokens),
+            cached_tokens: Set(self.cached_tokens),
+            output_ms: Set(self.output_ms),
+            total_ms: Set(self.total_ms),
+            ..Default::default()
+        }
+    }
+
+    fn columns(&self) -> &'static [request_logs::Column] {
+        &[
+            request_logs::Column::Status,
+            request_logs::Column::UpdatedAt,
+            request_logs::Column::StatusCode,
+            request_logs::Column::Error,
+            request_logs::Column::StopReason,
+            request_logs::Column::InputTokens,
+            request_logs::Column::OutputTokens,
+            request_logs::Column::CachedTokens,
+            request_logs::Column::OutputMs,
+            request_logs::Column::TotalMs,
+        ]
+    }
+}
+
+/// Build the initial created model for `log`.
+fn new_model(log: CreatedLog, now: DateTime<Utc>) -> request_logs::Model {
+    request_logs::Model {
+        id: HyUuid::new(),
+        parent_id: log.parent_id,
+        virtual_key_id: log.virtual_key_id,
+        virtual_key_name: log.virtual_key_name,
+        session_id: log.session_id,
+        method: log.method,
+        path: log.path,
+        status: request_logs::Status::Created,
+        client_ip: log.client_ip,
+        user_agent: log.user_agent,
+        request_params: log.request_params,
+        created_at: now,
+        updated_at: now,
+        ..Default::default()
+    }
+}
+
+/// Ordering used for the newest-first list: creation time, then id, both
+/// descending.
+fn newest_cmp(a: &request_logs::Model, b: &request_logs::Model) -> Ordering {
+    oldest_cmp(b, a)
+}
+
+/// Ordering used for retry chains: creation time, then id, both ascending.
+fn oldest_cmp(a: &request_logs::Model, b: &request_logs::Model) -> Ordering {
+    a.created_at
+        .cmp(&b.created_at)
+        .then_with(|| a.id.0.cmp(&b.id.0))
+}
+
+/// Merge cached roots into a database window and return the requested page.
+///
+/// `database_roots` starts at database index `offset` and is ordered newest
+/// first. Cached roots that sort before the window start are excluded, since
+/// they cannot appear on this page.
+fn merge_root_page(
+    cached_roots: Vec<request_logs::Model>,
+    mut database_roots: Vec<request_logs::Model>,
+    left: u64,
+    offset: u64,
+    size: u64,
+) -> Vec<request_logs::Model> {
+    let skip = if offset == 0 {
+        // The window starts at the newest row: the merged list starts at
+        // union position 0.
+        database_roots.extend(cached_roots);
+        left
+    } else {
+        let Some(first) = database_roots.first().cloned() else {
+            return Vec::new();
+        };
+        // Union position of the first database row of the window.
+        let before = cached_roots
+            .iter()
+            .filter(|model| newest_cmp(model, &first) == Ordering::Less)
+            .count() as u64;
+        let prefix = offset + before;
+        database_roots.extend(
+            cached_roots
+                .into_iter()
+                .filter(|model| newest_cmp(model, &first) != Ordering::Less),
+        );
+        left.saturating_sub(prefix)
+    };
+
+    database_roots.sort_by(newest_cmp);
+    // A concurrent completion can briefly keep the same id in both stores.
+    let mut seen = HashSet::new();
+    database_roots.retain(|model| seen.insert(model.id));
+    database_roots
+        .into_iter()
+        .skip(PaginationParam::round(skip))
+        .take(PaginationParam::round(size))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        collections::BTreeMap,
+        sync::atomic::{AtomicBool, Ordering as AtomicOrdering},
+        time::Duration,
+    };
+
+    use actix_cloud::{
+        async_trait,
+        memorydb::{MemoryDBError, MemoryDBResult, default::DefaultBackend},
+        tokio,
+    };
+    use sea_orm::{DatabaseConnection, DbBackend, DbErr, MockDatabase, MockRow};
+
+    use super::*;
+    use crate::core::{
+        entity::request_logs::RequestParams,
+        request_log::test_support::{at, count_row, id_rows, rows, uid},
+    };
+
+    fn model(id: u32, parent: Option<u32>, secs: i64) -> request_logs::Model {
+        request_logs::Model {
+            id: uid(id),
+            parent_id: parent.map(uid),
+            created_at: at(secs),
+            updated_at: at(secs),
+            ..Default::default()
+        }
+    }
+
+    fn ids(models: &[request_logs::Model]) -> Vec<HyUuid> {
+        models.iter().map(|model| model.id).collect()
+    }
+
+    /// Memory backend whose reads, writes or key scans can be made to fail.
+    struct TestMemoryDB {
+        inner: DefaultBackend,
+        fail_reads: AtomicBool,
+        fail_writes: AtomicBool,
+        fail_keys: AtomicBool,
+        fail_dels: AtomicBool,
+    }
+
+    impl TestMemoryDB {
+        fn new() -> Self {
+            Self {
+                inner: DefaultBackend::new(),
+                fail_reads: AtomicBool::new(false),
+                fail_writes: AtomicBool::new(false),
+                fail_keys: AtomicBool::new(false),
+                fail_dels: AtomicBool::new(false),
+            }
+        }
+    }
+
+    fn failure(message: &'static str) -> MemoryDBError {
+        MemoryDBError::other(std::io::Error::other(message))
+    }
+
+    #[async_trait]
+    impl MemoryDB for TestMemoryDB {
+        async fn set(&self, key: &str, value: &str) -> MemoryDBResult<()> {
+            if self.fail_writes.load(AtomicOrdering::SeqCst) {
+                return Err(MemoryDBError::MaxBytesExceeded);
+            }
+            self.inner.set(key, value).await
+        }
+
+        async fn get(&self, key: &str) -> MemoryDBResult<Option<String>> {
+            if self.fail_reads.load(AtomicOrdering::SeqCst) {
+                return Err(failure("read failure"));
+            }
+            self.inner.get(key).await
+        }
+
+        async fn get_del(&self, key: &str) -> MemoryDBResult<Option<String>> {
+            self.inner.get_del(key).await
+        }
+
+        async fn get_ex(&self, key: &str, ttl: &Duration) -> MemoryDBResult<Option<String>> {
+            self.inner.get_ex(key, ttl).await
+        }
+
+        async fn set_ex(&self, key: &str, value: &str, ttl: &Duration) -> MemoryDBResult<()> {
+            if self.fail_writes.load(AtomicOrdering::SeqCst) {
+                return Err(MemoryDBError::MaxBytesExceeded);
+            }
+            self.inner.set_ex(key, value, ttl).await
+        }
+
+        async fn del(&self, key: &str) -> MemoryDBResult<bool> {
+            if self.fail_dels.load(AtomicOrdering::SeqCst) {
+                return Err(failure("delete failure"));
+            }
+            self.inner.del(key).await
+        }
+
+        async fn rename(&self, from: &str, to: &str) -> MemoryDBResult<bool> {
+            self.inner.rename(from, to).await
+        }
+
+        async fn expire(&self, key: &str, ttl: &Duration) -> MemoryDBResult<bool> {
+            self.inner.expire(key, ttl).await
+        }
+
+        async fn flush(&self) -> MemoryDBResult<()> {
+            self.inner.flush().await
+        }
+
+        async fn keys(&self, key: &str) -> MemoryDBResult<Vec<String>> {
+            if self.fail_keys.load(AtomicOrdering::SeqCst) {
+                return Err(failure("key scan failure"));
+            }
+            self.inner.keys(key).await
+        }
+
+        async fn dels(&self, keys: &[String]) -> MemoryDBResult<u64> {
+            if self.fail_dels.load(AtomicOrdering::SeqCst) {
+                return Err(failure("delete failure"));
+            }
+            self.inner.dels(keys).await
+        }
+
+        async fn ttl(&self, key: &str) -> MemoryDBResult<Option<Duration>> {
+            self.inner.ttl(key).await
+        }
+    }
+
+    fn memory() -> Arc<dyn MemoryDB> {
+        Arc::new(TestMemoryDB::new())
+    }
+
+    fn test_memory() -> Arc<TestMemoryDB> {
+        Arc::new(TestMemoryDB::new())
+    }
+
+    fn created_log() -> CreatedLog {
+        CreatedLog {
+            virtual_key_id: uid(9_999),
+            virtual_key_name: "vk".into(),
+            session_id: Some("session".into()),
+            method: "POST".into(),
+            path: "/anthropic/v1/messages".into(),
+            client_ip: Some("127.0.0.1".into()),
+            user_agent: Some("test".into()),
+            request_params: Some(RequestParams(BTreeMap::from([(
+                "stream".into(),
+                "true".into(),
+            )]))),
+            ..Default::default()
+        }
+    }
+
+    fn queued_log() -> QueuedLog {
+        QueuedLog {
+            model: Some("claude-sonnet-4-5".into()),
+            upstream_model: Some("claude-sonnet-4-5-20250929".into()),
+            provider: Some("anthropic".into()),
+            router_policy_id: Some(uid(20)),
+            router_policy_name: Some("policy".into()),
+            upstream_llm_id: Some(uid(21)),
+            upstream_llm_name: Some("upstream".into()),
+            stream: true,
+            parse_ms: Some(12),
+        }
+    }
+
+    fn awaked_log() -> AwakedLog {
+        AwakedLog { queue_ms: Some(5) }
+    }
+
+    fn sent_log() -> SentLog {
+        SentLog { send_ms: Some(6) }
+    }
+
+    fn outputting_log() -> OutputtingLog {
+        OutputtingLog { ttft_ms: Some(7) }
+    }
+
+    fn completed_log() -> CompletedLog {
+        CompletedLog {
+            status_code: Some(200),
+            error: None,
+            stop_reason: Some("end_turn".into()),
+            input_tokens: Some(10),
+            output_tokens: Some(20),
+            cached_tokens: Some(3),
+            output_ms: Some(8),
+            total_ms: Some(26),
+        }
+    }
+
+    async fn cached(memorydb: &Arc<dyn MemoryDB>, id: HyUuid) -> Option<request_logs::Model> {
+        RequestLogRepo::cache_get(memorydb, id).await.unwrap()
+    }
+
+    fn mock(queries: impl IntoIterator<Item = Vec<MockRow>>) -> DatabaseConnection {
+        MockDatabase::new(DbBackend::Postgres)
+            .append_query_results(queries)
+            .into_connection()
+    }
+
+    #[test]
+    fn new_model_is_created() {
+        let log = CreatedLog {
+            virtual_key_id: uid(9),
+            virtual_key_name: "vk".into(),
+            method: "POST".into(),
+            path: "/anthropic/v1/messages".into(),
+            ..Default::default()
+        };
+        let now = at(123);
+        let model = new_model(log, now);
+        assert_eq!(model.status, request_logs::Status::Created);
+        assert_eq!(model.created_at, now);
+        assert_eq!(model.updated_at, now);
+        assert!(model.parent_id.is_none());
+        assert!(model.total_tokens.is_none());
+    }
+
+    #[test]
+    fn sorts_by_id_when_created_at_ties() {
+        let mut models = vec![model(1, None, 100), model(2, None, 100)];
+        models.sort_by(newest_cmp);
+        assert_eq!(ids(&models), [uid(2), uid(1)]);
+        models.sort_by(oldest_cmp);
+        assert_eq!(ids(&models), [uid(1), uid(2)]);
+    }
+
+    #[test]
+    fn merge_interleaves_cached_and_database_roots() {
+        // Union (newest first): D1 100, C6 90, D2 80, D3 60, C7 50, D4 40,
+        // D5 20. Page 3 (left 4, size 2) is C7 + D4.
+        let cached = [model(6, None, 90), model(7, None, 50)];
+        let database = vec![model(3, None, 60), model(4, None, 40), model(5, None, 20)];
+        let page = merge_root_page(cached.to_vec(), database, 4, 2, 2);
+        assert_eq!(ids(&page), [uid(7), uid(4)]);
+    }
+
+    #[test]
+    fn merge_starts_at_global_top_when_offset_is_zero() {
+        // Union: D1 100, C6 90, D2 80, D3 60, C7 50. Page 2 is D2 + D3.
+        let cached = [model(6, None, 90), model(7, None, 50)];
+        let database = vec![model(1, None, 100), model(2, None, 80), model(3, None, 60)];
+        let page = merge_root_page(cached.to_vec(), database, 2, 0, 2);
+        assert_eq!(ids(&page), [uid(2), uid(3)]);
+    }
+
+    #[test]
+    fn merge_handles_page_inside_cached_region() {
+        // All cached roots are newer than the only database row; page 2 sits
+        // entirely in the cached region.
+        let cached = [model(6, None, 90), model(7, None, 80), model(8, None, 70)];
+        let database = vec![model(1, None, 10)];
+        let page = merge_root_page(cached.to_vec(), database, 1, 0, 2);
+        assert_eq!(ids(&page), [uid(7), uid(8)]);
+    }
+
+    #[test]
+    fn merge_handles_last_page() {
+        // Union: D1 100, C6 90, D2 80, D3 60, C7 50, D4 40. Last page is
+        // C7 + D4.
+        let cached = [model(6, None, 90), model(7, None, 50)];
+        let database = vec![model(3, None, 60), model(4, None, 40)];
+        let page = merge_root_page(cached.to_vec(), database, 4, 2, 2);
+        assert_eq!(ids(&page), [uid(7), uid(4)]);
+    }
+
+    #[test]
+    fn pagination_has_no_gaps_or_duplicates() {
+        let database: Vec<_> = (0..10)
+            .map(|i| model(i + 1, None, 100 - i64::from(i) * 10))
+            .collect();
+        let cached = [
+            model(101, None, 95),
+            model(102, None, 75),
+            model(103, None, 45),
+        ];
+        let mut expected: Vec<_> = database.iter().chain(cached.iter()).cloned().collect();
+        expected.sort_by(newest_cmp);
+
+        let size = 3;
+        let total = database.len() as u64 + cached.len() as u64;
+        let mut actual = Vec::new();
+        for page in 1..=total.div_ceil(size) {
+            let pagination = PaginationParam { page, size };
+            let left = pagination.left();
+            let offset = left.saturating_sub(cached.len() as u64);
+            let window: Vec<_> = database
+                .iter()
+                .skip(offset as usize)
+                .take((cached.len() as u64 + size) as usize)
+                .cloned()
+                .collect();
+            actual.extend(merge_root_page(cached.to_vec(), window, left, offset, size));
+        }
+        assert_eq!(ids(&actual), ids(&expected));
+    }
+
+    // --- lifecycle ---
+
+    #[actix_cloud::tokio::test]
+    async fn create_stores_a_created_log_in_the_cache() {
+        let memorydb = memory();
+        let db = MockDatabase::new(DbBackend::Postgres).into_connection();
+        let service = RequestLogService::new(&db, memorydb.clone());
+
+        let created = service.mark_created(created_log()).await.unwrap();
+
+        assert_eq!(created.status, request_logs::Status::Created);
+        assert_eq!(created.created_at, created.updated_at);
+        assert_eq!(created.virtual_key_name, "vk");
+        assert_eq!(created.session_id.as_deref(), Some("session"));
+        assert_eq!(created.method, "POST");
+        assert_eq!(created.path, "/anthropic/v1/messages");
+        assert_eq!(
+            created
+                .request_params
+                .as_ref()
+                .and_then(|params| params.0.get("stream"))
+                .map(String::as_str),
+            Some("true")
+        );
+        assert_eq!(cached(&memorydb, created.id).await, Some(created.clone()));
+        assert_eq!(
+            memorydb
+                .ttl(&format!("request-log:{}", created.id))
+                .await
+                .unwrap(),
+            None
+        );
+        assert!(db.clone().into_transaction_log().is_empty());
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn create_falls_back_to_database_when_cache_write_fails() {
+        let memorydb: Arc<dyn MemoryDB> = Arc::new(DefaultBackend::new().max_bytes(Some(1)));
+        let db = mock([rows([model(500, None, 1)])]);
+        let service = RequestLogService::new(&db, memorydb.clone());
+
+        let created = service.mark_created(created_log()).await.unwrap();
+
+        assert_eq!(cached(&memorydb, created.id).await, None);
+        let transaction_log = db.clone().into_transaction_log();
+        assert_eq!(transaction_log.len(), 1);
+        let sql = &transaction_log[0].statements()[0].sql;
+        assert!(sql.starts_with(r#"INSERT INTO "request_logs""#), "{sql}");
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn lifecycle_keeps_the_log_in_the_cache_until_completion() {
+        let memorydb = memory();
+        let db = mock([rows([model(500, None, 1)])]);
+        let service = RequestLogService::new(&db, memorydb.clone());
+        let created = service.mark_created(created_log()).await.unwrap();
+        assert_eq!(created.status, request_logs::Status::Created);
+
+        service.mark_queued(created.id, queued_log()).await.unwrap();
+        let queued = cached(&memorydb, created.id).await.unwrap();
+        assert_eq!(queued.status, request_logs::Status::Queued);
+        assert_eq!(queued.model.as_deref(), Some("claude-sonnet-4-5"));
+        assert_eq!(
+            queued.upstream_model.as_deref(),
+            Some("claude-sonnet-4-5-20250929")
+        );
+        assert_eq!(queued.provider.as_deref(), Some("anthropic"));
+        assert_eq!(queued.router_policy_id, Some(uid(20)));
+        assert_eq!(queued.router_policy_name.as_deref(), Some("policy"));
+        assert_eq!(queued.upstream_llm_id, Some(uid(21)));
+        assert_eq!(queued.upstream_llm_name.as_deref(), Some("upstream"));
+        assert!(queued.stream);
+        assert_eq!(queued.parse_ms, Some(12));
+
+        service.mark_awaked(created.id, awaked_log()).await.unwrap();
+        let awaked = cached(&memorydb, created.id).await.unwrap();
+        assert_eq!(awaked.status, request_logs::Status::Awaked);
+        assert_eq!(awaked.queue_ms, Some(5));
+
+        service.mark_sent(created.id, sent_log()).await.unwrap();
+        let sent = cached(&memorydb, created.id).await.unwrap();
+        assert_eq!(sent.status, request_logs::Status::Sent);
+        assert_eq!(sent.send_ms, Some(6));
+        assert!(sent.updated_at >= created.created_at);
+
+        service
+            .mark_outputting(created.id, outputting_log())
+            .await
+            .unwrap();
+        let outputting = cached(&memorydb, created.id).await.unwrap();
+        assert_eq!(outputting.status, request_logs::Status::Outputting);
+        assert_eq!(outputting.ttft_ms, Some(7));
+
+        assert!(db.clone().into_transaction_log().is_empty());
+
+        service
+            .mark_completed(created.id, completed_log())
+            .await
+            .unwrap();
+        assert_eq!(cached(&memorydb, created.id).await, None);
+        let transaction_log = db.clone().into_transaction_log();
+        assert_eq!(transaction_log.len(), 1);
+        let sql = &transaction_log[0].statements()[0].sql;
+        assert!(sql.contains("ON CONFLICT"), "{sql}");
+        for column in [
+            "status_code",
+            "error",
+            "stop_reason",
+            "input_tokens",
+            "output_tokens",
+            "cached_tokens",
+            "output_ms",
+            "total_ms",
+        ] {
+            assert!(
+                sql.contains(&format!(r#""{column}" = "excluded"."{column}""#)),
+                "missing update of {column}: {sql}"
+            );
+        }
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn mark_queued_updates_the_database_when_the_cache_misses() {
+        let memorydb = memory();
+        let persisted = model(1, None, 100);
+        let db = mock([rows([persisted.clone()])]);
+        let service = RequestLogService::new(&db, memorydb);
+
+        service
+            .mark_queued(persisted.id, queued_log())
+            .await
+            .unwrap();
+
+        let transaction_log = db.clone().into_transaction_log();
+        assert_eq!(transaction_log.len(), 1);
+        let sql = &transaction_log[0].statements()[0].sql;
+        assert!(sql.starts_with(r#"UPDATE "request_logs" SET"#), "{sql}");
+        for column in [
+            r#""model""#,
+            r#""upstream_model""#,
+            r#""provider""#,
+            r#""router_policy_id""#,
+            r#""router_policy_name""#,
+            r#""upstream_llm_id""#,
+            r#""upstream_llm_name""#,
+            r#""stream""#,
+            r#""parse_ms""#,
+            r#""status""#,
+        ] {
+            assert!(sql.contains(column), "missing {column}: {sql}");
+        }
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn mark_queued_upserts_all_fields_when_cache_write_fails() {
+        let memorydb = test_memory();
+        let memory: Arc<dyn MemoryDB> = memorydb.clone();
+        let db = mock([rows([model(500, None, 1)])]);
+        let service = RequestLogService::new(&db, memory.clone());
+        let created = service.mark_created(created_log()).await.unwrap();
+
+        memorydb.fail_writes.store(true, AtomicOrdering::SeqCst);
+        service.mark_queued(created.id, queued_log()).await.unwrap();
+
+        assert_eq!(cached(&memory, created.id).await, None);
+        let transaction_log = db.clone().into_transaction_log();
+        assert_eq!(transaction_log.len(), 1);
+        let sql = &transaction_log[0].statements()[0].sql;
+        assert!(sql.contains("ON CONFLICT"), "{sql}");
+        for column in [
+            "model",
+            "upstream_model",
+            "provider",
+            "router_policy_id",
+            "router_policy_name",
+            "upstream_llm_id",
+            "upstream_llm_name",
+            "stream",
+            "parse_ms",
+            "status",
+            "updated_at",
+        ] {
+            assert!(
+                sql.contains(&format!(r#""{column}" = "excluded"."{column}""#)),
+                "missing update of {column}: {sql}"
+            );
+        }
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn transition_updates_the_database_when_the_cache_misses() {
+        let memorydb = memory();
+        let persisted = model(1, None, 100);
+        let db = mock([rows([persisted.clone()])]);
+        let service = RequestLogService::new(&db, memorydb);
+
+        service.mark_sent(persisted.id, sent_log()).await.unwrap();
+
+        let transaction_log = db.clone().into_transaction_log();
+        assert_eq!(transaction_log.len(), 1);
+        let sql = &transaction_log[0].statements()[0].sql;
+        assert!(sql.starts_with(r#"UPDATE "request_logs" SET"#), "{sql}");
+        assert!(sql.contains(r#""status""#), "{sql}");
+        assert!(sql.contains(r#""updated_at""#), "{sql}");
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn transition_reports_not_found_when_the_database_has_no_row() {
+        let memorydb = memory();
+        let db = mock([Vec::<MockRow>::new()]);
+        let service = RequestLogService::new(&db, memorydb);
+
+        let err = service.mark_sent(uid(1), sent_log()).await.unwrap_err();
+        assert!(matches!(err, RequestLogServiceError::NotFound));
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn transition_falls_back_to_the_database_when_cache_read_fails() {
+        let memorydb = test_memory();
+        memorydb.fail_reads.store(true, AtomicOrdering::SeqCst);
+        let persisted = model(1, None, 100);
+        let db = mock([rows([persisted.clone()])]);
+        let memory: Arc<dyn MemoryDB> = memorydb.clone();
+        let service = RequestLogService::new(&db, memory);
+
+        service.mark_sent(persisted.id, sent_log()).await.unwrap();
+
+        let transaction_log = db.clone().into_transaction_log();
+        assert_eq!(transaction_log.len(), 1);
+        assert!(
+            transaction_log[0].statements()[0]
+                .sql
+                .starts_with(r#"UPDATE "request_logs" SET"#)
+        );
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn transition_falls_back_to_the_database_when_cache_write_fails() {
+        let memorydb = test_memory();
+        let memory: Arc<dyn MemoryDB> = memorydb.clone();
+        let db = mock([
+            rows([model(500, None, 1)]), // mark_sent upsert
+            rows([model(1, None, 2)]),   // mark_outputting update
+            rows([model(1, None, 3)]),   // complete update
+        ]);
+        let service = RequestLogService::new(&db, memory.clone());
+        let created = service.mark_created(created_log()).await.unwrap();
+
+        memorydb.fail_writes.store(true, AtomicOrdering::SeqCst);
+        service.mark_sent(created.id, sent_log()).await.unwrap();
+        assert_eq!(cached(&memory, created.id).await, None);
+        service
+            .mark_outputting(created.id, outputting_log())
+            .await
+            .unwrap();
+        service
+            .mark_completed(created.id, completed_log())
+            .await
+            .unwrap();
+
+        let transaction_log = db.clone().into_transaction_log();
+        assert_eq!(transaction_log.len(), 3);
+        assert!(
+            transaction_log[0].statements()[0]
+                .sql
+                .contains("ON CONFLICT")
+        );
+        assert!(
+            transaction_log[1].statements()[0]
+                .sql
+                .starts_with(r#"UPDATE "request_logs" SET"#)
+        );
+        assert!(
+            transaction_log[2].statements()[0]
+                .sql
+                .starts_with(r#"UPDATE "request_logs" SET"#)
+        );
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn transition_drops_cache_when_cache_write_and_database_fail() {
+        let memorydb = test_memory();
+        let memory: Arc<dyn MemoryDB> = memorydb.clone();
+        let db = MockDatabase::new(DbBackend::Postgres)
+            .append_query_errors([DbErr::Custom("database down".into())])
+            .into_connection();
+        let service = RequestLogService::new(&db, memory.clone());
+        let created = service.mark_created(created_log()).await.unwrap();
+
+        memorydb.fail_writes.store(true, AtomicOrdering::SeqCst);
+        assert!(service.mark_sent(created.id, sent_log()).await.is_err());
+        memorydb.fail_writes.store(false, AtomicOrdering::SeqCst);
+        assert_eq!(cached(&memory, created.id).await, None);
+    }
+
+    // --- list ---
+
+    #[actix_cloud::tokio::test]
+    async fn list_returns_an_empty_page_without_logs() {
+        let memorydb = memory();
+        let db = mock([vec![count_row(0)]]);
+        let service = RequestLogService::new(&db, memorydb);
+
+        let (logs, total) = service.list(PaginationParam::default()).await.unwrap();
+
+        assert!(logs.is_empty());
+        assert_eq!(total, 0);
+        assert_eq!(db.clone().into_transaction_log().len(), 1);
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn list_returns_database_roots_with_chains() {
+        let memorydb = memory();
+        let root = model(1, None, 100);
+        let child = model(2, Some(1), 90);
+        let db = mock([
+            vec![count_row(1)],
+            rows([root.clone()]),
+            rows([child.clone()]),
+            Vec::<MockRow>::new(),
+        ]);
+        let service = RequestLogService::new(&db, memorydb);
+
+        let (logs, total) = service.list(PaginationParam::default()).await.unwrap();
+
+        assert_eq!(total, 1);
+        assert_eq!(logs.len(), 1);
+        assert_eq!(logs[0].log, root);
+        assert_eq!(logs[0].chain, [child]);
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn list_merges_cached_roots_with_database_roots() {
+        let memorydb = memory();
+        let cached_a = model(10, None, 90);
+        let cached_b = model(11, None, 50);
+        RequestLogRepo::cache_set(&memorydb, &cached_a)
+            .await
+            .unwrap();
+        RequestLogRepo::cache_set(&memorydb, &cached_b)
+            .await
+            .unwrap();
+        let db_root = model(1, None, 100);
+        let db = mock([
+            Vec::<MockRow>::new(),   // find_ids: neither cached root persisted
+            vec![count_row(1)],      // count_roots
+            rows([db_root.clone()]), // root window
+            Vec::<MockRow>::new(),   // find_children
+        ]);
+        let service = RequestLogService::new(&db, memorydb);
+
+        let (logs, total) = service
+            .list(PaginationParam { page: 1, size: 2 })
+            .await
+            .unwrap();
+
+        assert_eq!(total, 3);
+        assert_eq!(
+            logs.iter().map(|item| item.log.id).collect::<Vec<_>>(),
+            [db_root.id, cached_a.id]
+        );
+        assert!(logs.iter().all(|item| item.chain.is_empty()));
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn list_merges_cached_roots_on_a_later_page() {
+        let memorydb = memory();
+        let cached_a = model(10, None, 90);
+        let cached_b = model(11, None, 50);
+        RequestLogRepo::cache_set(&memorydb, &cached_a)
+            .await
+            .unwrap();
+        RequestLogRepo::cache_set(&memorydb, &cached_b)
+            .await
+            .unwrap();
+        let db_roots = [
+            model(1, None, 100),
+            model(2, None, 80),
+            model(3, None, 60),
+            model(4, None, 40),
+            model(5, None, 20),
+        ];
+        // Union: D1 100, C10 90, D2 80, D3 60, C11 50, D4 40, D5 20.
+        // Page 3 (left 4, size 2) is C11 + D4; the window starts at D3.
+        let db = mock([
+            Vec::<MockRow>::new(), // find_ids
+            vec![count_row(5)],
+            rows([
+                db_roots[2].clone(),
+                db_roots[3].clone(),
+                db_roots[4].clone(),
+            ]),
+            Vec::<MockRow>::new(), // find_children
+        ]);
+        let service = RequestLogService::new(&db, memorydb);
+
+        let (logs, total) = service
+            .list(PaginationParam { page: 3, size: 2 })
+            .await
+            .unwrap();
+
+        assert_eq!(total, 7);
+        assert_eq!(
+            logs.iter().map(|item| item.log.id).collect::<Vec<_>>(),
+            [cached_b.id, db_roots[3].id]
+        );
+        let transaction_log = db.clone().into_transaction_log();
+        let find_roots_sql = &transaction_log[2].statements()[0].sql;
+        assert!(find_roots_sql.contains("OFFSET"), "{find_roots_sql}");
+        assert!(find_roots_sql.contains("LIMIT"), "{find_roots_sql}");
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn list_attaches_cached_children_to_database_roots() {
+        let memorydb = memory();
+        let root = model(1, None, 100);
+        let child = model(2, Some(1), 90);
+        RequestLogRepo::cache_set(&memorydb, &child).await.unwrap();
+        let db = mock([
+            Vec::<MockRow>::new(), // find_ids
+            vec![count_row(1)],
+            rows([root.clone()]),
+            Vec::<MockRow>::new(), // find_children(root)
+            Vec::<MockRow>::new(), // find_children(child)
+        ]);
+        let service = RequestLogService::new(&db, memorydb);
+
+        let (logs, total) = service.list(PaginationParam::default()).await.unwrap();
+
+        assert_eq!(total, 1);
+        assert_eq!(logs.len(), 1);
+        assert_eq!(logs[0].log, root);
+        assert_eq!(logs[0].chain, [child]);
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn list_builds_cached_chains_and_ignores_orphans() {
+        let memorydb = memory();
+        let cached_root = model(10, None, 90);
+        let cached_child = model(11, Some(10), 95);
+        let cached_grandchild = model(12, Some(11), 96);
+        let orphan = model(13, Some(99), 94);
+        for log in [&cached_root, &cached_child, &cached_grandchild, &orphan] {
+            RequestLogRepo::cache_set(&memorydb, log).await.unwrap();
+        }
+        let db_root = model(1, None, 100);
+        let db = mock([
+            Vec::<MockRow>::new(),   // find_ids
+            vec![count_row(1)],      // count_roots
+            rows([db_root.clone()]), // root window
+            Vec::<MockRow>::new(),   // find_children([db_root, cached_root])
+            Vec::<MockRow>::new(),   // find_children([cached_child])
+            Vec::<MockRow>::new(),   // find_children([cached_grandchild])
+        ]);
+        let service = RequestLogService::new(&db, memorydb);
+
+        let (logs, total) = service
+            .list(PaginationParam { page: 1, size: 2 })
+            .await
+            .unwrap();
+
+        assert_eq!(total, 2);
+        assert_eq!(logs.len(), 2);
+        assert_eq!(logs[0].log.id, db_root.id);
+        assert!(logs[0].chain.is_empty());
+        assert_eq!(logs[1].log.id, cached_root.id);
+        assert_eq!(logs[1].chain, [cached_child, cached_grandchild]);
+        // `orphan` has a parent that is not on the page, so it is not attached.
+        assert!(
+            logs.iter()
+                .flat_map(|item| item.chain.iter())
+                .all(|log| log.id != orphan.id)
+        );
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn list_ignores_cached_copies_of_persisted_logs() {
+        let memorydb = memory();
+        let cached_copy = model(1, None, 100);
+        RequestLogRepo::cache_set(&memorydb, &cached_copy)
+            .await
+            .unwrap();
+        let persisted = model(1, None, 100);
+        let db = mock([
+            id_rows([cached_copy.id]), // find_ids
+            vec![count_row(1)],
+            rows([persisted.clone()]),
+            Vec::<MockRow>::new(), // find_children
+        ]);
+        let service = RequestLogService::new(&db, memorydb);
+
+        let (logs, total) = service.list(PaginationParam::default()).await.unwrap();
+
+        assert_eq!(total, 1);
+        assert_eq!(logs.len(), 1);
+        assert_eq!(logs[0].log, persisted);
+        assert!(logs[0].chain.is_empty());
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn list_page_beyond_the_total_is_empty() {
+        let memorydb = memory();
+        RequestLogRepo::cache_set(&memorydb, &model(10, None, 100))
+            .await
+            .unwrap();
+        let db = mock([Vec::<MockRow>::new(), vec![count_row(0)]]);
+        let service = RequestLogService::new(&db, memorydb);
+
+        let (logs, total) = service
+            .list(PaginationParam { page: 2, size: 10 })
+            .await
+            .unwrap();
+
+        assert!(logs.is_empty());
+        assert_eq!(total, 1);
+        // Only find_ids and count_roots were executed.
+        assert_eq!(db.clone().into_transaction_log().len(), 2);
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn list_falls_back_to_the_database_when_the_cache_is_unavailable() {
+        let memorydb = test_memory();
+        memorydb.fail_keys.store(true, AtomicOrdering::SeqCst);
+        let root = model(1, None, 100);
+        let db = mock([
+            vec![count_row(1)],
+            rows([root.clone()]),
+            Vec::<MockRow>::new(), // find_children
+        ]);
+        let memory: Arc<dyn MemoryDB> = memorydb.clone();
+        let service = RequestLogService::new(&db, memory);
+
+        let (logs, total) = service.list(PaginationParam::default()).await.unwrap();
+
+        assert_eq!(total, 1);
+        assert_eq!(logs.len(), 1);
+        assert_eq!(logs[0].log, root);
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn list_chain_ignores_cycles() {
+        let memorydb = memory();
+        let root = model(1, None, 100);
+        let child = model(2, Some(1), 90);
+        let cycle = model(1, Some(2), 100);
+        let db = mock([
+            vec![count_row(1)],
+            rows([root.clone()]),
+            rows([child.clone()]),
+            rows([cycle]),
+        ]);
+        let service = RequestLogService::new(&db, memorydb);
+
+        let (logs, total) = service.list(PaginationParam::default()).await.unwrap();
+
+        assert_eq!(total, 1);
+        assert_eq!(logs[0].chain, [child]);
+    }
+
+    #[test]
+    fn list_chain_serializes_flat_model_fields() {
+        let root = model(1, None, 100);
+        let child = model(2, Some(1), 90);
+        let value = serde_json::to_value(RequestLogListChain {
+            log: root.clone(),
+            chain: vec![child.clone()],
+        })
+        .unwrap();
+
+        assert_eq!(value["id"], serde_json::Value::String(root.id.to_string()));
+        assert_eq!(value["status"], "created");
+        assert_eq!(value["chain"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            value["chain"][0]["id"],
+            serde_json::Value::String(child.id.to_string())
+        );
+    }
+
+    // --- failures ---
+
+    #[actix_cloud::tokio::test]
+    async fn mark_completed_succeeds_when_cache_delete_fails() {
+        let memorydb = test_memory();
+        let memory: Arc<dyn MemoryDB> = memorydb.clone();
+        // `create` only touches the cache; this connection is never queried.
+        let created = RequestLogService::new(
+            &MockDatabase::new(DbBackend::Postgres).into_connection(),
+            memory.clone(),
+        )
+        .mark_created(created_log())
+        .await
+        .unwrap();
+
+        let persisted = created.clone();
+        let db = mock([
+            rows([persisted.clone()]), // complete upsert
+            id_rows([created.id]),     // list find_ids
+            vec![count_row(1)],
+            rows([persisted.clone()]), // list fetch_page
+            Vec::<MockRow>::new(),     // find_children
+        ]);
+        let service = RequestLogService::new(&db, memory.clone());
+
+        memorydb.fail_dels.store(true, AtomicOrdering::SeqCst);
+        service
+            .mark_completed(created.id, completed_log())
+            .await
+            .unwrap();
+        // The best-effort delete failed, so the stale cache copy remains.
+        assert!(cached(&memory, created.id).await.is_some());
+
+        // The persisted copy wins and is not duplicated.
+        let (logs, total) = service.list(PaginationParam::default()).await.unwrap();
+        assert_eq!(total, 1);
+        assert_eq!(logs.len(), 1);
+        assert_eq!(logs[0].log.id, created.id);
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn mark_completed_drops_cache_after_a_cache_read_failure() {
+        let memorydb = test_memory();
+        let memory: Arc<dyn MemoryDB> = memorydb.clone();
+        let created = RequestLogService::new(
+            &MockDatabase::new(DbBackend::Postgres).into_connection(),
+            memory.clone(),
+        )
+        .mark_created(created_log())
+        .await
+        .unwrap();
+
+        let db = mock([rows([model(1, None, 1)])]);
+        let service = RequestLogService::new(&db, memory.clone());
+        memorydb.fail_reads.store(true, AtomicOrdering::SeqCst);
+        service
+            .mark_completed(created.id, completed_log())
+            .await
+            .unwrap();
+
+        memorydb.fail_reads.store(false, AtomicOrdering::SeqCst);
+        assert_eq!(cached(&memory, created.id).await, None);
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn create_propagates_database_failure_after_cache_failure() {
+        let memorydb: Arc<dyn MemoryDB> = Arc::new(DefaultBackend::new().max_bytes(Some(1)));
+        let db = MockDatabase::new(DbBackend::Postgres)
+            .append_query_errors([DbErr::Custom("database down".into())])
+            .into_connection();
+        let service = RequestLogService::new(&db, memorydb);
+
+        let err = service.mark_created(created_log()).await.unwrap_err();
+        assert!(matches!(err, RequestLogServiceError::Other(_)));
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn transition_propagates_database_failure() {
+        let memorydb = memory();
+        let db = MockDatabase::new(DbBackend::Postgres)
+            .append_query_errors([DbErr::Custom("database down".into())])
+            .into_connection();
+        let service = RequestLogService::new(&db, memorydb);
+
+        assert!(service.mark_sent(uid(1), sent_log()).await.is_err());
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn mark_completed_propagates_database_failure_and_drops_cache() {
+        let memorydb = memory();
+        let db = MockDatabase::new(DbBackend::Postgres)
+            .append_query_errors([DbErr::Custom("database down".into())])
+            .into_connection();
+        let service = RequestLogService::new(&db, memorydb.clone());
+        let created = service.mark_created(created_log()).await.unwrap();
+
+        assert!(
+            service
+                .mark_completed(created.id, completed_log())
+                .await
+                .is_err()
+        );
+        assert!(cached(&memorydb, created.id).await.is_none());
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn transition_reports_not_found_after_cache_read_failure() {
+        let memorydb = test_memory();
+        memorydb.fail_reads.store(true, AtomicOrdering::SeqCst);
+        let db = mock([Vec::<MockRow>::new()]);
+        let memory: Arc<dyn MemoryDB> = memorydb.clone();
+        let service = RequestLogService::new(&db, memory);
+
+        let err = service.mark_sent(uid(1), sent_log()).await.unwrap_err();
+        assert!(matches!(err, RequestLogServiceError::NotFound));
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn list_propagates_database_failure() {
+        let memorydb = memory();
+        let db = MockDatabase::new(DbBackend::Postgres)
+            .append_query_errors([DbErr::Custom("database down".into())])
+            .into_connection();
+        let service = RequestLogService::new(&db, memorydb);
+
+        assert!(service.list(PaginationParam::default()).await.is_err());
     }
 }

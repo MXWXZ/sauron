@@ -3,9 +3,9 @@ database:
   dsn: "postgres://sauron:changeme@localhost:5432/sauron" # database dsn, only support postgres (must be set)
 
 cache:
-  type: "redis" # memory or redis (default: memory)
-  dsn: "redis://:changeme@127.0.0.1:6379/0" # cache dsn (must be set for redis)
-  cache_max: 100000 # max cache entry size, used only for memory (default: 100000)
+  type: "memory" # memory or redis (default: memory)
+  # dsn: "redis://:changeme@127.0.0.1:6379/0" # cache dsn (must be set for redis)
+  max_size: 134217728 # max cache size in bytes, used only for memory (default: 134217728 = 128MB)
 
 listen:
   address: "0.0.0.0:8080" # listen address (default: 127.0.0.1:8080)

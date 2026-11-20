@@ -55,7 +55,8 @@ impl From<upstream_llms::Model> for UpstreamLlmListRespData {
 /// Optional filters accepted by `GET /upstream-llms`.
 #[derive(Debug, Validate, Deserialize)]
 pub struct UpstreamLlmListQuery {
-    /// Case-insensitive substring matched against the upstream LLM name.
+    /// Case-insensitive substring matched against the upstream LLM name or
+    /// its model ids.
     pub q: Option<String>,
     /// Keep only upstream LLMs whose provider matches any of the given
     /// `provider[]` parameters, e.g.
@@ -96,6 +97,12 @@ pub struct UpstreamLlmCreateReqData {
     pub base_url: String,
     /// API key; may be empty.
     pub api_key: String,
+    /// Maximum idle time between two response chunks, in seconds.
+    #[validate(range(min = 1))]
+    pub idle_timeout: i32,
+    /// Total timeout of a request to the upstream, in seconds.
+    #[validate(range(min = 1))]
+    pub timeout: i32,
 }
 
 /// Upstream LLM fields accepted by `PATCH /upstream-llms/{id}`.
@@ -112,5 +119,11 @@ pub struct UpstreamLlmUpdateReqData {
     pub base_url: Option<String>,
     /// API key; may be empty.
     pub api_key: Option<String>,
+    /// Maximum idle time between two response chunks, in seconds.
+    #[validate(range(min = 1))]
+    pub idle_timeout: Option<i32>,
+    /// Total timeout of a request to the upstream, in seconds.
+    #[validate(range(min = 1))]
+    pub timeout: Option<i32>,
     pub enable: Option<bool>,
 }

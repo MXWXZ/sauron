@@ -36,6 +36,10 @@ export type UpstreamLlmData = {
   base_url: string
   /** API key; may be empty for providers that need no credentials. */
   api_key: string
+  /** Maximum idle time between two response chunks, in seconds. */
+  idle_timeout: number
+  /** Total timeout of a request to the upstream, in seconds. */
+  timeout: number
   enable: boolean
   /** Error of the most recent upstream test; `null` when it succeeded. */
   last_error: string | null
@@ -59,6 +63,10 @@ export type UpstreamLlmCreateInput = {
   base_url: string
   /** API key; may be empty for providers that need no credentials. */
   api_key: string
+  /** Maximum idle time between two response chunks, in seconds. */
+  idle_timeout: number
+  /** Total timeout of a request to the upstream, in seconds. */
+  timeout: number
 }
 
 /** Update payload; omitted fields keep their current value. */
@@ -68,6 +76,8 @@ export type UpstreamLlmUpdateInput = {
   model_schema?: ModelSchemas
   base_url?: string
   api_key?: string
+  idle_timeout?: number
+  timeout?: number
   enable?: boolean
 }
 

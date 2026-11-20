@@ -1,7 +1,8 @@
 import { Trans, useLingui } from "@lingui/react/macro"
 import { EyeIcon, EyeOffIcon } from "lucide-react"
-import { useId, useState } from "react"
+import { useId, useState, type ReactNode } from "react"
 
+import { HintIcon } from "@/components/hint-icon.tsx"
 import type { ModelSchemas } from "@/components/model-schema/types.ts"
 import {
   Field,
@@ -15,6 +16,7 @@ import {
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
+  InputGroupText,
 } from "@/components/ui/input-group"
 import {
   Select,
@@ -23,6 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { parsePositiveInt } from "@/lib/parse-int.ts"
 import {
   MAX_BASE_URL_LENGTH,
   MAX_NAME_LENGTH,
@@ -46,6 +49,38 @@ export type UpstreamLlmDraft = {
   modelSchemaDirty: boolean
   baseUrl: string
   apiKey: string
+  /** Idle timeout, in seconds, as entered. */
+  idleTimeout: string
+  /** Total timeout, in seconds, as entered. */
+  timeout: string
+}
+
+/** Create-form defaults for the two timeouts, in seconds. */
+export const DEFAULT_IDLE_TIMEOUT = 300
+export const DEFAULT_TIMEOUT = 900
+
+/** Largest timeout accepted by the backend (the field is a signed 32-bit int). */
+const MAX_TIMEOUT = 2_147_483_647
+
+/** Parse a timeout in seconds; a positive signed 32-bit integer, or `null`. */
+function parseTimeout(value: string) {
+  return parsePositiveInt(value, MAX_TIMEOUT)
+}
+
+/** Parsed and validated draft values shared by both payload builders. */
+function parseDraft(draft: UpstreamLlmDraft) {
+  const idleTimeout = parseTimeout(draft.idleTimeout)
+  const timeout = parseTimeout(draft.timeout)
+  if (
+    draft.name === "" ||
+    Object.keys(draft.modelSchema).length === 0 ||
+    draft.baseUrl === "" ||
+    idleTimeout === null ||
+    timeout === null
+  ) {
+    return null
+  }
+  return { idleTimeout, timeout }
 }
 
 /** Clone draft: copy every value except the name, which must be unique. */
@@ -57,6 +92,8 @@ export function cloneDraft(llm: UpstreamLlmData): UpstreamLlmDraft {
     modelSchemaDirty: false,
     baseUrl: llm.base_url,
     apiKey: llm.api_key,
+    idleTimeout: String(llm.idle_timeout),
+    timeout: String(llm.timeout),
   }
 }
 
@@ -67,11 +104,8 @@ export function cloneDraft(llm: UpstreamLlmData): UpstreamLlmDraft {
 export function draftToCreateInput(
   draft: UpstreamLlmDraft
 ): UpstreamLlmCreateInput | null {
-  if (
-    draft.name === "" ||
-    Object.keys(draft.modelSchema).length === 0 ||
-    draft.baseUrl === ""
-  ) {
+  const parsed = parseDraft(draft)
+  if (parsed === null) {
     return null
   }
   return {
@@ -80,6 +114,8 @@ export function draftToCreateInput(
     model_schema: draft.modelSchema,
     base_url: draft.baseUrl,
     api_key: draft.apiKey,
+    idle_timeout: parsed.idleTimeout,
+    timeout: parsed.timeout,
   }
 }
 
@@ -92,11 +128,8 @@ export function draftToUpdateInput(
   draft: UpstreamLlmDraft,
   llm: UpstreamLlmData
 ): UpstreamLlmUpdateInput | null {
-  if (
-    draft.name === "" ||
-    Object.keys(draft.modelSchema).length === 0 ||
-    draft.baseUrl === ""
-  ) {
+  const parsed = parseDraft(draft)
+  if (parsed === null) {
     return null
   }
   const input: UpstreamLlmUpdateInput = {}
@@ -115,7 +148,57 @@ export function draftToUpdateInput(
   if (draft.apiKey !== llm.api_key) {
     input.api_key = draft.apiKey
   }
+  if (parsed.idleTimeout !== llm.idle_timeout) {
+    input.idle_timeout = parsed.idleTimeout
+  }
+  if (parsed.timeout !== llm.timeout) {
+    input.timeout = parsed.timeout
+  }
   return Object.keys(input).length > 0 ? input : null
+}
+
+/** Positive-integer timeout input with a seconds suffix and a help hint. */
+function TimeoutField({
+  id,
+  title,
+  hintLabel,
+  hint,
+  value,
+  onChange,
+}: {
+  id: string
+  title: ReactNode
+  hintLabel: string
+  hint: ReactNode
+  value: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <Field>
+      <FieldLabel htmlFor={id} required>
+        <span className="inline-flex items-center gap-1">
+          {title}
+          <HintIcon label={hintLabel}>{hint}</HintIcon>
+        </span>
+      </FieldLabel>
+      <InputGroup>
+        <InputGroupInput
+          id={id}
+          type="number"
+          min={1}
+          step={1}
+          aria-required
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        />
+        <InputGroupAddon align="inline-end">
+          <InputGroupText>
+            <Trans>seconds</Trans>
+          </InputGroupText>
+        </InputGroupAddon>
+      </InputGroup>
+    </Field>
+  )
 }
 
 /** The shared field set of the create and edit dialogs. */
@@ -230,6 +313,30 @@ export function UpstreamLlmFields({
           </InputGroupAddon>
         </InputGroup>
       </Field>
+      <div className="grid grid-cols-2 gap-4">
+        <TimeoutField
+          id={`${id}-idle-timeout`}
+          title={<Trans>Idle timeout</Trans>}
+          hintLabel={t`Idle timeout`}
+          hint={
+            <Trans>
+              Maximum time to wait for new data before closing the request.
+            </Trans>
+          }
+          value={draft.idleTimeout}
+          onChange={(idleTimeout) => onChange({ idleTimeout })}
+        />
+        <TimeoutField
+          id={`${id}-timeout`}
+          title={<Trans>Total timeout</Trans>}
+          hintLabel={t`Total timeout`}
+          hint={
+            <Trans>Total time limit for one request to the upstream.</Trans>
+          }
+          value={draft.timeout}
+          onChange={(timeout) => onChange({ timeout })}
+        />
+      </div>
       <ModelField
         // Fetched schemas belong to one provider + Model URL; remount to abort
         // an in-flight fetch and reset its state when either changes.

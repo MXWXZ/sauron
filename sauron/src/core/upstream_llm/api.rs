@@ -68,7 +68,7 @@ pub async fn create_upstream_llm(
         id = %upstream.id,
         name = %upstream.name,
         provider = ?upstream.provider,
-        "Create upstream LLM"
+        "create upstream LLM"
     );
     let location = format!("/api/upstream-llms/{}", upstream.id);
     finish_created!(location, upstream);
@@ -108,7 +108,7 @@ pub async fn update_upstream_llm(
         id = %upstream.id,
         name = %upstream.name,
         enable = upstream.enable,
-        "Update upstream LLM"
+        "update upstream LLM"
     );
     finish_data!(upstream);
 }
@@ -137,7 +137,7 @@ pub async fn test_upstream_llm(
         id = %upstream.id,
         name = %upstream.name,
         last_error = ?upstream.last_error,
-        "Test upstream LLM"
+        "test upstream LLM"
     );
     match upstream.last_error {
         Some(last_error) => {
@@ -161,7 +161,7 @@ pub async fn batch_delete_upstream_llms(
         .map(|upstream| (upstream.id, upstream.name.clone()))
         .unzip();
     route_cache::invalidate_llms(&global.memorydb, &ids, &names).await?;
-    info!(count = upstreams.len(), "Batch delete upstream LLMs");
+    info!(count = upstreams.len(), "batch delete upstream LLMs");
     finish!(JsonResponse::no_content())
 }
 
@@ -181,6 +181,6 @@ pub async fn delete_upstream_llm(
         std::slice::from_ref(&upstream.name),
     )
     .await?;
-    info!(id = %upstream.id, name = %upstream.name, "Delete upstream LLM");
+    info!(id = %upstream.id, name = %upstream.name, "delete upstream LLM");
     finish!(JsonResponse::no_content())
 }

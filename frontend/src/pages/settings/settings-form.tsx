@@ -28,15 +28,18 @@ import { clearAuth } from "@/lib/api"
 import { routes } from "@/lib/routes"
 import {
   MIN_MAX_CEL_ITEMS,
+  MIN_MAX_REQUEST_BUFFER,
   MIN_SESSION_TTL,
   MIN_TOKEN_TTL,
   flushCache,
   isValidMaxCelItems,
+  isValidMaxRequestBuffer,
   isValidSessionTtl,
   isValidTokenTtl,
   settingsQueryKey,
   updateSettings,
   type SettingsData,
+  type SettingsUpdateInput,
 } from "./api.ts"
 
 /** Duration units, smallest first; the initial unit is the largest exact one. */
@@ -47,17 +50,25 @@ const DURATION_UNITS = [
   { value: "day", factor: 86400, label: msg`days` },
 ] as const
 
-type DurationUnit = {
+/** Binary size units, smallest first; the initial unit is the largest exact one. */
+const BYTE_UNITS = [
+  { value: "byte", factor: 1, label: msg`bytes` },
+  { value: "kib", factor: 1024, label: msg`KiB` },
+  { value: "mib", factor: 1024 ** 2, label: msg`MiB` },
+  { value: "gib", factor: 1024 ** 3, label: msg`GiB` },
+] as const
+
+type UnitOption = {
   value: string
-  /** Seconds per unit. */
+  /** Base units per unit: seconds for durations, bytes for sizes. */
   factor: number
   label: MessageDescriptor
 }
 
-/** Largest unit that divides `seconds` evenly, defaulting to seconds. */
-function initialUnitFor(seconds: number, units: readonly DurationUnit[]) {
+/** Largest unit that divides `value` evenly, defaulting to the smallest one. */
+function initialUnitFor(value: number, units: readonly UnitOption[]) {
   for (let index = units.length - 1; index >= 0; index--) {
-    if (seconds % units[index].factor === 0) {
+    if (value % units[index].factor === 0) {
       return units[index]
     }
   }
@@ -98,6 +109,36 @@ function TtlHint({ seconds }: { seconds: number }) {
   return <span>≈ {text}</span>
 }
 
+/** Humanize a byte count: 16777216 → "≈ 16 MiB". */
+function SizeHint({ bytes }: { bytes: number }) {
+  // Re-render when the locale changes; labels and numbers follow it.
+  const { i18n } = useLingui()
+  const number = useMemo(
+    () => new Intl.NumberFormat(i18n.locale),
+    [i18n.locale]
+  )
+  const text = useMemo(() => {
+    if (!Number.isInteger(bytes) || bytes <= 0) {
+      return null
+    }
+    const parts: string[] = []
+    let rest = bytes
+    for (let index = BYTE_UNITS.length - 1; index >= 0; index--) {
+      const unit = BYTE_UNITS[index]
+      const value = Math.floor(rest / unit.factor)
+      if (value > 0) {
+        parts.push(`${number.format(value)} ${i18n._(unit.label)}`)
+        rest %= unit.factor
+      }
+    }
+    return parts.join(" ")
+  }, [bytes, i18n, number])
+  if (text === null) {
+    return null
+  }
+  return <span>≈ {text}</span>
+}
+
 /**
  * Update the settings and refresh the cache; the response carries the full
  * set, so every row's diff baseline stays in sync.
@@ -119,8 +160,8 @@ function useUpdateSettings() {
  * validated client-side against the backend bound; Save submits only this
  * setting (omitted fields keep their current value). When `units` is set, the
  * draft is shown in the selected unit (the largest one that divides the saved
- * value) and converted back to seconds on save; changing the unit keeps the
- * number, so the hint always shows the exact duration being entered.
+ * value) and converted back to base units on save; changing the unit keeps the
+ * number, so the hint always shows the exact value being entered.
  */
 function NumberSettingRow({
   id,
@@ -138,10 +179,10 @@ function NumberSettingRow({
   id: string
   title: ReactNode
   description: ReactNode
-  /** Static unit suffix for non-duration rows. */
+  /** Static unit suffix for non-scaled rows. */
   unit?: ReactNode
-  /** Duration units; renders a unit Select and converts the draft to seconds. */
-  units?: readonly DurationUnit[]
+  /** Scaled units; renders a unit Select and converts the draft to base units. */
+  units?: readonly UnitOption[]
   /** Current saved value, used as the diff baseline. */
   value: number
   min: number
@@ -149,7 +190,7 @@ function NumberSettingRow({
   errorMessage: ReactNode
   /** Hint under the input, recomputed from the draft. */
   hint?: (value: number) => ReactNode
-  payload: (value: number) => Partial<SettingsData>
+  payload: (value: number) => SettingsUpdateInput
 }) {
   const mutation = useUpdateSettings()
   const { i18n } = useLingui()
@@ -259,7 +300,7 @@ function SwitchSettingRow({
   title: ReactNode
   description: ReactNode
   checked: boolean
-  payload: (checked: boolean) => Partial<SettingsData>
+  payload: (checked: boolean) => SettingsUpdateInput
 }) {
   const mutation = useUpdateSettings()
   return (
@@ -358,7 +399,7 @@ export function SettingsForm({ settings }: { settings: SettingsData }) {
             title={<Trans>Login token TTL</Trans>}
             description={<Trans>How long a login token stays valid.</Trans>}
             units={DURATION_UNITS}
-            value={settings.token_ttl}
+            value={settings.auth.token_ttl}
             min={MIN_TOKEN_TTL}
             isValid={isValidTokenTtl}
             errorMessage={
@@ -367,7 +408,7 @@ export function SettingsForm({ settings }: { settings: SettingsData }) {
               </Trans>
             }
             hint={(seconds) => <TtlHint seconds={seconds} />}
-            payload={(token_ttl) => ({ token_ttl })}
+            payload={(token_ttl) => ({ auth: { token_ttl } })}
           />
           <NumberSettingRow
             id="max-cel-items"
@@ -378,7 +419,7 @@ export function SettingsForm({ settings }: { settings: SettingsData }) {
               </Trans>
             }
             unit={<Trans>items</Trans>}
-            value={settings.max_cel_items}
+            value={settings.cache.max_cel_items}
             min={MIN_MAX_CEL_ITEMS}
             isValid={isValidMaxCelItems}
             errorMessage={
@@ -386,7 +427,30 @@ export function SettingsForm({ settings }: { settings: SettingsData }) {
                 Enter a whole number of at least {MIN_MAX_CEL_ITEMS}.
               </Trans>
             }
-            payload={(max_cel_items) => ({ max_cel_items })}
+            payload={(max_cel_items) => ({ cache: { max_cel_items } })}
+          />
+          <NumberSettingRow
+            id="max-request-buffer"
+            title={<Trans>Request data buffer</Trans>}
+            description={
+              <Trans>
+                Request log records are buffered and written to the database
+                once this size is reached.
+              </Trans>
+            }
+            units={BYTE_UNITS}
+            value={settings.cache.max_request_buffer}
+            min={MIN_MAX_REQUEST_BUFFER}
+            isValid={isValidMaxRequestBuffer}
+            errorMessage={
+              <Trans>
+                Enter a whole number of at least {MIN_MAX_REQUEST_BUFFER} bytes.
+              </Trans>
+            }
+            hint={(bytes) => <SizeHint bytes={bytes} />}
+            payload={(max_request_buffer) => ({
+              cache: { max_request_buffer },
+            })}
           />
           <SwitchSettingRow
             id="log-data"
@@ -394,8 +458,8 @@ export function SettingsForm({ settings }: { settings: SettingsData }) {
             description={
               <Trans>Keep the raw request content in the request logs.</Trans>
             }
-            checked={settings.log_data}
-            payload={(log_data) => ({ log_data })}
+            checked={settings.request.log_data}
+            payload={(log_data) => ({ request: { log_data } })}
           />
           <NumberSettingRow
             id="session-ttl"
@@ -406,7 +470,7 @@ export function SettingsForm({ settings }: { settings: SettingsData }) {
               </Trans>
             }
             units={DURATION_UNITS}
-            value={settings.session_ttl}
+            value={settings.request.session_ttl}
             min={MIN_SESSION_TTL}
             isValid={isValidSessionTtl}
             errorMessage={
@@ -415,7 +479,7 @@ export function SettingsForm({ settings }: { settings: SettingsData }) {
               </Trans>
             }
             hint={(seconds) => <TtlHint seconds={seconds} />}
-            payload={(session_ttl) => ({ session_ttl })}
+            payload={(session_ttl) => ({ request: { session_ttl } })}
           />
         </div>
       </section>

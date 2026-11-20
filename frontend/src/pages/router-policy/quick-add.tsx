@@ -2,7 +2,7 @@ import { Autocomplete } from "@base-ui/react/autocomplete"
 import { Combobox } from "@base-ui/react/combobox"
 import { msg } from "@lingui/core/macro"
 import { Trans, useLingui } from "@lingui/react/macro"
-import { useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { CircleCheck, CircleX, Plus, Search } from "lucide-react"
 import { useMemo, useState } from "react"
 
@@ -23,8 +23,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { useDebouncedValue } from "@/lib/use-debounced-value.ts"
 import { getUpstreamLlmOptions, upstreamLlmOptionsQueryKey } from "./api.ts"
 import { OptionPickerDialog } from "./option-picker-dialog.tsx"
+import { parseWeight, pruneWeights, weightOf } from "./weight.ts"
 
 type OperationId =
   | "eq"
@@ -99,13 +101,14 @@ const VARIABLE_LABELS = Object.fromEntries(
 
 const DEFAULT_VARIABLE_ID: VariableId = "model"
 
-type PolicyVariableId = "reject" | "continue" | "upstream"
+type PolicyVariableId = "reject" | "continue" | "upstream" | "random"
 
 /** Policy values are CEL keywords; not translated. */
 const POLICY_VARIABLES: Record<PolicyVariableId, string> = {
   reject: "reject",
   continue: "continue",
   upstream: "upstream",
+  random: "random",
 }
 
 /** Operations offered after the `upstream` policy variable. */
@@ -138,32 +141,24 @@ function useUpstreamLlmOptions(
   enabled: boolean,
   kind: OptionKind
 ) {
+  // Debounce the search term like the list-page search boxes; the backend
+  // matches the upstream name or a model id.
+  const term = useDebouncedValue(query).trim()
+  const target = kind === "target"
   const { data } = useQuery({
-    queryKey: upstreamLlmOptionsQueryKey,
-    queryFn: getUpstreamLlmOptions,
+    queryKey: upstreamLlmOptionsQueryKey(term, target),
+    queryFn: () => getUpstreamLlmOptions(term, target),
     enabled,
+    // Keep the old suggestions visible while the next page loads.
+    placeholderData: keepPreviousData,
     // Upstream mutations invalidate the shared root; reopening the popup does
-    // not need to refetch an unchanged list.
+    // not need to refetch an unchanged lookup.
     staleTime: 60_000,
   })
-  const options =
-    (kind === "model" ? data?.models : data?.targets) ?? EMPTY_OPTIONS
-  const searchable = useMemo(
-    () => options.map((option) => ({ option, lower: option.toLowerCase() })),
-    [options]
-  )
-  const needle = query.trim().toLowerCase()
-  const filtered = useMemo(
-    () =>
-      needle === ""
-        ? options
-        : searchable
-            .filter(({ lower }) => lower.includes(needle))
-            .map(({ option }) => option),
-    [needle, options, searchable]
-  )
-
-  return { options: filtered, hasMore: data?.hasMore ?? false }
+  return {
+    options: (kind === "model" ? data?.models : data?.targets) ?? EMPTY_OPTIONS,
+    hasMore: data?.hasMore ?? false,
+  }
 }
 
 /** Non-interactive note appended when more upstreams exist beyond the scan. */
@@ -193,7 +188,7 @@ function ModelNameAutocomplete({
   return (
     <Autocomplete.Root
       items={options}
-      // The lookup already filters client-side; never filter the list again.
+      // The lookup already filters server-side; never filter the list again.
       mode="none"
       value={value}
       onValueChange={onChange}
@@ -248,11 +243,14 @@ function ModelNameMultiSelect({
   value,
   onChange,
   kind = "model",
+  weights,
 }: {
   value: string[]
-  onChange: (value: string[]) => void
+  onChange: (value: string[], weights?: Record<string, string>) => void
   /** Suggest plain model ids or `<name>.<model>` targets. */
   kind?: OptionKind
+  /** Optional per-option weights; enables weight editing in the picker. */
+  weights?: Record<string, string>
 }) {
   const { i18n, t } = useLingui()
   const [open, setOpen] = useState(false)
@@ -279,10 +277,12 @@ function ModelNameMultiSelect({
         multiple
         items={items}
         autoHighlight={canAddCustom}
-        // The lookup already filters client-side; never filter the list again.
+        // The lookup already filters server-side; never filter the list again.
         filter={null}
         value={value}
-        onValueChange={onChange}
+        // Only the selection comes from the combobox; weights are edited in
+        // the picker, which passes them as the second argument.
+        onValueChange={(next) => onChange(next)}
         inputValue={query}
         onInputValueChange={setQuery}
         open={open}
@@ -362,6 +362,7 @@ function ModelNameMultiSelect({
         <OptionPickerDialog
           value={value}
           onSave={onChange}
+          weights={weights}
           onClose={() => setPickerOpen(false)}
         />
       )}
@@ -685,7 +686,7 @@ export function CelQuickAdd({
  * inserts the quoted `<name>.<model>` target, or a list of targets for `in`.
  */
 function buildPolicyExpression(
-  variable: PolicyVariableId,
+  variable: Exclude<PolicyVariableId, "random">,
   operation: Operation | null,
   text: string,
   selected: string[]
@@ -703,8 +704,31 @@ function buildPolicyExpression(
 }
 
 /**
+ * Build the `random` policy call from the weighted choices, or `null` while
+ * there are none or a weight is invalid.
+ */
+function buildRandomExpression(
+  targets: string[],
+  weights: Record<string, string>
+): string | null {
+  if (targets.length === 0) {
+    return null
+  }
+  const pairs: string[] = []
+  for (const target of targets) {
+    const weight = parseWeight(weightOf(weights, target))
+    if (weight === null) {
+      return null
+    }
+    pairs.push(`[${literal(target)}, ${weight}]`)
+  }
+  return `random([${pairs.join(", ")}])`
+}
+
+/**
  * Policy statement builder: `reject` / `continue` insert the quoted keyword,
- * while `upstream` inserts a `<name>.<model>` target or target list.
+ * `upstream` inserts a `<name>.<model>` target or target list, and `random`
+ * inserts a weighted `random([...])` call.
  */
 export function PolicyQuickAdd({
   onInsert,
@@ -715,6 +739,7 @@ export function PolicyQuickAdd({
   const [variableId, setVariableId] = useState<PolicyVariableId>("reject")
   const [operationId, setOperationId] = useState<OperationId>("eq")
   const [value, setValue] = useState<string | string[]>("")
+  const [randomWeights, setRandomWeights] = useState<Record<string, string>>({})
 
   const isUpstream = variableId === "upstream"
   const operation = isUpstream
@@ -723,20 +748,31 @@ export function PolicyQuickAdd({
     : null
   const text = typeof value === "string" ? value : ""
   const selected = Array.isArray(value) ? value : []
-  const expression = buildPolicyExpression(
-    variableId,
-    operation,
-    text,
-    selected
-  )
+  const expression =
+    variableId === "random"
+      ? buildRandomExpression(selected, randomWeights)
+      : buildPolicyExpression(variableId, operation, text, selected)
+
+  /** Apply a new random selection; the picker passes its pruned weights. */
+  function changeRandomTargets(
+    targets: string[],
+    weights?: Record<string, string>
+  ) {
+    setValue(targets)
+    setRandomWeights((prev) => weights ?? pruneWeights(prev, targets))
+  }
 
   function changeVariable(next: string) {
     if (!(next in POLICY_VARIABLES) || next === variableId) {
       return
     }
+    const wasRandom = variableId === "random"
     setVariableId(next as PolicyVariableId)
     setOperationId("eq")
     setValue("")
+    if (wasRandom) {
+      setRandomWeights({})
+    }
   }
 
   function changeOperation(next: string) {
@@ -774,6 +810,14 @@ export function PolicyQuickAdd({
           ))}
         </SelectContent>
       </Select>
+      {variableId === "random" && (
+        <ModelNameMultiSelect
+          value={selected}
+          onChange={changeRandomTargets}
+          kind="target"
+          weights={randomWeights}
+        />
+      )}
       {operation !== null && (
         <OperationSelect
           operations={UPSTREAM_POLICY_OPERATIONS}

@@ -1,5 +1,5 @@
-use actix_cloud::anyhow::{self, Result};
 use actix_cloud_extra::{HyUuid, api::Condition, macros::default_repo};
+use anyhow::Result;
 use sea_orm::{ActiveValue::Set, DbErr, QuerySelect, QueryTrait, prelude::*};
 
 use crate::core::entity::{router_policies, virtual_key_router_policies, virtual_keys};
@@ -131,7 +131,9 @@ impl VirtualKeyRouterPolicyRepo {
         let subquery = Self::authorized_policy_id_query(id).into_query();
         let query = router_policies::Entity::find()
             .filter(router_policies::COLUMN.id.in_subquery(subquery));
-        cond.select_page(query, db).await
+        cond.select_page(query, db)
+            .await
+            .map_err(anyhow::Error::from)
     }
 
     /// Find the router policy ids authorized to virtual key `id`.

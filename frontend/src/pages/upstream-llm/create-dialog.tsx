@@ -14,6 +14,8 @@ import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import { createUpstreamLlm } from "./api.ts"
 import {
+  DEFAULT_IDLE_TIMEOUT,
+  DEFAULT_TIMEOUT,
   UpstreamLlmFields,
   draftToCreateInput,
   type UpstreamLlmDraft,
@@ -26,6 +28,8 @@ const EMPTY_DRAFT: UpstreamLlmDraft = {
   modelSchemaDirty: false,
   baseUrl: "",
   apiKey: "",
+  idleTimeout: String(DEFAULT_IDLE_TIMEOUT),
+  timeout: String(DEFAULT_TIMEOUT),
 }
 
 /**

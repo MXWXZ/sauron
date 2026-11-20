@@ -1,12 +1,12 @@
 use std::{sync::Arc, time::Duration};
 
-use actix_cloud::{actix_web::http::header::HeaderMap, anyhow, memorydb::MemoryDB};
+use actix_cloud::{actix_web::http::header::HeaderMap, memorydb::MemoryDB};
 use actix_cloud_extra::HyUuid;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::core::entity::upstream_llms::Provider;
+use crate::core::{cache, entity::upstream_llms::Provider};
 
 /// Header names carrying a session id, in precedence order.
 const SESSION_HEADERS: &[&str] = &[
@@ -83,10 +83,13 @@ pub(super) async fn set(
     route: &SessionRoute,
     ttl: Duration,
 ) -> Result<()> {
-    let value = serde_json::to_string(route)?;
-    memorydb
-        .set_ex(&cache_key(vkid, provider, session_id), &value, &ttl)
-        .await
+    cache::set_json_ex(
+        memorydb,
+        &cache_key(vkid, provider, session_id),
+        route,
+        &ttl,
+    )
+    .await
 }
 
 /// Drop a stale session route.
@@ -96,10 +99,7 @@ pub(super) async fn delete(
     provider: Provider,
     session_id: &str,
 ) -> Result<()> {
-    memorydb
-        .del(&cache_key(vkid, provider, session_id))
-        .await
-        .map(|_| ())
+    cache::delete(memorydb, &cache_key(vkid, provider, session_id)).await
 }
 
 #[cfg(test)]

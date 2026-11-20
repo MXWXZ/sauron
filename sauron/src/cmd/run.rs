@@ -3,7 +3,7 @@ use actix_cloud::{
         App, HttpServer,
         dev::{ServiceRequest, ServiceResponse, fn_service},
         middleware::{self, from_fn},
-        web::{Data, scope},
+        web::{Data, PayloadConfig, scope},
     },
     build_router,
     logger::Logger,
@@ -21,8 +21,15 @@ use crate::{
         Sauron, TRACE_HEADER, TracingMiddleware, error_middleware, get_lang, get_real_ip, new_api,
     },
     cmd::init,
-    core::{cel::CelEngine, new_gateway_api, setting::service::SettingService},
+    core::{
+        cel::CelEngine,
+        new_gateway_api,
+        setting::{CACHE_MAX_CEL_ITEMS, service::SettingService},
+    },
 };
+
+/// Maximum accepted request body size, in bytes (128 MiB).
+const MAX_PAYLOAD_SIZE: usize = 128 * 1024 * 1024;
 
 pub async fn command(cli: &Cli, logger: Option<Logger>) {
     let init_info = init(cli, logger).await;
@@ -31,7 +38,7 @@ pub async fn command(cli: &Cli, logger: Option<Logger>) {
     }
     let setting = SettingService::new(&init_info.db.conn);
     unwrap_fatal!(setting.init_setting().await);
-    let max_cel_items = unwrap_fatal!(setting.get_max_cel_items().await);
+    let max_cel_items = unwrap_fatal!(setting.get(&CACHE_MAX_CEL_ITEMS).await);
 
     // 0 means auto detect
     let mut worker = init_info.config.listen.worker;
@@ -85,6 +92,7 @@ pub async fn command(cli: &Cli, logger: Option<Logger>) {
                 .wrap(from_fn(error_middleware))
                 .wrap(TracingLogger::<TracingMiddleware>::new())
                 .wrap(middleware::Compress::default())
+                .app_data(PayloadConfig::new(MAX_PAYLOAD_SIZE))
                 .app_data(state.clone())
                 .app_data(sauron.clone())
         }

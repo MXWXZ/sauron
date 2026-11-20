@@ -4,8 +4,12 @@ use sea_orm_migration::{prelude::*, schema::*, sea_query::extension::postgres::T
 enum RequestLogStatus {
     #[sea_orm(iden = "request_log_status")]
     Type,
+    #[sea_orm(iden = "created")]
+    Created,
     #[sea_orm(iden = "queued")]
     Queued,
+    #[sea_orm(iden = "awaked")]
+    Awaked,
     #[sea_orm(iden = "sent")]
     Sent,
     #[sea_orm(iden = "outputting")]
@@ -13,6 +17,15 @@ enum RequestLogStatus {
     #[sea_orm(iden = "completed")]
     Completed,
 }
+
+const REQUEST_LOG_STATUSES: [RequestLogStatus; 6] = [
+    RequestLogStatus::Created,
+    RequestLogStatus::Queued,
+    RequestLogStatus::Awaked,
+    RequestLogStatus::Sent,
+    RequestLogStatus::Outputting,
+    RequestLogStatus::Completed,
+];
 
 #[derive(DeriveIden)]
 enum LlmProvider {
@@ -54,6 +67,8 @@ enum UpstreamLlms {
     Provider,
     BaseUrl,
     ApiKey,
+    IdleTimeout,
+    Timeout,
     Enable,
     LastError,
     ModelSchema,
@@ -106,6 +121,7 @@ enum RequestLogs {
     Status,
     StatusCode,
     Error,
+    StopReason,
     Stream,
     InputTokens,
     OutputTokens,
@@ -142,12 +158,9 @@ pub struct Migration;
 impl MigrationTrait for Migration {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         let mut status_type = Type::create();
-        status_type.as_enum(RequestLogStatus::Type).values([
-            RequestLogStatus::Queued,
-            RequestLogStatus::Sent,
-            RequestLogStatus::Outputting,
-            RequestLogStatus::Completed,
-        ]);
+        status_type
+            .as_enum(RequestLogStatus::Type)
+            .values(REQUEST_LOG_STATUSES);
         manager.create_type(status_type).await?;
         let mut provider_type = Type::create();
         provider_type
@@ -196,6 +209,8 @@ impl MigrationTrait for Migration {
                     ))
                     .col(string_len(UpstreamLlms::BaseUrl, 2048))
                     .col(string(UpstreamLlms::ApiKey))
+                    .col(integer(UpstreamLlms::IdleTimeout))
+                    .col(integer(UpstreamLlms::Timeout))
                     .col(boolean(UpstreamLlms::Enable).default(true))
                     .col(string_null(UpstreamLlms::LastError).default("Unknown"))
                     .col(json_binary(UpstreamLlms::ModelSchema))
@@ -294,17 +309,13 @@ impl MigrationTrait for Migration {
                         enumeration(
                             RequestLogs::Status,
                             RequestLogStatus::Type,
-                            [
-                                RequestLogStatus::Queued,
-                                RequestLogStatus::Sent,
-                                RequestLogStatus::Outputting,
-                                RequestLogStatus::Completed,
-                            ],
+                            REQUEST_LOG_STATUSES,
                         )
-                        .default("queued"),
+                        .default("created"),
                     )
                     .col(integer_null(RequestLogs::StatusCode))
                     .col(text_null(RequestLogs::Error))
+                    .col(string_len_null(RequestLogs::StopReason, 64))
                     .col(boolean(RequestLogs::Stream).default(false))
                     .col(integer_null(RequestLogs::InputTokens))
                     .col(integer_null(RequestLogs::OutputTokens))
@@ -324,7 +335,7 @@ impl MigrationTrait for Migration {
                     .col(integer_null(RequestLogs::TotalMs))
                     .col(string_len_null(RequestLogs::ClientIp, 64))
                     .col(string_len_null(RequestLogs::UserAgent, 512))
-                    .col(text_null(RequestLogs::RequestParams))
+                    .col(json_binary_null(RequestLogs::RequestParams))
                     .col(timestamp_with_time_zone(RequestLogs::CreatedAt))
                     .col(timestamp_with_time_zone(RequestLogs::UpdatedAt))
                     .foreign_key(

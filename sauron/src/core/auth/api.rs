@@ -28,6 +28,6 @@ pub async fn signin(
         Err(AuthServiceError::WrongCredentials) => finish_err!(SauronResponse::AuthInvalid),
         Err(e) => return Err(e.into()),
     };
-    info!(user = data.username, "Admin signin");
+    info!(user = data.username, "admin signin");
     finish_data!(resp);
 }

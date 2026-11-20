@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
-use actix_cloud::{anyhow::Result, memorydb::MemoryDB};
+use actix_cloud::memorydb::MemoryDB;
 use actix_cloud_extra::HyUuid;
+use anyhow::Result;
 use serde::Deserialize;
 use validator::Validate;
 

@@ -1,9 +1,10 @@
 use std::{sync::Arc, time::Duration};
 
-use actix_cloud::{anyhow::Result, memorydb::MemoryDB};
+use actix_cloud::memorydb::MemoryDB;
+use anyhow::Result;
 use sha2::{Digest, Sha256};
 
-use crate::api::TokenCache;
+use crate::{api::TokenCache, core::cache};
 
 /// Login token storage on top of the shared memory db.
 pub(super) struct AuthRepo;
@@ -23,8 +24,7 @@ impl AuthRepo {
         cache: &TokenCache,
         ttl: &Duration,
     ) -> Result<()> {
-        let data = serde_json::to_string(cache)?;
-        memorydb.set_ex(&Self::token_key(token), &data, ttl).await
+        cache::set_json_ex(memorydb, &Self::token_key(token), cache, ttl).await
     }
 
     /// Get the cache data of `token`, or `None` if it does not exist or has
@@ -33,14 +33,11 @@ impl AuthRepo {
         memorydb: &Arc<dyn MemoryDB>,
         token: &str,
     ) -> Result<Option<TokenCache>> {
-        let Some(data) = memorydb.get(&Self::token_key(token)).await? else {
-            return Ok(None);
-        };
-        Ok(Some(serde_json::from_str(&data)?))
+        cache::get_json(memorydb, &Self::token_key(token)).await
     }
 
     /// Delete the cache data of `token`.
     pub async fn delete_token(memorydb: &Arc<dyn MemoryDB>, token: &str) -> Result<()> {
-        memorydb.del(&Self::token_key(token)).await.map(|_| ())
+        cache::delete(memorydb, &Self::token_key(token)).await
     }
 }

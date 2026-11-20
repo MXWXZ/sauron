@@ -14,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { formatDateTime } from "@/lib/format.ts"
+import { formatDateTime, formatSeconds } from "@/lib/format.ts"
 import { upstreamLlmDetailQuery, type UpstreamLlmListItem } from "./api.ts"
 import { ProviderBadge } from "./provider-badge.tsx"
 
@@ -92,6 +92,20 @@ export function ViewUpstreamLlmDialog({
                   <CopyButton text={detail.api_key} label={t`Copy API key`} />
                 </span>
               )
+            ) : (
+              <LoadingValue />
+            )}
+          </DetailField>
+          <DetailField label={t`Idle timeout`}>
+            {detail ? (
+              formatSeconds(i18n.locale, detail.idle_timeout)
+            ) : (
+              <LoadingValue />
+            )}
+          </DetailField>
+          <DetailField label={t`Total timeout`}>
+            {detail ? (
+              formatSeconds(i18n.locale, detail.timeout)
             ) : (
               <LoadingValue />
             )}

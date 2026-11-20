@@ -1,3 +1,6 @@
+use std::time::Duration;
+
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use validator::Validate;
 
@@ -5,34 +8,164 @@ pub mod api;
 mod repo;
 pub mod service;
 
+/// Admin username setting key.
 const ADMIN_USERNAME_KEY: &str = "admin.username";
 /// Maximum admin username length, in characters.
 pub const ADMIN_USERNAME_MAX_LEN: u64 = 32;
+/// Admin password setting key.
 const ADMIN_PASSWORD_KEY: &str = "admin.password";
-const TOKEN_TTL_KEY: &str = "auth.token_ttl";
-/// Default login token TTL in seconds (7 days).
-const TOKEN_TTL_DEFAULT: u64 = 3600 * 24 * 7;
-const MAX_CEL_ITEMS_KEY: &str = "cache.max_cel_items";
-/// Default maximum number of cached CEL programs.
-const MAX_CEL_ITEMS_DEFAULT: u64 = 1024;
-const LOG_DATA_KEY: &str = "request.log_data";
-/// Default raw body capture switch.
-const LOG_DATA_DEFAULT: bool = false;
-/// Memory db key caching the raw body capture switch.
-pub(crate) const LOG_DATA_CACHE_KEY: &str = "setting:request.log_data";
-const SESSION_TTL_KEY: &str = "request.session_ttl";
-/// Default gateway session route TTL in seconds (7 days).
-pub(crate) const SESSION_TTL_DEFAULT: u64 = 3600 * 24 * 7;
-/// Memory db key caching the gateway session route TTL.
-pub(crate) const SESSION_TTL_CACHE_KEY: &str = "setting:request.session_ttl";
+
+/// A typed runtime setting stored in the `settings` table.
+///
+/// Every runtime setting is defined exactly once: its database key, default
+/// value and optional memory db cache key live together, and
+/// [`service::SettingService`] provides generic get/set/cache operations.
+pub struct SettingDef<T> {
+    /// Database key in the `settings` table.
+    pub key: &'static str,
+    /// Default value written by `init_setting` when the key is missing.
+    pub default: T,
+    /// Memory db key caching the value, when the setting is read on hot paths.
+    pub cache_key: Option<&'static str>,
+}
+
+/// Object-safe view of [`SettingDef`], used for bulk initialization and cache
+/// invalidation.
+pub trait SettingMeta: Sync {
+    /// Database key.
+    fn key(&self) -> &'static str;
+    /// Default value rendered in its storage representation.
+    fn default_value(&self) -> String;
+    /// Memory db key, if the setting is cached.
+    fn cache_key(&self) -> Option<&'static str>;
+}
+
+impl<T: SettingValue> SettingMeta for SettingDef<T> {
+    fn key(&self) -> &'static str {
+        self.key
+    }
+
+    fn default_value(&self) -> String {
+        self.default.format()
+    }
+
+    fn cache_key(&self) -> Option<&'static str> {
+        self.cache_key
+    }
+}
+
+/// Value stored as a string in the `settings` table.
+pub trait SettingValue: Sized + Send + Sync + 'static {
+    /// Parse the stored representation.
+    fn parse(value: &str) -> Result<Self>;
+    /// Render the value for storage.
+    fn format(&self) -> String;
+}
+
+impl SettingValue for u64 {
+    fn parse(value: &str) -> Result<Self> {
+        Ok(value.parse()?)
+    }
+
+    fn format(&self) -> String {
+        self.to_string()
+    }
+}
+
+impl SettingValue for bool {
+    fn parse(value: &str) -> Result<Self> {
+        Ok(value.parse()?)
+    }
+
+    fn format(&self) -> String {
+        self.to_string()
+    }
+}
+
+impl SettingValue for Duration {
+    fn parse(value: &str) -> Result<Self> {
+        Ok(Self::from_secs(value.parse()?))
+    }
+
+    fn format(&self) -> String {
+        self.as_secs().to_string()
+    }
+}
+
+/// Login token TTL.
+pub static AUTH_TOKEN_TTL: SettingDef<Duration> = SettingDef {
+    key: "auth.token_ttl",
+    default: Duration::from_secs(3600 * 24 * 7),
+    cache_key: None,
+};
+
+/// Maximum number of cached CEL programs.
+pub static CACHE_MAX_CEL_ITEMS: SettingDef<u64> = SettingDef {
+    key: "cache.max_cel_items",
+    default: 1024,
+    cache_key: None,
+};
+
+/// Maximum request buffer size, in bytes (4 MiB).
+pub static CACHE_MAX_REQUEST_BUFFER: SettingDef<u64> = SettingDef {
+    key: "cache.max_request_buffer",
+    default: 4 * 1024 * 1024,
+    cache_key: Some("setting:cache.max_request_buffer"),
+};
+
+/// Whether raw request/response bodies are captured in `request_logs`.
+pub static REQUEST_LOG_DATA: SettingDef<bool> = SettingDef {
+    key: "request.log_data",
+    default: false,
+    cache_key: Some("setting:request.log_data"),
+};
+
+/// Gateway session route cache TTL.
+pub static REQUEST_SESSION_TTL: SettingDef<Duration> = SettingDef {
+    key: "request.session_ttl",
+    default: Duration::from_secs(3600 * 24 * 7),
+    cache_key: Some("setting:request.session_ttl"),
+};
+
+/// Every runtime setting, used to initialize missing rows.
+pub static DEFAULTS: &[&dyn SettingMeta] = &[
+    &AUTH_TOKEN_TTL,
+    &CACHE_MAX_CEL_ITEMS,
+    &CACHE_MAX_REQUEST_BUFFER,
+    &REQUEST_LOG_DATA,
+    &REQUEST_SESSION_TTL,
+];
 
 /// Settings returned to the frontend.
 #[derive(Debug, Serialize)]
 pub struct SettingsRespData {
+    /// Authentication settings.
+    pub auth: AuthSettings,
+    /// Cache settings.
+    pub cache: CacheSettings,
+    /// Request logging and gateway session settings.
+    pub request: RequestSettings,
+}
+
+/// Authentication settings.
+#[derive(Debug, Serialize)]
+pub struct AuthSettings {
     /// Login token TTL, in seconds.
     pub token_ttl: u64,
+}
+
+/// Cache settings.
+#[derive(Debug, Serialize)]
+pub struct CacheSettings {
     /// Maximum number of cached CEL programs.
     pub max_cel_items: u64,
+    /// Maximum request buffer size, in bytes.
+    pub max_request_buffer: u64,
+}
+
+/// Request logging and gateway session settings.
+#[derive(Debug, Serialize)]
+pub struct RequestSettings {
     /// Whether raw request/response bodies are captured in `request_logs`.
     pub log_data: bool,
     /// Gateway session route cache TTL, in seconds.
@@ -42,19 +175,49 @@ pub struct SettingsRespData {
 /// Settings accepted by `PUT /settings`.
 ///
 /// All fields are optional; omitted fields keep their current value.
-#[derive(Debug, Validate, Deserialize)]
+#[derive(Debug, Default, Validate, Deserialize)]
+#[serde(default)]
 pub struct SettingsReqData {
+    /// Authentication settings.
+    #[validate(nested)]
+    pub auth: AuthSettingsPatch,
+    /// Cache settings.
+    #[validate(nested)]
+    pub cache: CacheSettingsPatch,
+    /// Request logging and gateway session settings.
+    #[validate(nested)]
+    pub request: RequestSettingsPatch,
+    /// Invalidate every service cache after applying the update.
+    pub flush_cache: Option<bool>,
+}
+
+/// Update to the authentication settings.
+#[derive(Debug, Default, Validate, Deserialize)]
+#[serde(default)]
+pub struct AuthSettingsPatch {
     /// Login token TTL, in seconds.
     #[validate(range(min = 60))]
     pub token_ttl: Option<u64>,
+}
+
+/// Update to the cache settings.
+#[derive(Debug, Default, Validate, Deserialize)]
+#[serde(default)]
+pub struct CacheSettingsPatch {
     /// Maximum number of cached CEL programs.
     #[validate(range(min = 1))]
     pub max_cel_items: Option<u64>,
+    /// Maximum request buffer size, in bytes.
+    pub max_request_buffer: Option<u64>,
+}
+
+/// Update to the request logging and gateway session settings.
+#[derive(Debug, Default, Validate, Deserialize)]
+#[serde(default)]
+pub struct RequestSettingsPatch {
     /// Whether raw request/response bodies are captured in `request_logs`.
     pub log_data: Option<bool>,
     /// Gateway session route cache TTL, in seconds.
     #[validate(range(min = 60))]
     pub session_ttl: Option<u64>,
-    /// Invalidate every service cache after applying the update.
-    pub flush_cache: Option<bool>,
 }

@@ -78,7 +78,7 @@ pub async fn create_virtual_key(
         name = %vkey.name,
         priority = vkey.priority,
         generated = data.key.is_none(),
-        "Create virtual key"
+        "create virtual key"
     );
     let location = format!("/api/virtual-keys/{}", vkey.id);
     finish_created!(location, vkey);
@@ -106,7 +106,7 @@ pub async fn update_virtual_key(
         name = %vkey.name,
         priority = vkey.priority,
         enable = vkey.enable,
-        "Update virtual key"
+        "update virtual key"
     );
     finish_data!(vkey);
 }
@@ -123,7 +123,7 @@ pub async fn batch_delete_virtual_keys(
     for vkey in &vkeys {
         invalidate_caches(&global.memorydb, vkey).await?;
     }
-    info!(count = vkeys.len(), "Batch delete virtual keys");
+    info!(count = vkeys.len(), "batch delete virtual keys");
     finish!(JsonResponse::no_content())
 }
 
@@ -137,7 +137,7 @@ pub async fn delete_virtual_key(
         Err(e) => return error_response(e),
     };
     invalidate_caches(&global.memorydb, &vkey).await?;
-    info!(id = %vkey.id, name = %vkey.name, "Delete virtual key");
+    info!(id = %vkey.id, name = %vkey.name, "delete virtual key");
     finish!(JsonResponse::no_content())
 }
 
@@ -178,7 +178,7 @@ pub async fn add_virtual_key_router_policies(
     info!(
         vkid = %id,
         count = policies.len(),
-        "Authorize virtual key router policies"
+        "authorize virtual key router policies"
     );
     let location = format!("/api/virtual-keys/{id}/router-policies");
     finish_created!(location, RouterPolicyListRespData::from_models(policies));
@@ -202,7 +202,7 @@ pub async fn batch_delete_virtual_key_router_policies(
     info!(
         vkid = %id,
         count,
-        "Batch delete virtual key router policies"
+        "batch delete virtual key router policies"
     );
     finish!(JsonResponse::no_content())
 }
@@ -224,7 +224,7 @@ pub async fn delete_virtual_key_router_policy(
     info!(
         vkid = %id,
         rpid = %policy_id,
-        "Delete virtual key router policy"
+        "delete virtual key router policy"
     );
     finish!(JsonResponse::no_content())
 }

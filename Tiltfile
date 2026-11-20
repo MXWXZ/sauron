@@ -1,10 +1,10 @@
 # Local development stack for sauron.
 #
-# `tilt up` starts PostgreSQL and Redis (docker compose), the sauron service
+# `tilt up` starts PostgreSQL (docker compose), the sauron service
 # and the frontend dev server. Tilt watches the sources and restarts/reloads
 # resources on change.
 
-# PostgreSQL and Redis via docker compose. Reads variables from .env and waits
+# PostgreSQL via docker compose. Reads variables from .env and waits
 # for the healthchecks defined in docker-compose.yml before dependents start.
 docker_compose('./docker-compose.yml', env_file='.env', wait=True)
 
@@ -22,7 +22,7 @@ local_resource(
         'Cargo.lock',
         'conf.yml',
     ],
-    resource_deps=['postgres', 'redis'],
+    resource_deps=['postgres'],
     links=['http://localhost:8080'],
 )
 

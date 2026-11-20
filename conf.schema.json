@@ -29,10 +29,10 @@
                     "type": "string",
                     "minLength": 1
                 },
-                "cache_max": {
+                "max_size": {
                     "type": "number",
-                    "minimum": 100,
-                    "default": 100000
+                    "minimum": 1024,
+                    "default": 134217728
                 }
             }
         },
