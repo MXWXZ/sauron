@@ -101,10 +101,11 @@ impl RequestLogRepo {
     }
 
     /// Build an ActiveModel from `model`, omitting the database-generated
-    /// `total_tokens` column.
+    /// `total_tokens` and `total_ms` columns.
     fn active_model(model: &request_logs::Model) -> request_logs::ActiveModel {
         let mut active = model.clone().into_active_model();
         active.total_tokens = NotSet;
+        active.total_ms = NotSet;
         active
     }
 
@@ -357,6 +358,7 @@ mod tests {
         );
         assert!(sql.contains(r#""created_at""#), "unexpected SQL: {sql}");
         assert!(!sql.contains("total_tokens"), "unexpected SQL: {sql}");
+        assert!(!sql.contains("total_ms"), "unexpected SQL: {sql}");
 
         // The insert must carry the model's creation time, not the time of the
         // database write.

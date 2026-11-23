@@ -1,6 +1,6 @@
 use std::{
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     time::Instant,
@@ -36,6 +36,16 @@ use crate::{
     },
 };
 
+/// Stage timestamps collected while a gateway request is in flight.
+#[derive(Clone, Copy)]
+pub(crate) struct StageTimes {
+    pub created_at: Instant,
+    pub queued_at: Option<Instant>,
+    pub awaked_at: Option<Instant>,
+    pub sent_at: Option<Instant>,
+    pub outputting_at: Option<Instant>,
+}
+
 /// Request-log handle inserted by [`log_request`] for gateway handlers.
 ///
 /// Handlers complete the log themselves through
@@ -44,7 +54,7 @@ use crate::{
 #[derive(Clone)]
 pub(crate) struct RequestLogContext {
     id: HyUuid,
-    started_at: Instant,
+    stages: Arc<Mutex<StageTimes>>,
     completed: Arc<AtomicBool>,
 }
 
@@ -55,8 +65,47 @@ impl RequestLogContext {
     }
 
     /// Time the request entered the logging middleware.
-    pub(crate) fn started_at(&self) -> Instant {
-        self.started_at
+    pub(crate) fn created_at(&self) -> Instant {
+        self.stages().created_at
+    }
+
+    /// Stage timestamps recorded so far.
+    pub(crate) fn stages(&self) -> StageTimes {
+        *self
+            .stages
+            .lock()
+            .expect("request log stage times poisoned")
+    }
+
+    /// Record the time the request log was queued, keeping the first value.
+    pub(crate) fn mark_queued(&self) {
+        self.mark(|stages| &mut stages.queued_at);
+    }
+
+    /// Record the time the request log was awaked, keeping the first value.
+    pub(crate) fn mark_awaked(&self) {
+        self.mark(|stages| &mut stages.awaked_at);
+    }
+
+    /// Record the time the request log was sent, keeping the first value.
+    pub(crate) fn mark_sent(&self) {
+        self.mark(|stages| &mut stages.sent_at);
+    }
+
+    /// Record the time the request log started outputting, keeping the first
+    /// value.
+    pub(crate) fn mark_outputting(&self) {
+        self.mark(|stages| &mut stages.outputting_at);
+    }
+
+    fn mark(&self, select: impl FnOnce(&mut StageTimes) -> &mut Option<Instant>) {
+        select(
+            &mut self
+                .stages
+                .lock()
+                .expect("request log stage times poisoned"),
+        )
+        .get_or_insert_with(Instant::now);
     }
 
     /// Complete the request log unless it was already completed.
@@ -152,8 +201,8 @@ where
         .cloned()
         .ok_or_else(|| ErrorInternalServerError("missing global state"))?;
 
-    let started_at = Instant::now();
-    let context = create_log(&req, &sauron, &global, started_at).await?;
+    let created_at = Instant::now();
+    let context = create_log(&req, &sauron, &global, created_at).await?;
     let guard = context.as_ref().map(|context| {
         CompletionGuard::new(context, sauron.db.conn.clone(), global.memorydb.clone())
     });
@@ -173,7 +222,7 @@ where
         {
             error!(
                 id = %context.id(),
-                elapsed_ms = context.started_at().elapsed().as_millis(),
+                elapsed_ms = context.created_at().elapsed().as_millis(),
                 error = %err,
                 "failed to complete gateway request log"
             );
@@ -190,7 +239,7 @@ async fn create_log(
     req: &ServiceRequest,
     sauron: &Sauron,
     global: &GlobalState,
-    started_at: Instant,
+    created_at: Instant,
 ) -> Result<Option<RequestLogContext>, Error> {
     let (vkid, vkname, client_ip) = {
         let extensions = req.extensions();
@@ -228,7 +277,13 @@ async fn create_log(
     {
         Ok(model) => Ok(Some(RequestLogContext {
             id: model.id,
-            started_at,
+            stages: Arc::new(Mutex::new(StageTimes {
+                created_at,
+                queued_at: None,
+                awaked_at: None,
+                sent_at: None,
+                outputting_at: None,
+            })),
             completed: Arc::new(AtomicBool::new(false)),
         })),
         Err(err) => {
@@ -280,9 +335,33 @@ mod tests {
     fn context() -> RequestLogContext {
         RequestLogContext {
             id: uid(1),
-            started_at: Instant::now(),
+            stages: Arc::new(Mutex::new(StageTimes {
+                created_at: Instant::now(),
+                queued_at: None,
+                awaked_at: None,
+                sent_at: None,
+                outputting_at: None,
+            })),
             completed: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    #[test]
+    fn stage_times_keep_the_first_value() {
+        let context = context();
+        assert!(context.stages().queued_at.is_none());
+        context.mark_queued();
+        let queued_at = context.stages().queued_at;
+        context.mark_queued();
+        assert_eq!(context.stages().queued_at, queued_at);
+
+        context.mark_awaked();
+        context.mark_sent();
+        context.mark_outputting();
+        let stages = context.stages();
+        assert!(stages.awaked_at.is_some());
+        assert!(stages.sent_at.is_some());
+        assert!(stages.outputting_at.is_some());
     }
 
     #[actix_cloud::tokio::test]

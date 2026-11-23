@@ -322,8 +322,17 @@ impl MigrationTrait for Migration {
                     .col(integer_null(RequestLogs::CachedTokens))
                     .col(
                         integer_null(RequestLogs::TotalTokens).generated(
-                            Expr::col(RequestLogs::InputTokens)
-                                .add(Expr::col(RequestLogs::OutputTokens)),
+                            Expr::case(
+                                Expr::col(RequestLogs::InputTokens)
+                                    .is_null()
+                                    .and(Expr::col(RequestLogs::OutputTokens).is_null()),
+                                Expr::cust("NULL"),
+                            )
+                            .finally(
+                                Expr::col(RequestLogs::InputTokens)
+                                    .if_null(0)
+                                    .add(Expr::col(RequestLogs::OutputTokens).if_null(0)),
+                            ),
                             true,
                         ),
                     )
@@ -332,7 +341,28 @@ impl MigrationTrait for Migration {
                     .col(integer_null(RequestLogs::SendMs))
                     .col(integer_null(RequestLogs::TtftMs))
                     .col(integer_null(RequestLogs::OutputMs))
-                    .col(integer_null(RequestLogs::TotalMs))
+                    .col(
+                        integer_null(RequestLogs::TotalMs).generated(
+                            Expr::case(
+                                Expr::col(RequestLogs::ParseMs)
+                                    .is_null()
+                                    .and(Expr::col(RequestLogs::QueueMs).is_null())
+                                    .and(Expr::col(RequestLogs::SendMs).is_null())
+                                    .and(Expr::col(RequestLogs::TtftMs).is_null())
+                                    .and(Expr::col(RequestLogs::OutputMs).is_null()),
+                                Expr::cust("NULL"),
+                            )
+                            .finally(
+                                Expr::col(RequestLogs::ParseMs)
+                                    .if_null(0)
+                                    .add(Expr::col(RequestLogs::QueueMs).if_null(0))
+                                    .add(Expr::col(RequestLogs::SendMs).if_null(0))
+                                    .add(Expr::col(RequestLogs::TtftMs).if_null(0))
+                                    .add(Expr::col(RequestLogs::OutputMs).if_null(0)),
+                            ),
+                            true,
+                        ),
+                    )
                     .col(string_len_null(RequestLogs::ClientIp, 64))
                     .col(string_len_null(RequestLogs::UserAgent, 512))
                     .col(json_binary_null(RequestLogs::RequestParams))

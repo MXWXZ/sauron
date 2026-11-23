@@ -491,7 +491,6 @@ impl LogUpdate for CompletedLog {
         log.output_tokens = self.output_tokens;
         log.cached_tokens = self.cached_tokens;
         log.output_ms = self.output_ms;
-        log.total_ms = self.total_ms;
     }
 
     fn active_model(&self, id: HyUuid) -> request_logs::ActiveModel {
@@ -505,7 +504,6 @@ impl LogUpdate for CompletedLog {
             output_tokens: Set(self.output_tokens),
             cached_tokens: Set(self.cached_tokens),
             output_ms: Set(self.output_ms),
-            total_ms: Set(self.total_ms),
             ..Default::default()
         }
     }
@@ -521,7 +519,6 @@ impl LogUpdate for CompletedLog {
             request_logs::Column::OutputTokens,
             request_logs::Column::CachedTokens,
             request_logs::Column::OutputMs,
-            request_logs::Column::TotalMs,
         ]
     }
 }
@@ -794,7 +791,6 @@ mod tests {
             output_tokens: Some(20),
             cached_tokens: Some(3),
             output_ms: Some(8),
-            total_ms: Some(26),
         }
     }
 
@@ -1017,7 +1013,6 @@ mod tests {
             "output_tokens",
             "cached_tokens",
             "output_ms",
-            "total_ms",
         ] {
             assert!(
                 sql.contains(&format!(r#""{column}" = "excluded"."{column}""#)),

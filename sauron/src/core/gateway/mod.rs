@@ -1,4 +1,5 @@
 pub(crate) mod api;
+mod error;
 mod logging;
 mod models;
 mod policy;

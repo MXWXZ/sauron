@@ -68,7 +68,6 @@ pub struct CompletedLog {
     pub output_tokens: Option<i32>,
     pub cached_tokens: Option<i32>,
     pub output_ms: Option<i32>,
-    pub total_ms: Option<i32>,
 }
 
 /// Root request log together with its retry chain.
