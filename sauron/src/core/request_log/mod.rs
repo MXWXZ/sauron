@@ -95,7 +95,8 @@ pub struct RequestLogListChain {
 pub struct RequestLogDetailRespData {
     #[serde(flatten)]
     pub log: request_logs::Model,
-    /// Client request body, `None` when body logging was disabled.
+    /// Client request body from the root log of the retry chain, `None` when
+    /// body logging was disabled.
     pub request_body: Option<String>,
     /// Response body sent to the client, `None` when body logging was
     /// disabled.

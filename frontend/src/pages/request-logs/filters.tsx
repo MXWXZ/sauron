@@ -8,20 +8,23 @@ import {
   startOfMonth,
   startOfWeek,
 } from "date-fns"
-import { enUS, zhCN } from "date-fns/locale"
+import { enUS, zhCN, type Locale as DateFnsLocale } from "date-fns/locale"
 import { CalendarDays, Check, ListFilter, Plus, Search, X } from "lucide-react"
 import { lazy, Suspense, useState, type ReactNode } from "react"
 import type { DateRange } from "react-day-picker"
 
 import { CheckRow } from "@/components/check-row.tsx"
 import { IconButton } from "@/components/icon-button.tsx"
-import { FilterChips } from "@/components/multi-select-filter.tsx"
+import {
+  FilterChips,
+  filterTriggerClass,
+} from "@/components/multi-select-filter.tsx"
 import {
   DIALOG_PAGE_SIZE,
   PaginationControl,
 } from "@/components/pagination-control.tsx"
 import { Badge, type BadgeVariant } from "@/components/ui/badge"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
@@ -40,13 +43,18 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { formatDateTime } from "@/lib/format.ts"
+import type { Locale } from "@/lib/i18n.ts"
 import { useDebouncedValue } from "@/lib/use-debounced-value.ts"
 import { cn } from "@/lib/utils"
 import type { ModelOptionPage, RequestLogEntity } from "./api.ts"
 
 const TimeRangeCalendar = lazy(() => import("./time-range-calendar.tsx"))
 
-const CALENDAR_LOCALES = { "en-US": enUS, "zh-CN": zhCN } as const
+/** date-fns locale per app locale; a missing entry is a type error. */
+const CALENDAR_LOCALES: Record<Locale, DateFnsLocale> = {
+  "en-US": enUS,
+  "zh-CN": zhCN,
+}
 
 /**
  * Outlined trigger shared by the multi-select filters: the label, replaced by
@@ -56,7 +64,7 @@ function MultiSelectTrigger({
   label,
   selected,
   onChange,
-  badgeVariant = () => "secondary",
+  badgeVariant,
 }: {
   label: string
   selected: readonly string[]
@@ -67,10 +75,7 @@ function MultiSelectTrigger({
     <PopoverTrigger
       nativeButton={false}
       render={<div />}
-      className={cn(
-        buttonVariants({ variant: "outline" }),
-        "h-auto min-h-8 flex-wrap gap-1 py-1"
-      )}
+      className={filterTriggerClass}
       aria-label={label}
     >
       <FilterChips
@@ -78,7 +83,7 @@ function MultiSelectTrigger({
         items={selected.map((value) => ({
           value,
           label: value,
-          badgeVariant: badgeVariant(value),
+          badgeVariant: badgeVariant?.(value),
         }))}
         onRemove={(value) =>
           onChange(selected.filter((item) => item !== value))
@@ -215,8 +220,8 @@ export function CreatableMultiSelect({
   options,
   selected,
   onChange,
-  allowValue = () => true,
-  badgeVariant = () => "secondary",
+  allowValue,
+  badgeVariant,
 }: {
   label: string
   /** Values offered in the popover; manual entries are appended on top. */
@@ -364,8 +369,7 @@ export function TimeRangeFilter({
   const [startTime, setStartTime] = useState("00:00:00")
   const [endTime, setEndTime] = useState("23:59:59")
   const active = from !== null && to !== null
-  const calendarLocale =
-    CALENDAR_LOCALES[i18n.locale as keyof typeof CALENDAR_LOCALES]
+  const calendarLocale = CALENDAR_LOCALES[i18n.locale as Locale]
 
   function handleOpenChange(next: boolean) {
     if (next) {
@@ -442,10 +446,7 @@ export function TimeRangeFilter({
       <PopoverTrigger
         nativeButton={false}
         render={<div />}
-        className={cn(
-          buttonVariants({ variant: "outline" }),
-          "h-auto min-h-8 flex-wrap gap-1 py-1"
-        )}
+        className={filterTriggerClass}
         aria-label={t`Time range`}
       >
         <CalendarDays data-icon="inline-start" />
@@ -568,7 +569,9 @@ export function EntityFilter({
  * laid out like the "add router policies" picker. Mounted only while open, so
  * search and page reset on every open.
  */
-export function EntitySelectDialog<T extends { id: string; name: string }>({
+export function EntitySelectDialog<
+  T extends { id: string; name: string; enable: boolean },
+>({
   title,
   searchPlaceholder,
   selectedId,
@@ -577,7 +580,7 @@ export function EntitySelectDialog<T extends { id: string; name: string }>({
   queryKey,
   fetchPage,
   metaLabel,
-  meta,
+  metaValue,
 }: {
   title: string
   searchPlaceholder: string
@@ -586,10 +589,10 @@ export function EntitySelectDialog<T extends { id: string; name: string }>({
   onClose: () => void
   queryKey: (page: number, q: string) => readonly unknown[]
   fetchPage: (page: number, q: string) => Promise<{ data: T[]; total: number }>
-  /** Header of the metadata column rendered by `meta`, e.g. "Priority". */
+  /** Header of the metadata column rendered by `metaValue`, e.g. "Priority". */
   metaLabel?: string
-  /** Right-aligned metadata: one `w-20` value plus the `w-16` enable state. */
-  meta?: (item: T) => ReactNode
+  /** Value of the metadata column; the dialog adds the Enabled column itself. */
+  metaValue?: (item: T) => ReactNode
 }) {
   const { t } = useLingui()
   const [page, setPage] = useState(1)
@@ -684,7 +687,12 @@ export function EntitySelectDialog<T extends { id: string; name: string }>({
                       >
                         {row.name}
                       </span>
-                      {meta?.(row)}
+                      <span className="w-20 text-right text-xs text-muted-foreground">
+                        {metaValue?.(row)}
+                      </span>
+                      <span className="w-16 text-right text-xs text-muted-foreground">
+                        {row.enable ? t`Enabled` : t`Disabled`}
+                      </span>
                       <span className="w-6 shrink-0 text-right">
                         {row.id === selectedId && (
                           <Check className="ml-auto size-4" />

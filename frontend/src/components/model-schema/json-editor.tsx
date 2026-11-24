@@ -72,32 +72,40 @@ const BASIC_SETUP = {
 }
 
 /**
- * Editable JSON editor with CodeMirror 6 and JSON syntax highlighting. Keeps
- * the controlled `value`/`onChange` contract of the dialog; styling follows
- * the app's light/dark tokens.
+ * JSON editor with CodeMirror 6 and JSON syntax highlighting. Keeps the
+ * controlled `value`/`onChange` contract of the dialog; styling follows the
+ * app's light/dark tokens. Set `readOnly` to reuse it as a highlighted viewer
+ * and `wrap` to soft-wrap long lines.
  */
 export function JsonEditor({
   ariaLabel,
   value,
   onChange,
   invalid,
+  readOnly = false,
+  wrap = false,
 }: {
   ariaLabel: string
   value: string
   onChange: (value: string) => void
   invalid: boolean
+  readOnly?: boolean
+  wrap?: boolean
 }) {
   const extensions = useMemo(
     () => [
       json(),
       syntaxHighlighting(jsonHighlightStyle),
+      EditorView.editable.of(!readOnly),
+      ...(wrap ? [EditorView.lineWrapping] : []),
       EditorView.contentAttributes.of({
         "aria-label": ariaLabel,
+        "aria-readonly": readOnly ? "true" : "false",
         "data-slot": "input-group-control",
         "aria-invalid": invalid ? "true" : "false",
       }),
     ],
-    [ariaLabel, invalid]
+    [ariaLabel, invalid, readOnly, wrap]
   )
 
   // The wrapper rebuilds its extensions when `onChange` changes identity, so

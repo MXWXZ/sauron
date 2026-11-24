@@ -56,7 +56,8 @@ const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 
 /**
  * RFC3339 UTC → time relative to `now`, e.g. "30 minutes ago". `now` is a
- * parameter so callers can tick it and keep the label fresh.
+ * parameter so callers can tick it and keep the label fresh. Timestamps ahead
+ * of `now` (clock skew or a stale caller clock) render as the present.
  */
 export function formatRelativeTime(
   locale: string,
@@ -68,7 +69,10 @@ export function formatRelativeTime(
     locale,
     () => new Intl.RelativeTimeFormat(locale, { numeric: "auto" })
   )
-  const seconds = Math.round((new Date(value).getTime() - now) / 1000)
+  const seconds = Math.min(
+    0,
+    Math.round((new Date(value).getTime() - now) / 1000)
+  )
   const [unit, size] =
     RELATIVE_UNITS.find(([, size]) => Math.abs(seconds) >= size) ??
     RELATIVE_UNITS[RELATIVE_UNITS.length - 1]

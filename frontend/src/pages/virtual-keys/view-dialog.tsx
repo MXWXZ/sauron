@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Spinner } from "@/components/ui/spinner"
 import { formatDateTime } from "@/lib/format.ts"
 import {
   getVirtualKey,
@@ -20,28 +21,31 @@ import {
 } from "./api.ts"
 
 /**
- * Read-only virtual-key detail dialog: renders the list row immediately and
- * refetches the key by id while open, closing itself on failure
- * (`apiRequest` has already toasted it).
+ * Read-only virtual-key detail dialog: renders the optional placeholder row
+ * immediately and refetches the key by id while open, closing itself on
+ * failure (`apiRequest` has already toasted it).
  */
 export function ViewVirtualKeyDialog({
   open,
   onOpenChange,
-  vk,
+  vkId,
+  placeholder,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  vk: VirtualKeyData
+  vkId: string
+  /** List row rendered until the fresh detail loads. */
+  placeholder?: VirtualKeyData
 }) {
   const { i18n, t } = useLingui()
-  const { data, isError } = useQuery({
-    queryKey: virtualKeyQueryKey(vk.id),
-    queryFn: async () => (await getVirtualKey(vk.id)).data,
+  const { data, isError, isPending } = useQuery({
+    queryKey: virtualKeyQueryKey(vkId),
+    queryFn: async () => (await getVirtualKey(vkId)).data,
     enabled: open,
-    // Render the row from the list until the fresh fetch lands.
-    placeholderData: vk,
+    // Render the placeholder row until the fresh fetch lands.
+    placeholderData: placeholder,
   })
-  const detail = data ?? vk
+  const detail = data
 
   useEffect(() => {
     if (isError) {
@@ -57,35 +61,41 @@ export function ViewVirtualKeyDialog({
             <Trans>Virtual key details</Trans>
           </DialogTitle>
         </DialogHeader>
-        <div className="flex flex-col gap-3 py-4 text-sm">
-          <DetailField label={t`ID`}>
-            <span className="inline-flex items-center gap-1">
-              <span className="font-mono text-xs break-all">{detail.id}</span>
-              <CopyButton text={detail.id} label={t`Copy ID`} />
-            </span>
-          </DetailField>
-          <DetailField label={t`Name`}>{detail.name}</DetailField>
-          <DetailField label={t`Priority`}>
-            <span className="font-mono">{detail.priority}</span>
-          </DetailField>
-          <DetailField label={t`Key`}>
-            <span className="inline-flex items-center gap-1">
-              <KeyValue value={detail.key} />
-              <CopyButton text={detail.key} label={t`Copy key`} />
-            </span>
-          </DetailField>
-          <DetailField label={t`Enabled`}>
-            <Badge variant={detail.enable ? "green" : "gray"}>
-              {detail.enable ? t`Enabled` : t`Disabled`}
-            </Badge>
-          </DetailField>
-          <DetailField label={t`Created At`}>
-            {formatDateTime(i18n.locale, detail.created_at)}
-          </DetailField>
-          <DetailField label={t`Updated At`}>
-            {formatDateTime(i18n.locale, detail.updated_at)}
-          </DetailField>
-        </div>
+        {detail ? (
+          <div className="flex flex-col gap-3 py-4 text-sm">
+            <DetailField label={t`ID`}>
+              <span className="inline-flex items-center gap-1">
+                <span className="font-mono text-xs break-all">{detail.id}</span>
+                <CopyButton text={detail.id} label={t`Copy ID`} />
+              </span>
+            </DetailField>
+            <DetailField label={t`Name`}>{detail.name}</DetailField>
+            <DetailField label={t`Priority`}>
+              <span className="font-mono">{detail.priority}</span>
+            </DetailField>
+            <DetailField label={t`Key`}>
+              <span className="inline-flex items-center gap-1">
+                <KeyValue value={detail.key} />
+                <CopyButton text={detail.key} label={t`Copy key`} />
+              </span>
+            </DetailField>
+            <DetailField label={t`Enabled`}>
+              <Badge variant={detail.enable ? "green" : "gray"}>
+                {detail.enable ? t`Enabled` : t`Disabled`}
+              </Badge>
+            </DetailField>
+            <DetailField label={t`Created At`}>
+              {formatDateTime(i18n.locale, detail.created_at)}
+            </DetailField>
+            <DetailField label={t`Updated At`}>
+              {formatDateTime(i18n.locale, detail.updated_at)}
+            </DetailField>
+          </div>
+        ) : isPending ? (
+          <div className="flex h-32 items-center justify-center">
+            <Spinner className="size-5" />
+          </div>
+        ) : null}
       </DialogContent>
     </Dialog>
   )

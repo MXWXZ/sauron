@@ -3,7 +3,14 @@ import { useLingui } from "@lingui/react"
 import { Trans } from "@lingui/react/macro"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { CornerDownRight, RefreshCw, RotateCcw } from "lucide-react"
-import { Fragment, memo, useMemo, useState } from "react"
+import {
+  Fragment,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react"
 
 import { IconButton } from "@/components/icon-button.tsx"
 import {
@@ -17,7 +24,7 @@ import {
 import { SortableHead } from "@/components/sortable-head.tsx"
 import { StatusRow } from "@/components/status-row.tsx"
 import { TruncatedTooltip } from "@/components/truncated-tooltip.tsx"
-import { Badge, type BadgeVariant } from "@/components/ui/badge"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
@@ -38,7 +45,7 @@ import {
   formatTokensPerSecond,
 } from "@/lib/format.ts"
 import { useDebouncedValue } from "@/lib/use-debounced-value.ts"
-import { useNow } from "@/lib/use-now.ts"
+import { refreshNow, useNow } from "@/lib/use-now.ts"
 import { cn } from "@/lib/utils"
 import {
   MAX_PAGE_SIZE,
@@ -61,6 +68,7 @@ import {
   SearchableMultiSelect,
   TimeRangeFilter,
 } from "./filters.tsx"
+import { RequestLogDetailDialog } from "./detail-dialog.tsx"
 import {
   getRouterPolicies,
   routerPoliciesQueryKey,
@@ -73,12 +81,18 @@ import {
   type UpstreamLlmListItem,
   type UpstreamLlmProvider,
 } from "../upstream-llm/api.ts"
-import { PROVIDER_BADGE_VARIANTS } from "../upstream-llm/provider-badge.tsx"
 import {
   getVirtualKeys,
   virtualKeysQueryKey,
   type VirtualKeyData,
 } from "../virtual-keys/api.ts"
+import {
+  STATUS_TONES,
+  TOKEN_BARS,
+  TOKEN_TEXTS,
+  providerTone,
+  statusCodeVariant,
+} from "./tones.ts"
 
 const AUTO_REFRESH_MS = 5000
 const COLS = 8
@@ -116,16 +130,6 @@ const TONE_BARS: Record<LogTone, string> = {
   pending: "bg-orange-500",
 }
 
-/** Badge color of each lifecycle state. */
-const STATUS_TONES: Record<RequestLogStatus, BadgeVariant> = {
-  created: "gray",
-  queued: "orange",
-  awaked: "amber",
-  sent: "blue",
-  outputting: "violet",
-  completed: "green",
-}
-
 /** Status filter options, in pipeline order. */
 const STATUS_OPTIONS: MultiSelectFilterOption<RequestLogStatus>[] =
   REQUEST_LOG_STATUSES.map((status) => ({
@@ -139,20 +143,8 @@ const PROVIDER_OPTIONS: MultiSelectFilterOption<UpstreamLlmProvider>[] =
   PROVIDERS.map((provider) => ({
     value: provider,
     label: provider,
-    badgeVariant: PROVIDER_BADGE_VARIANTS[provider],
+    badgeVariant: providerTone(provider),
   }))
-
-/** Status code tag color by class: 2xx green, 3xx blue, 4xx orange, 5xx red. */
-const STATUS_CODE_TONES: Record<number, BadgeVariant> = {
-  2: "green",
-  3: "blue",
-  4: "orange",
-  5: "destructive",
-}
-
-function statusCodeVariant(code: number): BadgeVariant {
-  return STATUS_CODE_TONES[Math.floor(code / 100)] ?? "gray"
-}
 
 /** Every status before `completed` is still in flight. */
 function logTone(log: RequestLogData): LogTone {
@@ -167,24 +159,6 @@ function logTone(log: RequestLogData): LogTone {
   }
   return "success"
 }
-
-/** Provider color derived from a path segment, falling back to gray. */
-function providerTone(provider: string): BadgeVariant {
-  return PROVIDER_BADGE_VARIANTS[provider as UpstreamLlmProvider] ?? "gray"
-}
-
-/** Token split colors, shared by the progress bar and the breakdown numbers. */
-const TOKEN_BARS = {
-  input: "bg-blue-500",
-  cached: "bg-orange-500",
-  output: "bg-violet-500",
-} as const
-
-const TOKEN_TEXTS = {
-  input: "text-blue-600 dark:text-blue-400",
-  cached: "text-orange-600 dark:text-orange-400",
-  output: "text-violet-600 dark:text-violet-400",
-} as const
 
 /**
  * Provider and endpoint badges derived from the gateway path, e.g.
@@ -304,10 +278,12 @@ const RequestLogTableRow = memo(function RequestLogTableRow({
   log,
   nested = false,
   locale,
+  onOpen,
 }: {
   log: RequestLogData
   nested?: boolean
   locale: string
+  onOpen: (id: string) => void
 }) {
   const tone = logTone(log)
   const tokensPerSecond =
@@ -320,7 +296,10 @@ const RequestLogTableRow = memo(function RequestLogTableRow({
     log.output_tokens !== null ||
     log.total_tokens !== null
   return (
-    <TableRow className={cn(nested && "bg-muted/30")}>
+    <TableRow
+      className={cn("cursor-pointer", nested && "bg-muted/30")}
+      onClick={() => onOpen(log.id)}
+    >
       <TableCell className="relative w-52">
         <span
           aria-hidden
@@ -412,6 +391,8 @@ export function RequestLogsPage() {
   const sessionId = useDebouncedValue(sessionDraft.trim())
   const clientIp = useDebouncedValue(clientIpDraft.trim())
   const [picker, setPicker] = useState<EntityPicker | null>(null)
+  const [detailId, setDetailId] = useState<string | null>(null)
+  const closeDetail = useCallback(() => setDetailId(null), [])
 
   const queryFilters = useMemo<RequestLogQuery>(
     () => ({
@@ -427,11 +408,17 @@ export function RequestLogsPage() {
     queryFn: async () =>
       (await getRequestLogs(page, size, queryFilters, sort)).data,
     placeholderData: keepPreviousData,
-    refetchInterval: autoRefresh ? AUTO_REFRESH_MS : false,
+    // Pause the poll while a log detail is open.
+    refetchInterval: autoRefresh && detailId === null ? AUTO_REFRESH_MS : false,
   })
 
   const rows = query.data?.data ?? []
   const total = query.data?.total ?? 0
+
+  // Every list refresh also refreshes the relative-time labels.
+  useEffect(() => {
+    refreshNow()
+  }, [query.dataUpdatedAt])
 
   const filtersActive = Object.values(queryFilters).some((value) =>
     Array.isArray(value) ? value.length > 0 : value !== null && value !== ""
@@ -448,34 +435,6 @@ export function RequestLogsPage() {
     ],
     [i18n]
   )
-
-  /** Priority and Enabled cells of the virtual-key / router-policy pickers. */
-  function priorityMeta(row: { priority: number; enable: boolean }) {
-    return (
-      <>
-        <span className="w-20 text-right font-mono text-xs text-muted-foreground">
-          {row.priority}
-        </span>
-        <span className="w-16 text-right text-xs text-muted-foreground">
-          {row.enable ? i18n._(msg`Enabled`) : i18n._(msg`Disabled`)}
-        </span>
-      </>
-    )
-  }
-
-  /** Provider and Enabled cells of the upstream picker. */
-  function providerMeta(row: { provider: string; enable: boolean }) {
-    return (
-      <>
-        <span className="w-20 text-right text-xs text-muted-foreground">
-          {row.provider}
-        </span>
-        <span className="w-16 text-right text-xs text-muted-foreground">
-          {row.enable ? i18n._(msg`Enabled`) : i18n._(msg`Disabled`)}
-        </span>
-      </>
-    )
-  }
 
   function updateFilters(patch: Partial<RequestLogFilters>) {
     setFilters((prev) => ({ ...prev, ...patch }))
@@ -676,13 +635,18 @@ export function RequestLogsPage() {
             ) : (
               rows.map((row) => (
                 <Fragment key={row.id}>
-                  <RequestLogTableRow log={row} locale={i18n.locale} />
+                  <RequestLogTableRow
+                    log={row}
+                    locale={i18n.locale}
+                    onOpen={setDetailId}
+                  />
                   {row.chain.map((child) => (
                     <RequestLogTableRow
                       key={child.id}
                       log={child}
                       nested
                       locale={i18n.locale}
+                      onOpen={setDetailId}
                     />
                   ))}
                 </Fragment>
@@ -710,7 +674,7 @@ export function RequestLogsPage() {
           searchPlaceholder={i18n._(msg`Search virtual keys`)}
           selectedId={filters.virtualKey?.id ?? null}
           metaLabel={i18n._(msg`Priority`)}
-          meta={priorityMeta}
+          metaValue={(row) => <span className="font-mono">{row.priority}</span>}
           onClose={() => setPicker(null)}
           onSelect={(row) => {
             updateFilters({ virtualKey: { id: row.id, name: row.name } })
@@ -733,7 +697,7 @@ export function RequestLogsPage() {
           searchPlaceholder={i18n._(msg`Search upstream LLMs`)}
           selectedId={filters.upstream?.id ?? null}
           metaLabel={i18n._(msg`Provider`)}
-          meta={providerMeta}
+          metaValue={(row) => row.provider}
           onClose={() => setPicker(null)}
           onSelect={(row) => {
             updateFilters({ upstream: { id: row.id, name: row.name } })
@@ -756,7 +720,7 @@ export function RequestLogsPage() {
           searchPlaceholder={i18n._(msg`Search router policies`)}
           selectedId={filters.policy?.id ?? null}
           metaLabel={i18n._(msg`Priority`)}
-          meta={priorityMeta}
+          metaValue={(row) => <span className="font-mono">{row.priority}</span>}
           onClose={() => setPicker(null)}
           onSelect={(row) => {
             updateFilters({ policy: { id: row.id, name: row.name } })
@@ -771,6 +735,10 @@ export function RequestLogsPage() {
             )
           }
         />
+      )}
+
+      {detailId !== null && (
+        <RequestLogDetailDialog id={detailId} onClose={closeDetail} />
       )}
     </div>
   )

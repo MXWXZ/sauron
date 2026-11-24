@@ -8,9 +8,6 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import {
-  ArrowDown,
-  ArrowUp,
-  ChevronsUpDown,
   CopyPlus,
   Eye,
   Pencil,
@@ -27,6 +24,7 @@ import { IconButton } from "@/components/icon-button.tsx"
 import { ModelBadgeCell } from "@/components/model-schema/model-badge-cell.tsx"
 import { PaginationControl } from "@/components/pagination-control.tsx"
 import { RowAction } from "@/components/row-action.tsx"
+import { SortableHead } from "@/components/sortable-head.tsx"
 import { StatusCell } from "@/components/status-cell.tsx"
 import { StatusRow } from "@/components/status-row.tsx"
 import { TruncatedTooltip } from "@/components/truncated-tooltip.tsx"
@@ -372,34 +370,14 @@ export function RouterPoliciesPage() {
               <TableHead className="w-40">
                 <Trans>Name</Trans>
               </TableHead>
-              <TableHead
+              <SortableHead
+                column="priority"
+                label={<Trans>Priority</Trans>}
+                sortLabel={i18n._(msg`Sort by Priority`)}
                 className="w-24"
-                aria-sort={
-                  sort === "priority"
-                    ? "ascending"
-                    : sort === "-priority"
-                      ? "descending"
-                      : "none"
-                }
-              >
-                <span className="flex items-center justify-center gap-1">
-                  <Trans>Priority</Trans>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={i18n._(msg`Sort by Priority`)}
-                    onClick={() => cycleSort("priority")}
-                  >
-                    {sort === "priority" ? (
-                      <ArrowUp />
-                    ) : sort === "-priority" ? (
-                      <ArrowDown />
-                    ) : (
-                      <ChevronsUpDown />
-                    )}
-                  </Button>
-                </span>
-              </TableHead>
+                sort={sort}
+                onSort={() => cycleSort("priority")}
+              />
               <TableHead>
                 <Trans>Model</Trans>
               </TableHead>
@@ -409,34 +387,14 @@ export function RouterPoliciesPage() {
               <TableHead className="w-24">
                 <Trans>Enabled</Trans>
               </TableHead>
-              <TableHead
+              <SortableHead
+                column="created_at"
+                label={<Trans>Created At</Trans>}
+                sortLabel={i18n._(msg`Sort by Created At`)}
                 className="w-44"
-                aria-sort={
-                  sort === "created_at"
-                    ? "ascending"
-                    : sort === "-created_at"
-                      ? "descending"
-                      : "none"
-                }
-              >
-                <span className="flex items-center justify-center gap-1">
-                  <Trans>Created At</Trans>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={i18n._(msg`Sort by Created At`)}
-                    onClick={() => cycleSort("created_at")}
-                  >
-                    {sort === "created_at" ? (
-                      <ArrowUp />
-                    ) : sort === "-created_at" ? (
-                      <ArrowDown />
-                    ) : (
-                      <ChevronsUpDown />
-                    )}
-                  </Button>
-                </span>
-              </TableHead>
+                sort={sort}
+                onSort={() => cycleSort("created_at")}
+              />
               <TableHead className="w-36">
                 <Trans>Actions</Trans>
               </TableHead>
@@ -580,7 +538,8 @@ export function RouterPoliciesPage() {
         <ViewRouterPolicyDialog
           open={viewOpen}
           onOpenChange={setViewOpen}
-          policy={viewTarget}
+          policyId={viewTarget.id}
+          placeholder={viewTarget}
         />
       )}
 

@@ -90,6 +90,15 @@ export function FilterChips<T extends string>({
 }
 
 /**
+ * Outlined chip-filter trigger classes, shared by the dropdown filter and the
+ * popover-based request-log filters.
+ */
+export const filterTriggerClass = cn(
+  buttonVariants({ variant: "outline" }),
+  "h-auto min-h-8 flex-wrap gap-1 py-1"
+)
+
+/**
  * Multi-select list filter: a button-styled DropdownMenu whose label is
  * replaced by removable badges for the active conditions. The trigger is a
  * non-native element (a div) so the badges can contain their own buttons.
@@ -128,10 +137,7 @@ export function MultiSelectFilter<T extends string>({
       <DropdownMenuTrigger
         nativeButton={false}
         render={<div />}
-        className={cn(
-          buttonVariants({ variant: "outline" }),
-          "h-auto min-h-8 flex-wrap gap-1 py-1"
-        )}
+        className={filterTriggerClass}
         aria-label={label}
       >
         <FilterChips

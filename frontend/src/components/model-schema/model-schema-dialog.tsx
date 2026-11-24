@@ -1,7 +1,7 @@
 import { msg } from "@lingui/core/macro"
 import { Trans, useLingui } from "@lingui/react/macro"
 import { Braces } from "lucide-react"
-import { lazy, Suspense, useId, useState } from "react"
+import { Suspense, useId, useState } from "react"
 
 import { IconButton } from "@/components/icon-button.tsx"
 import { Button } from "@/components/ui/button"
@@ -23,13 +23,7 @@ import { Input } from "@/components/ui/input"
 import { InputGroup } from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
 import type { ModelSchema, ModelSchemas } from "./types.ts"
-
-// CodeMirror is heavy; load the editor only when the dialog is first opened.
-const JsonEditor = lazy(() =>
-  import("./json-editor.tsx").then((module) => ({
-    default: module.JsonEditor,
-  }))
-)
+import { LazyJsonEditor } from "./lazy-json-editor.tsx"
 
 /** Non-negative safe integer, as required by the numeric schema fields. */
 function isNonNegativeInteger(value: unknown): value is number {
@@ -421,7 +415,7 @@ export function ModelSchemaDialog({
                   </InputGroup>
                 }
               >
-                <JsonEditor
+                <LazyJsonEditor
                   ariaLabel={i18n._(msg`Schema`)}
                   value={editor.jsonText}
                   onChange={applyJsonText}

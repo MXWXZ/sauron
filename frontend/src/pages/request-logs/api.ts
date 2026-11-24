@@ -46,6 +46,33 @@ export type RequestLogRow = RequestLogData & {
   chain: RequestLogData[]
 }
 
+/** Complete log row returned by the detail endpoint, plus captured bodies. */
+export type RequestLogDetail = RequestLogData & {
+  parent_id: string | null
+  virtual_key_id: string
+  virtual_key_name: string
+  session_id: string | null
+  method: string
+  client_ip: string | null
+  user_agent: string | null
+  request_params: Record<string, string> | null
+  upstream_model: string | null
+  provider: string | null
+  router_policy_id: string | null
+  router_policy_name: string | null
+  upstream_llm_id: string | null
+  stream: boolean
+  parse_ms: number | null
+  queue_ms: number | null
+  send_ms: number | null
+  stop_reason: string | null
+  updated_at: string
+  /** Captured client request body; null when body logging was disabled. */
+  request_body: string | null
+  /** Captured response body; null when body logging was disabled. */
+  response_body: string | null
+}
+
 export type RequestLogPageData = {
   total: number
   data: RequestLogRow[]
@@ -169,4 +196,14 @@ export async function getModelFilterOptions(
 /** Query key for one debounced model-filter lookup. */
 export function modelFilterOptionsQueryKey(q: string) {
   return [...requestLogsQueryRoot, "model-options", q] as const
+}
+
+/** Query key for one request log's detail. */
+export function requestLogDetailQueryKey(id: string) {
+  return [...requestLogsQueryRoot, "detail", id] as const
+}
+
+/** Fetch one request log, including its captured request/response bodies. */
+export function getRequestLog(id: string) {
+  return apiRequest<RequestLogDetail>(`/request-logs/${id}`)
 }

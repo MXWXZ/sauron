@@ -8,9 +8,6 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import {
-  ArrowDown,
-  ArrowUp,
-  ChevronsUpDown,
   Eye,
   Pencil,
   Plus,
@@ -19,7 +16,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react"
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useState } from "react"
 
 import { ConfirmDialog } from "@/components/confirm-dialog.tsx"
 import { CopyButton } from "@/components/copy-button.tsx"
@@ -28,6 +25,7 @@ import { IconButton } from "@/components/icon-button.tsx"
 import { KeyValue } from "@/components/key-value.tsx"
 import { PaginationControl } from "@/components/pagination-control.tsx"
 import { RowAction } from "@/components/row-action.tsx"
+import { SortableHead } from "@/components/sortable-head.tsx"
 import { StatusRow } from "@/components/status-row.tsx"
 import { TruncatedTooltip } from "@/components/truncated-tooltip.tsx"
 import { Button } from "@/components/ui/button"
@@ -68,54 +66,6 @@ import { VirtualKeyPoliciesDialog } from "./policies-dialog.tsx"
 import { ViewVirtualKeyDialog } from "./view-dialog.tsx"
 
 const COLS = 7
-
-/**
- * Sortable header cell shared by the Priority and Created At columns; the
- * button cycles the shared sort state through ascending → descending →
- * default.
- */
-function SortableHead({
-  column,
-  label,
-  sortLabel,
-  className,
-  sort,
-  onSort,
-}: {
-  column: "priority" | "created_at"
-  label: ReactNode
-  sortLabel: string
-  className: string
-  sort: VirtualKeySort | null
-  onSort: (column: "priority" | "created_at") => void
-}) {
-  const ascending = sort === column
-  const descending = sort === `-${column}`
-  return (
-    <TableHead
-      className={className}
-      aria-sort={ascending ? "ascending" : descending ? "descending" : "none"}
-    >
-      <span className="flex items-center justify-center gap-1">
-        {label}
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={sortLabel}
-          onClick={() => onSort(column)}
-        >
-          {ascending ? (
-            <ArrowUp />
-          ) : descending ? (
-            <ArrowDown />
-          ) : (
-            <ChevronsUpDown />
-          )}
-        </Button>
-      </span>
-    </TableHead>
-  )
-}
 
 export function VirtualKeysPage() {
   const { i18n } = useLingui()
@@ -412,7 +362,7 @@ export function VirtualKeysPage() {
                 sortLabel={i18n._(msg`Sort by Priority`)}
                 className="w-24"
                 sort={sort}
-                onSort={cycleSort}
+                onSort={() => cycleSort("priority")}
               />
               <TableHead>
                 <Trans>Key</Trans>
@@ -426,7 +376,7 @@ export function VirtualKeysPage() {
                 sortLabel={i18n._(msg`Sort by Created At`)}
                 className="w-44"
                 sort={sort}
-                onSort={cycleSort}
+                onSort={() => cycleSort("created_at")}
               />
               <TableHead className="w-36">
                 <Trans>Actions</Trans>
@@ -559,7 +509,8 @@ export function VirtualKeysPage() {
         <ViewVirtualKeyDialog
           open={viewOpen}
           onOpenChange={setViewOpen}
-          vk={viewTarget}
+          vkId={viewTarget.id}
+          placeholder={viewTarget}
         />
       )}
 

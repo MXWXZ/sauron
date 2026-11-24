@@ -8,7 +8,7 @@ import { TableHead } from "@/components/ui/table"
  * Sortable table header: the button cycles ascending → descending → the
  * backend default, with the arrow showing the active state.
  */
-export function SortableHead<T extends string>({
+export function SortableHead({
   column,
   label,
   sortLabel,
@@ -16,13 +16,14 @@ export function SortableHead<T extends string>({
   sort,
   onSort,
 }: {
-  column: T
+  /** Column key used in `sort`; descending is `-<column>`. */
+  column: string
   label: ReactNode
   /** Accessible label of the sort button. */
   sortLabel: string
   className?: string
   /** Current sort expression, e.g. `created_at` or `-created_at`. */
-  sort: T | `-${T}` | null
+  sort: string | null
   onSort: () => void
 }) {
   const ascending = sort === column

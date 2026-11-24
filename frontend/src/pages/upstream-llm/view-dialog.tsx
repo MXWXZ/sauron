@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Spinner } from "@/components/ui/spinner"
 import { formatDateTime, formatSeconds } from "@/lib/format.ts"
 import { upstreamLlmDetailQuery, type UpstreamLlmListItem } from "./api.ts"
 import { ProviderBadge } from "./provider-badge.tsx"
@@ -26,27 +27,36 @@ function LoadingValue() {
 }
 
 /**
- * Read-only upstream-LLM detail dialog: renders the list row's fields
- * immediately and fetches the detail for the model schema, base URL and API
- * key while open, closing itself on failure (`apiRequest` has already toasted
- * it).
+ * Read-only upstream-LLM detail dialog: renders the optional placeholder row's
+ * fields immediately and fetches the detail for the model schema, base URL and
+ * API key while open, closing itself on failure (`apiRequest` has already
+ * toasted it).
  */
 export function ViewUpstreamLlmDialog({
   open,
   onOpenChange,
-  llm,
+  llmId,
+  placeholder,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  llm: UpstreamLlmListItem
+  llmId: string
+  /** List row rendered until the detail loads. */
+  placeholder?: UpstreamLlmListItem
 }) {
   const { i18n, t } = useLingui()
-  const { data: detail, isError } = useQuery({
-    ...upstreamLlmDetailQuery(llm.id),
+  const {
+    data: detail,
+    isError,
+    isPending,
+  } = useQuery({
+    ...upstreamLlmDetailQuery(llmId),
     enabled: open,
   })
-  const summary = detail ?? llm
-  const models = detail ? Object.keys(detail.model_schema) : llm.models
+  const summary = detail ?? placeholder
+  const models = detail
+    ? Object.keys(detail.model_schema)
+    : (placeholder?.models ?? [])
 
   useEffect(() => {
     if (isError) {
@@ -62,72 +72,80 @@ export function ViewUpstreamLlmDialog({
             <Trans>Upstream LLM details</Trans>
           </DialogTitle>
         </DialogHeader>
-        <div className="flex flex-col gap-3 py-4 text-sm">
-          <DetailField label={t`ID`}>
-            <span className="inline-flex items-center gap-1">
-              <span className="font-mono text-xs break-all">{summary.id}</span>
-              <CopyButton text={summary.id} label={t`Copy ID`} />
-            </span>
-          </DetailField>
-          <DetailField label={t`Name`}>{summary.name}</DetailField>
-          <DetailField label={t`Provider`}>
-            <ProviderBadge provider={summary.provider} />
-          </DetailField>
-          <DetailField label={t`Base URL`}>
-            {detail ? (
-              <span className="break-all">{detail.base_url}</span>
-            ) : (
-              <LoadingValue />
-            )}
-          </DetailField>
-          <DetailField label={t`API Key`}>
-            {detail ? (
-              detail.api_key === "" ? (
-                <span className="text-muted-foreground">
-                  <Trans>Not set</Trans>
+        {summary ? (
+          <div className="flex flex-col gap-3 py-4 text-sm">
+            <DetailField label={t`ID`}>
+              <span className="inline-flex items-center gap-1">
+                <span className="font-mono text-xs break-all">
+                  {summary.id}
                 </span>
+                <CopyButton text={summary.id} label={t`Copy ID`} />
+              </span>
+            </DetailField>
+            <DetailField label={t`Name`}>{summary.name}</DetailField>
+            <DetailField label={t`Provider`}>
+              <ProviderBadge provider={summary.provider} />
+            </DetailField>
+            <DetailField label={t`Base URL`}>
+              {detail ? (
+                <span className="break-all">{detail.base_url}</span>
               ) : (
-                <span className="inline-flex items-center gap-1">
-                  <KeyValue value={detail.api_key} />
-                  <CopyButton text={detail.api_key} label={t`Copy API key`} />
-                </span>
-              )
-            ) : (
-              <LoadingValue />
-            )}
-          </DetailField>
-          <DetailField label={t`Idle timeout`}>
-            {detail ? (
-              formatSeconds(i18n.locale, detail.idle_timeout)
-            ) : (
-              <LoadingValue />
-            )}
-          </DetailField>
-          <DetailField label={t`Total timeout`}>
-            {detail ? (
-              formatSeconds(i18n.locale, detail.timeout)
-            ) : (
-              <LoadingValue />
-            )}
-          </DetailField>
-          <DetailField label={t`Model`}>
-            <ModelSummary models={models} />
-          </DetailField>
-          <DetailField label={t`Status`}>
-            <StatusCell lastError={summary.last_error} />
-          </DetailField>
-          <DetailField label={t`Enabled`}>
-            <Badge variant={summary.enable ? "green" : "gray"}>
-              {summary.enable ? t`Enabled` : t`Disabled`}
-            </Badge>
-          </DetailField>
-          <DetailField label={t`Created At`}>
-            {formatDateTime(i18n.locale, summary.created_at)}
-          </DetailField>
-          <DetailField label={t`Updated At`}>
-            {formatDateTime(i18n.locale, summary.updated_at)}
-          </DetailField>
-        </div>
+                <LoadingValue />
+              )}
+            </DetailField>
+            <DetailField label={t`API Key`}>
+              {detail ? (
+                detail.api_key === "" ? (
+                  <span className="text-muted-foreground">
+                    <Trans>Not set</Trans>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1">
+                    <KeyValue value={detail.api_key} />
+                    <CopyButton text={detail.api_key} label={t`Copy API key`} />
+                  </span>
+                )
+              ) : (
+                <LoadingValue />
+              )}
+            </DetailField>
+            <DetailField label={t`Idle timeout`}>
+              {detail ? (
+                formatSeconds(i18n.locale, detail.idle_timeout)
+              ) : (
+                <LoadingValue />
+              )}
+            </DetailField>
+            <DetailField label={t`Total timeout`}>
+              {detail ? (
+                formatSeconds(i18n.locale, detail.timeout)
+              ) : (
+                <LoadingValue />
+              )}
+            </DetailField>
+            <DetailField label={t`Model`}>
+              <ModelSummary models={models} />
+            </DetailField>
+            <DetailField label={t`Status`}>
+              <StatusCell lastError={summary.last_error} />
+            </DetailField>
+            <DetailField label={t`Enabled`}>
+              <Badge variant={summary.enable ? "green" : "gray"}>
+                {summary.enable ? t`Enabled` : t`Disabled`}
+              </Badge>
+            </DetailField>
+            <DetailField label={t`Created At`}>
+              {formatDateTime(i18n.locale, summary.created_at)}
+            </DetailField>
+            <DetailField label={t`Updated At`}>
+              {formatDateTime(i18n.locale, summary.updated_at)}
+            </DetailField>
+          </div>
+        ) : isPending ? (
+          <div className="flex h-32 items-center justify-center">
+            <Spinner className="size-5" />
+          </div>
+        ) : null}
       </DialogContent>
     </Dialog>
   )

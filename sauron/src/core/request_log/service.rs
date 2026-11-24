@@ -294,45 +294,119 @@ where
     ///
     /// Persisted logs are read from the database; cache-only in-flight logs
     /// are read from the memory db. For persisted in-flight logs the unflushed
-    /// body cache is appended after the persisted part.
+    /// body cache is appended after the persisted part. Retry logs only
+    /// capture their own response body, so the client request body is read
+    /// from the root log of the retry chain.
     pub async fn detail(
         &self,
         id: HyUuid,
     ) -> Result<Option<RequestLogDetailRespData>, RequestLogServiceError> {
-        let (log, persisted) = match RequestLogRepo::find_by_id(self.db, &id)
-            .await
-            .map_err(anyhow::Error::from)?
-        {
-            Some(log) => (Some(log), true),
-            None => (self.cached_log(id).await, false),
-        };
-        let Some(log) = log else {
+        let Some((log, persisted)) = self.find_log(id).await? else {
             return Ok(None);
         };
 
-        // Cache-only logs never have body logging enabled, so no body row or
-        // body cache can exist for them.
-        let (mut request_body, mut response_body) = if persisted {
-            RequestLogBodyRepo::find(self.db, id)
+        // The request body belongs to the root of the retry chain; response
+        // bodies stay with the log that produced them.
+        let (request_id, request_persisted, request_status) = if log.parent_id.is_some() {
+            self.root_log(&log, persisted)
                 .await?
-                .map(|body| (body.request_body, body.response_body))
-                .unwrap_or_default()
+                .unwrap_or((log.id, persisted, log.status))
         } else {
-            (None, None)
+            (log.id, persisted, log.status)
         };
-        if persisted && log.status != request_logs::Status::Completed {
-            let (request_cached, response_cached) = tokio::join!(
-                RequestLogBodyRepo::cached_body(&self.memorydb, id, BodyKind::Request),
-                RequestLogBodyRepo::cached_body(&self.memorydb, id, BodyKind::Response),
-            );
-            request_body = merge_body(request_body, request_cached);
-            response_body = merge_body(response_body, response_cached);
-        }
+        let body = if persisted {
+            RequestLogBodyRepo::find(self.db, log.id).await?
+        } else {
+            None
+        };
+        let mut request_body = if request_id == log.id {
+            body.as_ref().and_then(|body| body.request_body.clone())
+        } else if request_persisted {
+            RequestLogBodyRepo::find(self.db, request_id)
+                .await?
+                .and_then(|body| body.request_body)
+        } else {
+            None
+        };
+        let mut response_body = body.and_then(|body| body.response_body);
+
+        let request_cached = async {
+            if request_persisted && request_status != request_logs::Status::Completed {
+                RequestLogBodyRepo::cached_body(&self.memorydb, request_id, BodyKind::Request).await
+            } else {
+                None
+            }
+        };
+        let response_cached = async {
+            if persisted && log.status != request_logs::Status::Completed {
+                RequestLogBodyRepo::cached_body(&self.memorydb, log.id, BodyKind::Response).await
+            } else {
+                None
+            }
+        };
+        let (request_cached, response_cached) = tokio::join!(request_cached, response_cached);
+        request_body = merge_body(request_body, request_cached);
+        response_body = merge_body(response_body, response_cached);
         Ok(Some(RequestLogDetailRespData {
             log,
             request_body,
             response_body,
         }))
+    }
+
+    /// Find request log `id` in the database, falling back to the cache.
+    ///
+    /// Returns the model and whether it came from the database.
+    async fn find_log(
+        &self,
+        id: HyUuid,
+    ) -> Result<Option<(request_logs::Model, bool)>, RequestLogServiceError> {
+        match RequestLogRepo::find_by_id(self.db, &id)
+            .await
+            .map_err(anyhow::Error::from)?
+        {
+            Some(log) => Ok(Some((log, true))),
+            None => Ok(self.cached_log(id).await.map(|log| (log, false))),
+        }
+    }
+
+    /// Return the root log's id, persistence and status.
+    ///
+    /// Follows `parent_id` until a log without a parent. Missing parents and
+    /// cycles return `None`.
+    async fn root_log(
+        &self,
+        log: &request_logs::Model,
+        persisted: bool,
+    ) -> Result<Option<(HyUuid, bool, request_logs::Status)>, RequestLogServiceError> {
+        let mut id = log.id;
+        let mut persisted = persisted;
+        let mut status = log.status;
+        let mut next = log.parent_id;
+        let mut seen = HashSet::from([log.id]);
+        while let Some(parent_id) = next {
+            if !seen.insert(parent_id) {
+                warn!(
+                    id = %log.id,
+                    parent = %parent_id,
+                    "request log parent chain contains a cycle"
+                );
+                return Ok(None);
+            }
+            let Some((parent, parent_persisted)) = self.find_log(parent_id).await? else {
+                warn!(
+                    id = %log.id,
+                    parent = %parent_id,
+                    "request log parent is missing"
+                );
+                return Ok(None);
+            };
+            id = parent.id;
+            persisted = parent_persisted;
+            status = parent.status;
+            next = parent.parent_id;
+        }
+        Ok(Some((id, persisted, status)))
     }
 
     /// Load cached logs that are not persisted yet; the database copy wins.
@@ -1992,6 +2066,47 @@ mod tests {
         let detail = service.detail(log.id).await.unwrap().unwrap();
         assert_eq!(detail.request_body.as_deref(), Some("requesttail"));
         assert_eq!(detail.response_body.as_deref(), Some("responsetail2"));
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn detail_retry_log_uses_the_root_request_body() {
+        let mut root = model(1, None, 100);
+        root.status = request_logs::Status::Completed;
+        let mut first = model(2, Some(1), 101);
+        first.status = request_logs::Status::Completed;
+        let mut retry = model(3, Some(2), 102);
+        retry.status = request_logs::Status::Completed;
+        let retry_body = request_log_bodies::Model {
+            id: uid(10),
+            request_log_id: retry.id,
+            request_body: None,
+            response_body: Some("retry response".into()),
+            created_at: at(102),
+            updated_at: at(102),
+        };
+        let root_body = request_log_bodies::Model {
+            id: uid(11),
+            request_log_id: root.id,
+            request_body: Some("root request".into()),
+            response_body: None,
+            created_at: at(100),
+            updated_at: at(100),
+        };
+        let db = MockDatabase::new(DbBackend::Postgres)
+            .append_query_results([
+                rows(vec![retry.clone()]), // find_by_id(retry)
+                rows(vec![first]),         // parent
+                rows(vec![root.clone()]),  // root
+                rows(vec![retry_body]),    // retry response body
+                rows(vec![root_body]),     // root request body
+            ])
+            .into_connection();
+        let service = RequestLogService::new(&db, memory());
+
+        let detail = service.detail(retry.id).await.unwrap().unwrap();
+        assert_eq!(detail.log.id, retry.id);
+        assert_eq!(detail.request_body.as_deref(), Some("root request"));
+        assert_eq!(detail.response_body.as_deref(), Some("retry response"));
     }
 
     #[actix_cloud::tokio::test]

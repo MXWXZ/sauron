@@ -8,9 +8,6 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import {
-  ArrowDown,
-  ArrowUp,
-  ChevronsUpDown,
   CopyPlus,
   Eye,
   Pencil,
@@ -29,6 +26,7 @@ import { ModelBadgeCell } from "@/components/model-schema/model-badge-cell.tsx"
 import { MultiSelectFilter } from "@/components/multi-select-filter.tsx"
 import { PaginationControl } from "@/components/pagination-control.tsx"
 import { RowAction } from "@/components/row-action.tsx"
+import { SortableHead } from "@/components/sortable-head.tsx"
 import { StatusCell } from "@/components/status-cell.tsx"
 import { StatusRow } from "@/components/status-row.tsx"
 import { TruncatedTooltip } from "@/components/truncated-tooltip.tsx"
@@ -447,34 +445,14 @@ export function UpstreamLlmsPage() {
               <TableHead className="w-24">
                 <Trans>Enabled</Trans>
               </TableHead>
-              <TableHead
+              <SortableHead
+                column="created_at"
+                label={<Trans>Created At</Trans>}
+                sortLabel={i18n._(msg`Sort by Created At`)}
                 className="w-44"
-                aria-sort={
-                  sort === "created_at"
-                    ? "ascending"
-                    : sort === "-created_at"
-                      ? "descending"
-                      : "none"
-                }
-              >
-                <span className="flex items-center justify-center gap-1">
-                  <Trans>Created At</Trans>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={i18n._(msg`Sort by Created At`)}
-                    onClick={cycleSort}
-                  >
-                    {sort === "created_at" ? (
-                      <ArrowUp />
-                    ) : sort === "-created_at" ? (
-                      <ArrowDown />
-                    ) : (
-                      <ChevronsUpDown />
-                    )}
-                  </Button>
-                </span>
-              </TableHead>
+                sort={sort}
+                onSort={cycleSort}
+              />
               <TableHead className="w-36">
                 <Trans>Actions</Trans>
               </TableHead>
@@ -621,7 +599,8 @@ export function UpstreamLlmsPage() {
         <ViewUpstreamLlmDialog
           open={viewOpen}
           onOpenChange={setViewOpen}
-          llm={viewTarget}
+          llmId={viewTarget.id}
+          placeholder={viewTarget}
         />
       )}
 
