@@ -726,6 +726,13 @@ mod tests {
             self.inner.dels(keys).await
         }
 
+        async fn incr_by(&self, key: &str, delta: i64) -> MemoryDBResult<i64> {
+            if self.fail_writes.load(AtomicOrdering::SeqCst) {
+                return Err(MemoryDBError::MaxBytesExceeded);
+            }
+            self.inner.incr_by(key, delta).await
+        }
+
         async fn ttl(&self, key: &str) -> MemoryDBResult<Option<Duration>> {
             self.inner.ttl(key).await
         }

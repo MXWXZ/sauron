@@ -1,6 +1,8 @@
+use std::rc::Rc;
+
 use actix_cloud::{
-    actix_web::{middleware::from_fn, web},
-    router::Router,
+    actix_web::{Route, middleware::from_fn, web},
+    router::{Checker, Router},
 };
 use actix_cloud_extra::utils::StringUtil as _;
 use sea_orm::{
@@ -9,6 +11,9 @@ use sea_orm::{
 };
 
 use crate::api::{new_admin_checker, new_guest_checker, new_user_checker};
+
+/// `last_error` value of a policy or upstream whose state is unknown.
+pub(crate) const LAST_ERROR_UNKNOWN: &str = "Unknown";
 
 /// Combine the terms of `query` into one expression.
 ///
@@ -272,30 +277,44 @@ pub fn new_api() -> Vec<Router> {
 
 /// Gateway routes mounted at the application root, authenticated by virtual
 /// keys.
+///
+/// Every endpoint is mounted with and without the `/v1` API prefix, so
+/// clients may include it or not.
 pub fn new_gateway_api() -> Vec<Router> {
     let user = new_user_checker();
-    [
-        ("/openai/models", web::get().to(gateway::api::list_models)),
-        (
-            "/anthropic/models",
-            web::get().to(gateway::api::list_models),
-        ),
-        (
-            "/anthropic/messages",
-            web::post().to(gateway::api::anthropic_messages),
-        ),
-        (
-            "/anthropic/v1/messages",
-            web::post().to(gateway::api::anthropic_messages),
-        ),
-    ]
-    .into_iter()
-    .map(|(path, route)| Router {
-        path: path.into(),
-        route: route.wrap(from_fn(gateway::log_request)),
-        checker: user.clone(),
-    })
-    .collect()
+    let mut routers = Vec::new();
+    push_gateway_routes(&mut routers, &user, "/openai", "models", || {
+        web::get().to(gateway::api::list_models)
+    });
+    push_gateway_routes(&mut routers, &user, "/anthropic", "models", || {
+        web::get().to(gateway::api::list_models)
+    });
+    push_gateway_routes(&mut routers, &user, "/anthropic", "messages", || {
+        web::post().to(gateway::api::anthropic_messages)
+    });
+    routers
+}
+
+/// Register `route` at `{prefix}/{suffix}` and `{prefix}/v1/{suffix}`.
+fn push_gateway_routes<F>(
+    routers: &mut Vec<Router>,
+    checker: &Option<Rc<dyn Checker>>,
+    prefix: &str,
+    suffix: &str,
+    route: F,
+) where
+    F: Fn() -> Route,
+{
+    for path in [
+        format!("{prefix}/{suffix}"),
+        format!("{prefix}/v1/{suffix}"),
+    ] {
+        routers.push(Router {
+            path,
+            route: route().wrap(from_fn(gateway::log_request)),
+            checker: checker.clone(),
+        });
+    }
 }
 
 #[cfg(test)]

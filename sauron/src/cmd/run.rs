@@ -23,6 +23,7 @@ use crate::{
     cmd::init,
     core::{
         cel::CelEngine,
+        gateway::Scheduler,
         new_gateway_api,
         setting::{CACHE_MAX_CEL_ITEMS, service::SettingService},
     },
@@ -59,6 +60,7 @@ pub async fn command(cli: &Cli, logger: Option<Logger>) {
         db: init_info.db,
         config: init_info.config,
         cel: CelEngine::new(max_cel_items),
+        scheduler: Scheduler::new(),
     });
 
     let server = HttpServer::new({

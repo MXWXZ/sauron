@@ -7,6 +7,7 @@ use sea_orm::{
 };
 
 use crate::core::{
+    LAST_ERROR_UNKNOWN,
     entity::upstream_llms,
     upstream_llm::{UpstreamLlmCreateReqData, UpstreamLlmUpdateReqData},
 };
@@ -68,7 +69,9 @@ impl UpstreamLlmRepo {
     }
 
     /// Update upstream LLM `id`, return the updated model.
-    /// If the new name already exists, the database returns an error.
+    /// If the new name already exists, the database returns an error. A
+    /// changed configuration has an unknown state until it is used by a
+    /// request, so `last_error` is reset in the same statement.
     pub async fn update<C>(
         db: &C,
         id: HyUuid,
@@ -79,6 +82,7 @@ impl UpstreamLlmRepo {
     {
         let mut upstream = upstream_llms::ActiveModel::from(data);
         upstream.id = Set(id);
+        upstream.last_error = Set(Some(LAST_ERROR_UNKNOWN.to_owned()));
         upstream.update(db).await
     }
 

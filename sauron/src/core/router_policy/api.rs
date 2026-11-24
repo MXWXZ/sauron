@@ -20,6 +20,7 @@ use crate::{
             RouterPolicyListQuery, RouterPolicyListRespData, RouterPolicyUpdateReqData,
             service::{RouterPolicyService, RouterPolicyServiceError, check_cel},
         },
+        virtual_key::service::VirtualKeyService,
     },
     finish, finish_created, finish_data, finish_ok,
 };
@@ -126,10 +127,17 @@ pub async fn batch_delete_router_policies(
     sauron: Data<Sauron>,
     global: Data<GlobalState>,
 ) -> RspResult<JsonResponse> {
+    let data = data.into_inner();
+    // Capture the authorizations before the foreign key cascade removes them,
+    // so the cached authorization lists can be invalidated too.
+    let vkids = VirtualKeyService::new(&sauron.db.conn)
+        .virtual_key_ids_for_policies(&data.ids)
+        .await?;
     let count = RouterPolicyService::new(&sauron.db.conn)
         .delete_many(&data.ids)
         .await?;
     route_cache::invalidate_policies(&global.memorydb, &data.ids).await?;
+    route_cache::invalidate_vks(&global.memorydb, &vkids).await?;
     info!(count, "batch delete router policies");
     finish!(JsonResponse::no_content())
 }
@@ -139,14 +147,18 @@ pub async fn delete_router_policy(
     sauron: Data<Sauron>,
     global: Data<GlobalState>,
 ) -> RspResult<JsonResponse> {
-    let policy = match RouterPolicyService::new(&sauron.db.conn)
-        .delete(*path)
-        .await
-    {
+    let id = *path;
+    // Capture the authorizations before the foreign key cascade removes them,
+    // so the cached authorization lists can be invalidated too.
+    let vkids = VirtualKeyService::new(&sauron.db.conn)
+        .virtual_key_ids_for_policies(&[id])
+        .await?;
+    let policy = match RouterPolicyService::new(&sauron.db.conn).delete(id).await {
         Ok(policy) => policy,
         Err(e) => return error_response(e),
     };
     route_cache::invalidate_policies(&global.memorydb, &[policy.id]).await?;
+    route_cache::invalidate_vks(&global.memorydb, &vkids).await?;
     info!(id = %policy.id, name = %policy.name, "delete router policy");
     finish!(JsonResponse::no_content())
 }

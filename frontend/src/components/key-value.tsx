@@ -6,13 +6,13 @@ import { useState } from "react"
 import { RowAction } from "./row-action.tsx"
 
 /** How many leading characters of the key stay visible while masked. */
-const VISIBLE_CHARS = 10
+const VISIBLE_CHARS = 8
 
 /** Fixed-width mask, so the hidden length doesn't leak the key's length. */
 const MASK = "••••••••"
 
 /**
- * List-cell key: shows only the first 10 characters, masks the rest, and
+ * List-cell key: shows only the first 8 characters, masks the rest, and
  * reveals the full value in place via the eye toggle. At least one character
  * stays hidden, so short keys are never shown in full either.
  */

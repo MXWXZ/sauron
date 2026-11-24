@@ -6,7 +6,7 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::core::{cache, entity::upstream_llms::Provider};
+use crate::core::{cache, entity::router_policies};
 
 /// Header names carrying a session id, in precedence order.
 const SESSION_HEADERS: &[&str] = &[
@@ -24,6 +24,34 @@ pub(super) struct SessionRoute {
     pub upstream_llm_id: HyUuid,
     pub upstream_llm_name: String,
     pub upstream_model: String,
+    /// Router policy that produced the route, when there is one.
+    #[serde(default)]
+    pub router_policy_id: Option<HyUuid>,
+    #[serde(default)]
+    pub router_policy_name: Option<String>,
+    /// Fingerprint of the routing policy configuration when the session was
+    /// routed, see [`policy_version`]. Sessions without it predate the field
+    /// and are upgraded on their next successful request.
+    #[serde(default)]
+    pub router_policy_version: Option<String>,
+}
+
+/// Fingerprint of the routing-relevant configuration of `policy`.
+///
+/// Sessions remember the fingerprint of the policy that routed them and are
+/// dropped when it changes, so configuration edits apply to existing
+/// conversations without enumerating session keys. Fields that do not affect
+/// routing (`name`, `last_error`, timestamps) and the informational
+/// `model_schema` are ignored.
+pub(super) fn policy_version(policy: &router_policies::Model) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(policy.priority.to_le_bytes());
+    hasher.update([u8::from(policy.enable)]);
+    for value in [&policy.condition, &policy.policy] {
+        hasher.update((value.len() as u64).to_le_bytes());
+        hasher.update(value.as_bytes());
+    }
+    hex::encode(hasher.finalize())
 }
 
 /// Extract the session id from the request headers.
@@ -44,11 +72,10 @@ pub(super) fn extract_session_id(headers: &HeaderMap) -> Option<String> {
     (!session_id.is_empty()).then(|| session_id.to_owned())
 }
 
-fn cache_key(vkid: HyUuid, provider: Provider, session_id: &str) -> String {
+fn cache_key(vkid: HyUuid, session_id: &str) -> String {
     format!(
-        "route:session:{}:{}:{}",
+        "route:session:{}:{}",
         vkid,
-        provider.as_str(),
         hex::encode(Sha256::digest(session_id.as_bytes()))
     )
 }
@@ -57,11 +84,10 @@ fn cache_key(vkid: HyUuid, provider: Provider, session_id: &str) -> String {
 pub(super) async fn get(
     memorydb: &Arc<dyn MemoryDB>,
     vkid: HyUuid,
-    provider: Provider,
     session_id: &str,
     ttl: Duration,
 ) -> Result<Option<SessionRoute>> {
-    let key = cache_key(vkid, provider, session_id);
+    let key = cache_key(vkid, session_id);
     let Some(value) = memorydb.get_ex(&key, &ttl).await? else {
         return Ok(None);
     };
@@ -78,33 +104,26 @@ pub(super) async fn get(
 pub(super) async fn set(
     memorydb: &Arc<dyn MemoryDB>,
     vkid: HyUuid,
-    provider: Provider,
     session_id: &str,
     route: &SessionRoute,
     ttl: Duration,
 ) -> Result<()> {
-    cache::set_json_ex(
-        memorydb,
-        &cache_key(vkid, provider, session_id),
-        route,
-        &ttl,
-    )
-    .await
+    cache::set_json_ex(memorydb, &cache_key(vkid, session_id), route, &ttl).await
 }
 
 /// Drop a stale session route.
 pub(super) async fn delete(
     memorydb: &Arc<dyn MemoryDB>,
     vkid: HyUuid,
-    provider: Provider,
     session_id: &str,
 ) -> Result<()> {
-    cache::delete(memorydb, &cache_key(vkid, provider, session_id)).await
+    cache::delete(memorydb, &cache_key(vkid, session_id)).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::entity::router_policies;
 
     fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
         let mut headers = HeaderMap::new();
@@ -148,13 +167,55 @@ mod tests {
     fn cache_key_is_scoped() {
         let a = HyUuid::new();
         let b = HyUuid::new();
-        assert_ne!(
-            cache_key(a, Provider::OpenAI, "session"),
-            cache_key(b, Provider::OpenAI, "session")
-        );
-        assert_ne!(
-            cache_key(a, Provider::OpenAI, "session"),
-            cache_key(a, Provider::Anthropic, "session")
-        );
+        assert_ne!(cache_key(a, "session"), cache_key(b, "session"));
+        assert_ne!(cache_key(a, "session"), cache_key(a, "other"));
+    }
+
+    #[test]
+    fn accepts_legacy_routes_without_policy() {
+        let id = HyUuid::new();
+        let route: SessionRoute = serde_json::from_value(serde_json::json!({
+            "upstream_llm_id": id,
+            "upstream_llm_name": "upstream",
+            "upstream_model": "model",
+        }))
+        .unwrap();
+        assert_eq!(route.upstream_llm_id, id);
+        assert_eq!(route.router_policy_id, None);
+        assert_eq!(route.router_policy_name, None);
+        assert_eq!(route.router_policy_version, None);
+    }
+
+    #[test]
+    fn policy_version_tracks_routing_configuration() {
+        let policy = router_policies::Model {
+            priority: 1,
+            condition: "true".to_owned(),
+            policy: r#""a.b""#.to_owned(),
+            enable: true,
+            ..Default::default()
+        };
+        let version = policy_version(&policy);
+        assert_eq!(version, policy_version(&policy.clone()));
+
+        // Fields that do not affect routing are ignored.
+        let mut same = policy.clone();
+        same.name = "renamed".to_owned();
+        same.last_error = Some("error".to_owned());
+        assert_eq!(version, policy_version(&same));
+
+        // Fields that do affect routing change the version.
+        let mut changed = policy.clone();
+        changed.condition = "false".to_owned();
+        assert_ne!(version, policy_version(&changed));
+        changed = policy.clone();
+        changed.policy = r#""c.d""#.to_owned();
+        assert_ne!(version, policy_version(&changed));
+        changed = policy.clone();
+        changed.priority += 1;
+        assert_ne!(version, policy_version(&changed));
+        changed = policy.clone();
+        changed.enable = false;
+        assert_ne!(version, policy_version(&changed));
     }
 }

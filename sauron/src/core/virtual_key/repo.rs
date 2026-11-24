@@ -148,6 +148,26 @@ impl VirtualKeyRouterPolicyRepo {
             .map_err(Into::into)
     }
 
+    /// Find the ids of virtual keys authorized to any of `policy_ids`.
+    pub async fn find_virtual_key_ids<C>(db: &C, policy_ids: &[HyUuid]) -> Result<Vec<HyUuid>>
+    where
+        C: ConnectionTrait,
+    {
+        virtual_key_router_policies::Entity::find()
+            .select_only()
+            .column(virtual_key_router_policies::COLUMN.virtual_key_id)
+            .filter(
+                virtual_key_router_policies::COLUMN
+                    .router_policy_id
+                    .is_in(policy_ids.iter().copied()),
+            )
+            .distinct()
+            .into_tuple::<HyUuid>()
+            .all(db)
+            .await
+            .map_err(Into::into)
+    }
+
     /// Authorize router policies `policy_ids` to virtual key `id`, ignoring
     /// pairs that are already authorized.
     pub async fn create_many<C>(db: &C, id: HyUuid, policy_ids: &[HyUuid]) -> Result<()>

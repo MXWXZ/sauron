@@ -39,41 +39,43 @@ pub(super) struct RawTarget {
     pub model: String,
 }
 
-/// Evaluate the policy condition; only a boolean true triggers.
+/// Evaluate the policy condition; only a boolean true triggers. Evaluation
+/// errors are returned so the caller can record them on the policy.
 pub(super) fn condition_matches(
     cel: &CelEngine,
     policy: &router_policies::Model,
     context: &cel::Context,
-) -> bool {
+) -> std::result::Result<bool, String> {
     match cel.eval_in(&policy.condition, context) {
-        Ok(Value::Bool(value)) => value,
+        Ok(Value::Bool(value)) => Ok(value),
         Ok(value) => {
             warn!(
                 policy = %policy.name,
                 value = ?value,
                 "router policy condition did not return a bool, skipping"
             );
-            false
+            Err(format!("condition did not return a bool: {value:?}"))
         }
         Err(err) => {
             warn!(policy = %policy.name, error = %err, "failed to evaluate router policy condition");
-            false
+            Err(err.to_string())
         }
     }
 }
 
-/// Evaluate the policy expression.
+/// Evaluate the policy expression. Evaluation errors are returned so the
+/// caller can record them on the policy.
 pub(super) fn evaluate_policy(
     cel: &CelEngine,
     policy: &router_policies::Model,
     context: &cel::Context,
-) -> PolicyDecision {
+) -> std::result::Result<PolicyDecision, String> {
     match cel.eval_in(&policy.policy, context) {
         Ok(Value::String(value)) => match value.as_str() {
-            "reject" => PolicyDecision::Reject,
-            "continue" => PolicyDecision::Continue,
-            "" => PolicyDecision::Continue,
-            target => PolicyDecision::Targets(vec![target.to_owned()]),
+            "reject" => Ok(PolicyDecision::Reject),
+            "continue" => Ok(PolicyDecision::Continue),
+            "" => Ok(PolicyDecision::Continue),
+            target => Ok(PolicyDecision::Targets(vec![target.to_owned()])),
         },
         Ok(Value::List(values)) => {
             let targets: Vec<String> = values
@@ -91,9 +93,9 @@ pub(super) fn evaluate_policy(
                 })
                 .collect();
             if targets.is_empty() {
-                PolicyDecision::Continue
+                Ok(PolicyDecision::Continue)
             } else {
-                PolicyDecision::Targets(targets)
+                Ok(PolicyDecision::Targets(targets))
             }
         }
         Ok(value) => {
@@ -102,11 +104,11 @@ pub(super) fn evaluate_policy(
                 value = ?value,
                 "router policy returned an unsupported type, skipping"
             );
-            PolicyDecision::Continue
+            Err(format!("unsupported policy result: {value:?}"))
         }
         Err(err) => {
             warn!(policy = %policy.name, error = %err, "failed to evaluate router policy");
-            PolicyDecision::Continue
+            Err(err.to_string())
         }
     }
 }
@@ -158,26 +160,24 @@ mod tests {
         let engine = CelEngine::new(16);
         let headers = HashMap::new();
         let context = vars("model", &headers).context(&engine).unwrap();
-        assert!(condition_matches(
-            &engine,
-            &policy(r#"model == "model""#, "\"continue\""),
-            &context
-        ));
-        assert!(!condition_matches(
-            &engine,
-            &policy(r#"model == "other""#, "\"continue\""),
-            &context
-        ));
-        assert!(!condition_matches(
-            &engine,
-            &policy("1", "\"continue\""),
-            &context
-        ));
-        assert!(!condition_matches(
-            &engine,
-            &policy("missing", "\"continue\""),
-            &context
-        ));
+        assert!(
+            condition_matches(
+                &engine,
+                &policy(r#"model == "model""#, "\"continue\""),
+                &context
+            )
+            .unwrap()
+        );
+        assert!(
+            !condition_matches(
+                &engine,
+                &policy(r#"model == "other""#, "\"continue\""),
+                &context
+            )
+            .unwrap()
+        );
+        assert!(condition_matches(&engine, &policy("1", "\"continue\""), &context).is_err());
+        assert!(condition_matches(&engine, &policy("missing", "\"continue\""), &context).is_err());
     }
 
     #[test]
@@ -186,35 +186,29 @@ mod tests {
         let headers = HashMap::new();
         let context = vars("model", &headers).context(&engine).unwrap();
         assert!(matches!(
-            evaluate_policy(&engine, &policy("true", r#""reject""#), &context),
+            evaluate_policy(&engine, &policy("true", r#""reject""#), &context).unwrap(),
             PolicyDecision::Reject
         ));
         assert!(matches!(
-            evaluate_policy(&engine, &policy("true", r#""continue""#), &context),
+            evaluate_policy(&engine, &policy("true", r#""continue""#), &context).unwrap(),
             PolicyDecision::Continue
         ));
-        match evaluate_policy(&engine, &policy("true", r#""a.b""#), &context) {
+        match evaluate_policy(&engine, &policy("true", r#""a.b""#), &context).unwrap() {
             PolicyDecision::Targets(targets) => assert_eq!(targets, vec!["a.b"]),
             _ => panic!("expected targets"),
         }
-        match evaluate_policy(&engine, &policy("true", r#"["a.b", "c.d"]"#), &context) {
+        match evaluate_policy(&engine, &policy("true", r#"["a.b", "c.d"]"#), &context).unwrap() {
             PolicyDecision::Targets(targets) => {
                 assert_eq!(targets, vec!["a.b", "c.d"])
             }
             _ => panic!("expected targets"),
         }
         assert!(matches!(
-            evaluate_policy(&engine, &policy("true", "[]"), &context),
+            evaluate_policy(&engine, &policy("true", "[]"), &context).unwrap(),
             PolicyDecision::Continue
         ));
-        assert!(matches!(
-            evaluate_policy(&engine, &policy("true", "42"), &context),
-            PolicyDecision::Continue
-        ));
-        assert!(matches!(
-            evaluate_policy(&engine, &policy("true", "missing"), &context),
-            PolicyDecision::Continue
-        ));
+        assert!(evaluate_policy(&engine, &policy("true", "42"), &context).is_err());
+        assert!(evaluate_policy(&engine, &policy("true", "missing"), &context).is_err());
     }
 
     #[test]
@@ -226,9 +220,19 @@ mod tests {
             &engine,
             &policy("true", r#"random([["a.b", 1]])"#),
             &context,
-        ) {
+        )
+        .unwrap()
+        {
             PolicyDecision::Targets(targets) => assert_eq!(targets, vec!["a.b"]),
             _ => panic!("expected targets"),
         }
+        assert!(
+            evaluate_policy(
+                &engine,
+                &policy("true", r#"random([["a.b", 0]])"#),
+                &context
+            )
+            .is_err()
+        );
     }
 }

@@ -4,18 +4,16 @@ use actix_cloud_extra::{
     api::{Condition, PaginationParam},
 };
 use anyhow::Result;
-use rig::{
-    AgentBuilder,
-    providers::{anthropic::AnthropicConfig, openai::OpenAIConfig},
-};
+use rig::{AgentBuilder, providers::openai::OpenAIConfig};
 use sea_orm::{ConnectionTrait, DbErr, Order, SqlErr, prelude::*, sea_query::ExprTrait};
 
 use crate::core::{
     entity::upstream_llms,
+    gateway::{error_chain, upstream_client},
     ilike_query, ilike_term, json_key_term_expr,
     upstream_llm::{
-        TEST_EXPECTED, UpstreamLlmCreateReqData, UpstreamLlmListQuery, UpstreamLlmUpdateReqData,
-        repo::UpstreamLlmRepo,
+        TEST_ANTHROPIC_VERSION, TEST_EXPECTED, TEST_MAX_TOKENS, UpstreamLlmCreateReqData,
+        UpstreamLlmListQuery, UpstreamLlmUpdateReqData, repo::UpstreamLlmRepo,
     },
 };
 
@@ -165,16 +163,15 @@ where
     }
 
     /// Store `last_error` of upstream LLM `id` without touching the route
-    /// cache.
+    /// cache, and return the updated model.
     pub async fn set_last_error(
         &self,
         id: HyUuid,
         last_error: Option<String>,
-    ) -> Result<(), UpstreamLlmServiceError> {
+    ) -> Result<upstream_llms::Model, UpstreamLlmServiceError> {
         UpstreamLlmRepo::update_last_error(self.db, id, last_error)
             .await
-            .map_err(UpstreamLlmServiceError::from_update_err)?;
-        Ok(())
+            .map_err(UpstreamLlmServiceError::from_update_err)
     }
 
     /// Delete upstream LLM `id`, return the deleted model.
@@ -207,30 +204,120 @@ async fn test_upstream(upstream: upstream_llms::Model, model: String) -> Option<
         provider,
         base_url,
         api_key,
+        idle_timeout,
+        timeout,
         ..
     } = upstream;
-    let agent = match provider {
-        upstream_llms::Provider::OpenAI => AgentBuilder::new(
-            OpenAIConfig::new(api_key)
-                .with_base_url(base_url)
-                .client()
-                .chat(model),
-        ),
-        upstream_llms::Provider::Anthropic => AgentBuilder::new(
-            AnthropicConfig::new(api_key)
-                .with_base_url(base_url)
-                .client()
-                .completion(model),
-        ),
-    }
-    .build();
     let prompt = format!("Please answer {TEST_EXPECTED} directly.");
-    match agent.prompt(prompt).await {
-        Ok(rsp) => {
-            let output = rsp.output();
+    let output = match provider {
+        upstream_llms::Provider::OpenAI => test_openai(&base_url, &api_key, &model, &prompt).await,
+        upstream_llms::Provider::Anthropic => {
+            test_anthropic(&base_url, &api_key, &model, idle_timeout, timeout, &prompt).await
+        }
+    };
+    match output {
+        Ok(output) => {
             let output = output.trim();
             (output != TEST_EXPECTED).then(|| format!("Expect {TEST_EXPECTED}, got {output}"))
         }
-        Err(e) => Some(e.to_string()),
+        Err(err) => Some(err),
+    }
+}
+
+/// Test an OpenAI-compatible upstream through rig.
+async fn test_openai(
+    base_url: &str,
+    api_key: &str,
+    model: &str,
+    prompt: &str,
+) -> std::result::Result<String, String> {
+    let agent = AgentBuilder::new(
+        OpenAIConfig::new(api_key.to_owned())
+            .with_base_url(base_url)
+            .client()
+            .chat(model),
+    )
+    .build();
+    agent
+        .prompt(prompt.to_owned())
+        .await
+        .map(|rsp| rsp.output().to_string())
+        .map_err(|err| err.to_string())
+}
+
+/// Test an Anthropic upstream with the same URL, auth and timeouts as the
+/// gateway.
+async fn test_anthropic(
+    base_url: &str,
+    api_key: &str,
+    model: &str,
+    idle_timeout: i32,
+    timeout: i32,
+    prompt: &str,
+) -> std::result::Result<String, String> {
+    let client = upstream_client(idle_timeout, timeout).map_err(|err| error_chain(&err))?;
+    let response = client
+        .post(crate::core::gateway::messages_url(base_url))
+        .bearer_auth(api_key)
+        .header("anthropic-version", TEST_ANTHROPIC_VERSION)
+        .json(&serde_json::json!({
+            "model": model,
+            "max_tokens": TEST_MAX_TOKENS,
+            "messages": [{"role": "user", "content": prompt}],
+        }))
+        .send()
+        .await
+        .map_err(|err| error_chain(&err))?;
+    let status = response.status();
+    let body = response.text().await.map_err(|err| error_chain(&err))?;
+    if !status.is_success() {
+        return Err(format!("status {status}: {body}"));
+    }
+    let value: serde_json::Value = serde_json::from_str(&body).map_err(|err| error_chain(&err))?;
+    Ok(message_text(&value))
+}
+
+/// Join the text blocks of a Messages response, ignoring thinking and other
+/// block types.
+fn message_text(value: &serde_json::Value) -> String {
+    value
+        .get("content")
+        .and_then(|content| content.as_array())
+        .map(|blocks| {
+            blocks
+                .iter()
+                .filter(|block| block.get("type").and_then(|kind| kind.as_str()) == Some("text"))
+                .filter_map(|block| block.get("text").and_then(|text| text.as_str()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::message_text;
+
+    #[test]
+    fn joins_text_blocks_after_thinking() {
+        let value = serde_json::json!({
+            "content": [
+                {"type": "thinking", "thinking": "..."},
+                {"type": "text", "text": "LLM_TEST_OK"},
+            ],
+        });
+        assert_eq!(message_text(&value), "LLM_TEST_OK");
+    }
+
+    #[test]
+    fn ignores_non_text_blocks() {
+        let value = serde_json::json!({
+            "content": [
+                {"type": "tool_use", "id": "tool"},
+                {"type": "text", "text": "a"},
+                {"type": "text", "text": "b"},
+            ],
+        });
+        assert_eq!(message_text(&value), "ab");
+        assert_eq!(message_text(&serde_json::json!({})), "");
     }
 }

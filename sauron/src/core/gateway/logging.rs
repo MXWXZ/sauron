@@ -8,7 +8,7 @@ use std::{
 
 use actix_cloud::{
     actix_web::{
-        Error, HttpMessage as _,
+        Error, HttpMessage as _, HttpRequest,
         body::MessageBody,
         dev::{ServiceRequest, ServiceResponse},
         error::ErrorInternalServerError,
@@ -25,7 +25,7 @@ use actix_cloud_extra::HyUuid;
 use sea_orm::{ConnectionTrait, DatabaseConnection};
 
 use crate::{
-    api::{Request, Sauron},
+    api::{KeepErrorBody, Request, Sauron},
     core::{
         entity::request_logs::RequestParams,
         gateway::session::extract_session_id,
@@ -56,9 +56,26 @@ pub(crate) struct RequestLogContext {
     id: HyUuid,
     stages: Arc<Mutex<StageTimes>>,
     completed: Arc<AtomicBool>,
+    deferred: Arc<AtomicBool>,
 }
 
 impl RequestLogContext {
+    /// Create the context of request log `id`, entered at `created_at`.
+    fn new(id: HyUuid, created_at: Instant) -> Self {
+        Self {
+            id,
+            stages: Arc::new(Mutex::new(StageTimes {
+                created_at,
+                queued_at: None,
+                awaked_at: None,
+                sent_at: None,
+                outputting_at: None,
+            })),
+            completed: Arc::new(AtomicBool::new(false)),
+            deferred: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
     /// Id of the request log.
     pub(crate) fn id(&self) -> HyUuid {
         self.id
@@ -108,6 +125,61 @@ impl RequestLogContext {
         .get_or_insert_with(Instant::now);
     }
 
+    /// Whether the log was completed.
+    fn completed(&self) -> bool {
+        self.completed.load(Ordering::Acquire)
+    }
+
+    /// Defer completion until a streaming response body ends.
+    ///
+    /// The middleware skips its own completion for a deferred log; whoever
+    /// streams the body must complete it.
+    pub(crate) fn defer_completion(&self) {
+        self.deferred.store(true, Ordering::Release);
+    }
+
+    /// Whether completion was deferred to the response body.
+    pub(crate) fn deferred(&self) -> bool {
+        self.deferred.load(Ordering::Acquire)
+    }
+
+    /// Milliseconds from `from` to now.
+    fn stage_ms(from: Option<Instant>) -> Option<i32> {
+        from.and_then(|at| i32::try_from(at.elapsed().as_millis()).ok())
+    }
+
+    /// Milliseconds since the context was created.
+    pub(crate) fn parse_ms(&self) -> Option<i32> {
+        Self::stage_ms(Some(self.created_at()))
+    }
+
+    /// Milliseconds since the request was queued.
+    pub(crate) fn queue_ms(&self) -> Option<i32> {
+        Self::stage_ms(self.stages().queued_at)
+    }
+
+    /// Milliseconds since the request was awoken.
+    pub(crate) fn send_ms(&self) -> Option<i32> {
+        Self::stage_ms(self.stages().awaked_at)
+    }
+
+    /// Milliseconds since the request was sent.
+    pub(crate) fn ttft_ms(&self) -> Option<i32> {
+        Self::stage_ms(self.stages().sent_at)
+    }
+
+    /// Milliseconds since outputting started.
+    pub(crate) fn output_ms(&self) -> Option<i32> {
+        Self::stage_ms(self.stages().outputting_at)
+    }
+
+    /// Milliseconds since the last recorded stage; for a failed request this
+    /// covers waiting for the response or its body.
+    pub(crate) fn failure_ms(&self) -> Option<i32> {
+        let stages = self.stages();
+        Self::stage_ms(stages.outputting_at.or(stages.sent_at))
+    }
+
     /// Complete the request log unless it was already completed.
     ///
     /// The completion flag is set only after the service succeeds, so a failed
@@ -120,7 +192,7 @@ impl RequestLogContext {
     where
         C: ConnectionTrait,
     {
-        if self.completed.load(Ordering::Acquire) {
+        if self.completed() {
             return Ok(());
         }
         service.mark_completed(self.id, data).await?;
@@ -157,7 +229,7 @@ impl CompletionGuard {
 
 impl Drop for CompletionGuard {
     fn drop(&mut self) {
-        if self.context.completed.load(Ordering::Acquire) {
+        if self.context.completed() || self.context.deferred() {
             return;
         }
         let context = self.context.clone();
@@ -210,16 +282,33 @@ where
         req.extensions_mut().insert(context.clone());
     }
 
-    let result = next.call(req).await;
+    let mut result = next.call(req).await;
+    if let Ok(rsp) = &mut result {
+        rsp.response_mut().extensions_mut().insert(KeepErrorBody);
+    }
 
-    // Handlers that completed the log themselves leave the flag set; everyone
-    // else is completed here.
-    if let Some(context) = context {
+    // Handlers that completed the log themselves leave the flag set; handlers
+    // that stream the response body complete it when the body ends.
+    if let Some(context) = context
+        && !context.deferred()
+    {
+        let data = match &result {
+            Ok(rsp) => CompletedLog {
+                status_code: Some(i32::from(rsp.status().as_u16())),
+                ..Default::default()
+            },
+            Err(err) => {
+                let status = err.as_response_error().status_code();
+                CompletedLog {
+                    status_code: Some(i32::from(status.as_u16())),
+                    error: Some(err.to_string()),
+                    output_ms: context.failure_ms(),
+                    ..Default::default()
+                }
+            }
+        };
         let service = RequestLogService::new(&sauron.db.conn, global.memorydb.clone());
-        if let Err(err) = context
-            .mark_completed(&service, CompletedLog::default())
-            .await
-        {
+        if let Err(err) = context.mark_completed(&service, data).await {
             error!(
                 id = %context.id(),
                 elapsed_ms = context.created_at().elapsed().as_millis(),
@@ -232,6 +321,49 @@ where
     result
 }
 
+/// Build the request log of `req`, chained to `parent_id`.
+fn created_log(req: &HttpRequest, request: &Request, parent_id: Option<HyUuid>) -> CreatedLog {
+    CreatedLog {
+        parent_id,
+        virtual_key_id: request.token.vkid.unwrap(),
+        virtual_key_name: request.token.vkname.clone().unwrap_or_default(),
+        session_id: extract_session_id(req.headers()),
+        method: req.method().as_str().to_owned(),
+        path: req.path().to_owned(),
+        request_params: query_params(req),
+        client_ip: Some(request.extension.real_ip.ip().to_string()),
+        user_agent: req
+            .headers()
+            .get(header::USER_AGENT)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned),
+    }
+}
+
+/// Create `log` and return its in-flight context.
+async fn insert_log(
+    sauron: &Sauron,
+    global: &GlobalState,
+    log: CreatedLog,
+    created_at: Instant,
+) -> Option<RequestLogContext> {
+    let parent_id = log.parent_id;
+    match RequestLogService::new(&sauron.db.conn, global.memorydb.clone())
+        .mark_created(log)
+        .await
+    {
+        Ok(model) => Some(RequestLogContext::new(model.id, created_at)),
+        Err(err) => {
+            error!(
+                parent_id = ?parent_id,
+                error = %err,
+                "failed to create gateway request log"
+            );
+            None
+        }
+    }
+}
+
 /// Create the request log for `req`, returning its context.
 ///
 /// A logging failure is reported and yields `None`; the request continues.
@@ -241,60 +373,33 @@ async fn create_log(
     global: &GlobalState,
     created_at: Instant,
 ) -> Result<Option<RequestLogContext>, Error> {
-    let (vkid, vkname, client_ip) = {
+    let log = {
         let extensions = req.extensions();
         let request = extensions
             .get::<Request>()
             .ok_or_else(|| ErrorInternalServerError("missing request context"))?;
-        let vkid = request
-            .token
-            .vkid
-            .ok_or_else(|| ErrorInternalServerError("missing virtual key"))?;
-        (
-            vkid,
-            request.token.vkname.clone().unwrap_or_default(),
-            request.extension.real_ip.ip().to_string(),
-        )
+        created_log(req.request(), request, None)
     };
-    let log = CreatedLog {
-        parent_id: None,
-        virtual_key_id: vkid,
-        virtual_key_name: vkname,
-        session_id: extract_session_id(req.headers()),
-        method: req.method().as_str().to_owned(),
-        path: req.path().to_owned(),
-        request_params: query_params(req),
-        client_ip: Some(client_ip),
-        user_agent: req
-            .headers()
-            .get(header::USER_AGENT)
-            .and_then(|value| value.to_str().ok())
-            .map(str::to_owned),
-    };
-    match RequestLogService::new(&sauron.db.conn, global.memorydb.clone())
-        .mark_created(log)
-        .await
-    {
-        Ok(model) => Ok(Some(RequestLogContext {
-            id: model.id,
-            stages: Arc::new(Mutex::new(StageTimes {
-                created_at,
-                queued_at: None,
-                awaked_at: None,
-                sent_at: None,
-                outputting_at: None,
-            })),
-            completed: Arc::new(AtomicBool::new(false)),
-        })),
-        Err(err) => {
-            error!(error = %err, "failed to create gateway request log");
-            Ok(None)
-        }
-    }
+    Ok(insert_log(sauron, global, log, created_at).await)
+}
+
+/// Create the request log of a retry attempt chained to `parent_id`.
+///
+/// A logging failure is reported and yields `None`; the caller decides
+/// whether to retry without a log.
+pub(super) async fn create_retry_log(
+    req: &HttpRequest,
+    request: &Request,
+    sauron: &Sauron,
+    global: &GlobalState,
+    parent_id: HyUuid,
+) -> Option<RequestLogContext> {
+    let log = created_log(req, request, Some(parent_id));
+    insert_log(sauron, global, log, Instant::now()).await
 }
 
 /// Parse the request query string into a string key-value object.
-fn query_params(req: &ServiceRequest) -> Option<RequestParams> {
+fn query_params(req: &HttpRequest) -> Option<RequestParams> {
     let query = req.query_string();
     if query.is_empty() {
         return None;
@@ -307,7 +412,7 @@ fn query_params(req: &ServiceRequest) -> Option<RequestParams> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, atomic::AtomicBool};
+    use std::sync::Arc;
 
     use actix_cloud::{
         chrono::Utc,
@@ -333,17 +438,7 @@ mod tests {
     }
 
     fn context() -> RequestLogContext {
-        RequestLogContext {
-            id: uid(1),
-            stages: Arc::new(Mutex::new(StageTimes {
-                created_at: Instant::now(),
-                queued_at: None,
-                awaked_at: None,
-                sent_at: None,
-                outputting_at: None,
-            })),
-            completed: Arc::new(AtomicBool::new(false)),
-        }
+        RequestLogContext::new(uid(1), Instant::now())
     }
 
     #[test]

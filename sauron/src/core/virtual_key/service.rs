@@ -126,6 +126,14 @@ where
         Ok(VirtualKeyRouterPolicyRepo::find_policy_ids(self.db, id).await?)
     }
 
+    /// Find the ids of virtual keys authorized to any of `policy_ids`.
+    pub async fn virtual_key_ids_for_policies(
+        &self,
+        policy_ids: &[HyUuid],
+    ) -> Result<Vec<HyUuid>, VirtualKeyServiceError> {
+        Ok(VirtualKeyRouterPolicyRepo::find_virtual_key_ids(self.db, policy_ids).await?)
+    }
+
     /// Authorize `policy_ids` to virtual key `id`, ignoring ids that are
     /// already authorized. Returns the requested policies in request order.
     pub async fn authorize_router_policies(

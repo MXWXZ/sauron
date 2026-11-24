@@ -18,6 +18,10 @@ const MAX_LEN: u64 = 256;
 const MAX_URL_LEN: u64 = 2048;
 /// Expected answer of the upstream test.
 const TEST_EXPECTED: &str = "LLM_TEST_OK";
+/// Output token cap of the upstream test request.
+const TEST_MAX_TOKENS: u64 = 1024;
+/// `anthropic-version` header of the upstream test request.
+const TEST_ANTHROPIC_VERSION: &str = "2023-06-01";
 
 /// Upstream LLM list item returned to the frontend.
 ///

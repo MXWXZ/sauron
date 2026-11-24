@@ -58,9 +58,9 @@ function providerErrorMessage(body: unknown): string | null {
  * Fetch the model entries listed by `modelsUrl` (the form's Model URL,
  * `<baseUrl>/models` unless edited), directly from the provider rather than
  * through the Sauron backend. Each entry keeps every field of the response so
- * it can be stored as the model's schema. Anthropic expects `x-api-key` plus a
- * version header and refuses browser requests unless the
- * direct-browser-access opt-in is sent; OpenAI uses a bearer token. The key may
+ * it can be stored as the model's schema. Both providers authenticate with a
+ * bearer token; Anthropic additionally expects a version header and refuses
+ * browser requests unless the direct-browser-access opt-in is sent. The key may
  * be empty, in which case an empty credential is sent and the provider decides
  * whether to accept it. Throws on network/CORS errors, non-2xx responses, or a
  * body without model entries, with a localized reason in the error message
@@ -73,14 +73,14 @@ export async function fetchProviderModels(
   signal?: AbortSignal
 ): Promise<ModelSchema[]> {
   const key = apiKey.trim()
-  const headers: Record<string, string> = { Accept: "application/json" }
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    Authorization: `Bearer ${key}`,
+  }
   if (provider === "anthropic") {
-    headers["x-api-key"] = key
     headers["anthropic-version"] = "2023-06-01"
     // Anthropic rejects browser requests without this opt-in header.
     headers["anthropic-dangerous-direct-browser-access"] = "true"
-  } else {
-    headers.Authorization = `Bearer ${key}`
   }
   const url = modelsUrl.trim()
   let response: Response

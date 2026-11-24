@@ -3,6 +3,10 @@ mod error;
 mod logging;
 mod models;
 mod policy;
+mod scheduler;
 mod session;
+mod upstream;
 
 pub(crate) use logging::log_request;
+pub use scheduler::Scheduler;
+pub(crate) use upstream::{error_chain, messages_url, upstream_client};

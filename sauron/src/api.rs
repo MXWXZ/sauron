@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     config::Config,
-    core::{auth::service::AuthService, cel::CelEngine},
+    core::{auth::service::AuthService, cel::CelEngine, gateway::Scheduler},
     db::DBInfo,
 };
 
@@ -91,6 +91,7 @@ pub struct Sauron {
     pub config: Config,
     pub db: DBInfo,
     pub cel: CelEngine,
+    pub scheduler: Scheduler,
 }
 
 /// Login token data cached in the memory db.
@@ -159,8 +160,15 @@ pub fn get_lang(req: &ServiceRequest) -> Option<String> {
     }
 }
 
+/// Marker for responses whose body must reach the client even when the
+/// response is a server error.
+///
+/// Gateway proxy responses and rendered error envelopes set it; the error
+/// middleware otherwise drops 5xx bodies to avoid exposing internals.
+pub(crate) struct KeepErrorBody;
+
 /// Log each request, and strip server error bodies so internal details are
-/// not exposed to the client.
+/// not exposed to the client. Bodies marked with [`KeepErrorBody`] are kept.
 pub async fn error_middleware(
     req: ServiceRequest,
     next: Next<impl MessageBody + 'static>,
@@ -180,8 +188,9 @@ pub async fn error_middleware(
                 info!(code = rsp.status().as_u16(), process_time, "HTTP Request");
             }
 
+            let keep_body = rsp.response().extensions().get::<KeepErrorBody>().is_some();
             let (req, rsp) = rsp.into_parts();
-            if rsp.status().is_server_error() {
+            if rsp.status().is_server_error() && !keep_body {
                 Ok(ServiceResponse::new(req, rsp.drop_body()).map_into_left_body())
             } else {
                 Ok(ServiceResponse::new(req, rsp).map_into_right_body())

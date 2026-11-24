@@ -51,7 +51,7 @@ export function ViewVirtualKeyDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
             <Trans>Virtual key details</Trans>

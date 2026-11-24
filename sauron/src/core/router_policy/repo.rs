@@ -7,6 +7,7 @@ use sea_orm::{
 };
 
 use crate::core::{
+    LAST_ERROR_UNKNOWN,
     entity::router_policies,
     router_policy::{RouterPolicyCreateReqData, RouterPolicyUpdateReqData},
 };
@@ -77,7 +78,8 @@ impl RouterPolicyRepo {
 
     /// Update router policy `id`, return the updated model.
     /// If the new name or priority already exists, the database returns an
-    /// error.
+    /// error. A changed configuration has an unknown state until it is used
+    /// by a request, so `last_error` is reset in the same statement.
     pub async fn update<C>(
         db: &C,
         id: HyUuid,
@@ -88,15 +90,16 @@ impl RouterPolicyRepo {
     {
         let mut policy = router_policies::ActiveModel::from(data);
         policy.id = Set(id);
+        policy.last_error = Set(Some(LAST_ERROR_UNKNOWN.to_owned()));
         policy.update(db).await
     }
 
-    /// Set the `last_error` of router policy `id`.
+    /// Set the `last_error` of router policy `id`, return the updated model.
     pub async fn update_last_error<C>(
         db: &C,
         id: HyUuid,
         last_error: Option<String>,
-    ) -> Result<(), DbErr>
+    ) -> Result<router_policies::Model, DbErr>
     where
         C: ConnectionTrait,
     {
@@ -106,8 +109,7 @@ impl RouterPolicyRepo {
             ..Default::default()
         }
         .update(db)
-        .await?;
-        Ok(())
+        .await
     }
 
     /// Delete router policy `id`, return the deleted model, or `None` when it

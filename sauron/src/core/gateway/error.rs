@@ -3,7 +3,7 @@
 use std::fmt;
 
 use actix_cloud::{
-    actix_web::{HttpMessage as _, HttpRequest, HttpResponse, http::StatusCode},
+    actix_web::{HttpRequest, HttpResponse, http::StatusCode},
     state::GlobalState,
     tracing::warn,
 };
@@ -29,6 +29,8 @@ pub(super) enum GatewayError {
     ModelNotFound(String),
     /// The caller may not use the requested model.
     ModelForbidden(String),
+    /// The upstream request failed, with a human-readable detail.
+    Upstream(String),
 }
 
 impl fmt::Display for GatewayError {
@@ -37,6 +39,7 @@ impl fmt::Display for GatewayError {
             Self::InvalidRequest(message) => f.write_str(message),
             Self::ModelNotFound(model) => write!(f, "model not found: {model}"),
             Self::ModelForbidden(model) => write!(f, "model forbidden: {model}"),
+            Self::Upstream(message) => write!(f, "upstream error: {message}"),
         }
     }
 }
@@ -50,7 +53,7 @@ pub(super) trait ErrorProtocol {
     fn response(&self, error: &GatewayError, req: &HttpRequest, request: &Request) -> HttpResponse;
 }
 
-/// Complete the request log with `error` and render the error response.
+/// Complete `log` with `error` and render the error response.
 pub(super) async fn complete_error(
     protocol: &dyn ErrorProtocol,
     error: GatewayError,
@@ -58,23 +61,23 @@ pub(super) async fn complete_error(
     request: &Request,
     sauron: &Sauron,
     global: &GlobalState,
+    log: &RequestLogContext,
 ) -> HttpResponse {
     let status = protocol.status(&error);
-    let log = req.extensions().get::<RequestLogContext>().cloned();
-    if let Some(log) = log {
-        let data = CompletedLog {
-            status_code: Some(i32::from(status.as_u16())),
-            error: Some(error.to_string()),
-            ..Default::default()
-        };
-        let service = RequestLogService::new(&sauron.db.conn, global.memorydb.clone());
-        if let Err(err) = log.mark_completed(&service, data).await {
-            warn!(
-                id = %log.id(),
-                error = %err,
-                "failed to complete gateway error request log"
-            );
-        }
+    let output_ms = log.failure_ms();
+    let data = CompletedLog {
+        status_code: Some(i32::from(status.as_u16())),
+        error: Some(error.to_string()),
+        output_ms,
+        ..Default::default()
+    };
+    let service = RequestLogService::new(&sauron.db.conn, global.memorydb.clone());
+    if let Err(err) = log.mark_completed(&service, data).await {
+        warn!(
+            id = %log.id(),
+            error = %err,
+            "failed to complete gateway error request log"
+        );
     }
     protocol.response(&error, req, request)
 }
@@ -99,6 +102,7 @@ fn anthropic_message(error: &GatewayError) -> String {
         GatewayError::InvalidRequest(message) => message.clone(),
         GatewayError::ModelNotFound(model) => format!("model: {model}"),
         GatewayError::ModelForbidden(model) => format!("model: {model}: permission denied"),
+        GatewayError::Upstream(message) => message.clone(),
     }
 }
 
@@ -111,6 +115,7 @@ impl ErrorProtocol for AnthropicError {
             GatewayError::InvalidRequest(_) => StatusCode::BAD_REQUEST,
             GatewayError::ModelNotFound(_) => StatusCode::NOT_FOUND,
             GatewayError::ModelForbidden(_) => StatusCode::FORBIDDEN,
+            GatewayError::Upstream(_) => StatusCode::BAD_GATEWAY,
         }
     }
 
@@ -119,6 +124,7 @@ impl ErrorProtocol for AnthropicError {
             GatewayError::InvalidRequest(_) => "invalid_request_error",
             GatewayError::ModelNotFound(_) => "not_found_error",
             GatewayError::ModelForbidden(_) => "permission_error",
+            GatewayError::Upstream(_) => "api_error",
         };
         let mut response = HttpResponse::build(self.status(error));
         if !request.extension.trace_id.is_empty() {
@@ -164,6 +170,10 @@ mod tests {
             protocol.status(&GatewayError::ModelForbidden("claude-x".to_owned())),
             StatusCode::FORBIDDEN
         );
+        assert_eq!(
+            protocol.status(&GatewayError::Upstream("timed out".to_owned())),
+            StatusCode::BAD_GATEWAY
+        );
     }
 
     #[test]
@@ -180,6 +190,10 @@ mod tests {
             anthropic_message(&GatewayError::ModelForbidden("claude-x".to_owned())),
             "model: claude-x: permission denied"
         );
+        assert_eq!(
+            anthropic_message(&GatewayError::Upstream("timed out".to_owned())),
+            "timed out"
+        );
     }
 
     #[test]
@@ -191,6 +205,10 @@ mod tests {
         assert_eq!(
             GatewayError::ModelForbidden("claude-x".to_owned()).to_string(),
             "model forbidden: claude-x"
+        );
+        assert_eq!(
+            GatewayError::Upstream("timed out".to_owned()).to_string(),
+            "upstream error: timed out"
         );
     }
 
