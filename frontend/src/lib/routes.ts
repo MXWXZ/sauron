@@ -5,6 +5,7 @@
 export const routes = {
   login: "/",
   dashboard: "/dashboard",
+  requestLogs: "/request-logs",
   virtualKeys: "/virtual-keys",
   upstreamLlms: "/upstream-llms",
   routerPolicies: "/router-policies",

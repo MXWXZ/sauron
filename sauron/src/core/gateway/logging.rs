@@ -3,7 +3,7 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use actix_cloud::{
@@ -12,14 +12,14 @@ use actix_cloud::{
         body::MessageBody,
         dev::{ServiceRequest, ServiceResponse},
         error::ErrorInternalServerError,
-        http::header,
+        http::{Method, header},
         middleware::Next,
         rt::spawn,
-        web::{Data, Query},
+        web::{Bytes, Data, Query},
     },
     memorydb::MemoryDB,
     state::GlobalState,
-    tracing::error,
+    tracing::{error, warn},
 };
 use actix_cloud_extra::HyUuid;
 use sea_orm::{ConnectionTrait, DatabaseConnection};
@@ -30,11 +30,19 @@ use crate::{
         entity::request_logs::RequestParams,
         gateway::session::extract_session_id,
         request_log::{
-            CompletedLog, CreatedLog,
+            CompletedLog, CreatedLog, DEFAULT_CACHE_TTL,
+            body::{BodyLogConfig, BodyLogHandle, spawn_body_log},
             service::{RequestLogService, RequestLogServiceError},
         },
+        setting::{CACHE_MAX_REQUEST_BODY_BUFFER, REQUEST_LOG_DATA, service::SettingService},
     },
 };
+
+/// Positive seconds as a [`Duration`]; non-positive or out-of-range values
+/// clamp to one second.
+fn positive_secs(seconds: i32) -> Duration {
+    Duration::from_secs(u64::try_from(seconds).unwrap_or(1).max(1))
+}
 
 /// Stage timestamps collected while a gateway request is in flight.
 #[derive(Clone, Copy)]
@@ -57,6 +65,8 @@ pub(crate) struct RequestLogContext {
     stages: Arc<Mutex<StageTimes>>,
     completed: Arc<AtomicBool>,
     deferred: Arc<AtomicBool>,
+    body: Option<BodyLogHandle>,
+    cache_ttl: Arc<Mutex<Duration>>,
 }
 
 impl RequestLogContext {
@@ -73,6 +83,76 @@ impl RequestLogContext {
             })),
             completed: Arc::new(AtomicBool::new(false)),
             deferred: Arc::new(AtomicBool::new(false)),
+            body: None,
+            cache_ttl: Arc::new(Mutex::new(DEFAULT_CACHE_TTL)),
+        }
+    }
+
+    /// Attach a body writer to this context.
+    fn with_body(mut self, body: BodyLogHandle) -> Self {
+        self.body = Some(body);
+        self
+    }
+
+    /// Body logging configuration, inherited by retry logs.
+    pub(crate) fn body_config(&self) -> Option<BodyLogConfig> {
+        self.body.as_ref().map(BodyLogHandle::config)
+    }
+
+    /// Body writer, if body logging is enabled.
+    pub(crate) fn body_handle(&self) -> Option<BodyLogHandle> {
+        self.body.clone()
+    }
+
+    /// Append the client request body and mark its end.
+    pub(crate) async fn body_request(&self, body: &Bytes) {
+        if let Some(body_log) = &self.body {
+            body_log.request(body).await;
+            body_log.request_end().await;
+        }
+    }
+
+    /// Set the body cache TTL, normally to the resolved upstream timeout.
+    pub(crate) async fn body_set_ttl(&self, seconds: i32) {
+        if let Some(body_log) = &self.body {
+            body_log.set_ttl(positive_secs(seconds)).await;
+        }
+    }
+
+    /// Cache lifetime of in-flight request log updates.
+    pub(crate) fn cache_ttl(&self) -> Duration {
+        *self
+            .cache_ttl
+            .lock()
+            .expect("request log cache ttl poisoned")
+    }
+
+    /// Set the cache lifetime, normally to the resolved upstream timeout.
+    pub(crate) fn set_cache_ttl(&self, seconds: i32) {
+        *self
+            .cache_ttl
+            .lock()
+            .expect("request log cache ttl poisoned") = positive_secs(seconds);
+    }
+
+    /// Append a response body chunk.
+    pub(crate) async fn body_response(&self, body: &Bytes) {
+        if let Some(body_log) = &self.body {
+            body_log.response(body).await;
+        }
+    }
+
+    /// Best-effort response append for synchronous stream paths.
+    pub(crate) fn body_try_response(&self, body: &Bytes) {
+        if let Some(body_log) = &self.body {
+            body_log.try_response(body);
+        }
+    }
+
+    /// Flush the body writer. Idempotent.
+    pub(crate) async fn body_finish(&self) {
+        if let Some(body_log) = &self.body {
+            body_log.finish().await;
         }
     }
 
@@ -192,6 +272,7 @@ impl RequestLogContext {
     where
         C: ConnectionTrait,
     {
+        self.body_finish().await;
         if self.completed() {
             return Ok(());
         }
@@ -251,6 +332,47 @@ impl Drop for CompletionGuard {
     }
 }
 
+/// Read the body logging configuration for this request.
+///
+/// Only messages requests (the gateway's only POST routes) are captured.
+/// Settings failures only disable body logging; they never fail the request.
+async fn body_logging_config(
+    req: &ServiceRequest,
+    sauron: &Sauron,
+    global: &GlobalState,
+) -> Option<BodyLogConfig> {
+    if req.method() != Method::POST {
+        return None;
+    }
+    let service = SettingService::new(&sauron.db.conn);
+    let enabled = match service
+        .get_cached(&global.memorydb, &REQUEST_LOG_DATA)
+        .await
+    {
+        Ok(enabled) => enabled,
+        Err(err) => {
+            warn!(error = %err, "failed to read request.log_data, disabling body logging");
+            return None;
+        }
+    };
+    if !enabled {
+        return None;
+    }
+    match service
+        .get_cached(&global.memorydb, &CACHE_MAX_REQUEST_BODY_BUFFER)
+        .await
+    {
+        Ok(bytes) => Some(BodyLogConfig::from_bytes(bytes)),
+        Err(err) => {
+            warn!(
+                error = %err,
+                "failed to read cache.max_request_body_buffer, disabling body logging"
+            );
+            None
+        }
+    }
+}
+
 /// Middleware recording every gateway request in `request_logs`.
 ///
 /// Wrapped with `middleware::from_fn` on each gateway route, inside the auth
@@ -274,7 +396,8 @@ where
         .ok_or_else(|| ErrorInternalServerError("missing global state"))?;
 
     let created_at = Instant::now();
-    let context = create_log(&req, &sauron, &global, created_at).await?;
+    let body_config = body_logging_config(&req, &sauron, &global).await;
+    let context = create_log(&req, &sauron, &global, created_at, body_config).await?;
     let guard = context.as_ref().map(|context| {
         CompletionGuard::new(context, sauron.db.conn.clone(), global.memorydb.clone())
     });
@@ -346,22 +469,34 @@ async fn insert_log(
     global: &GlobalState,
     log: CreatedLog,
     created_at: Instant,
+    body_config: Option<BodyLogConfig>,
 ) -> Option<RequestLogContext> {
     let parent_id = log.parent_id;
-    match RequestLogService::new(&sauron.db.conn, global.memorydb.clone())
-        .mark_created(log)
-        .await
-    {
-        Ok(model) => Some(RequestLogContext::new(model.id, created_at)),
+    let persist = body_config.is_some();
+    let service = RequestLogService::new(&sauron.db.conn, global.memorydb.clone());
+    let (model, persisted) = match service.mark_created_with(log, persist).await {
+        Ok(value) => value,
         Err(err) => {
             error!(
                 parent_id = ?parent_id,
                 error = %err,
                 "failed to create gateway request log"
             );
-            None
+            return None;
         }
-    }
+    };
+
+    let context = RequestLogContext::new(model.id, created_at);
+    let Some(config) = body_config.filter(|_| persisted) else {
+        return Some(context);
+    };
+    let body = spawn_body_log(
+        sauron.db.conn.clone(),
+        global.memorydb.clone(),
+        model.id,
+        config,
+    );
+    Some(context.with_body(body))
 }
 
 /// Create the request log for `req`, returning its context.
@@ -372,6 +507,7 @@ async fn create_log(
     sauron: &Sauron,
     global: &GlobalState,
     created_at: Instant,
+    body_config: Option<BodyLogConfig>,
 ) -> Result<Option<RequestLogContext>, Error> {
     let log = {
         let extensions = req.extensions();
@@ -380,7 +516,7 @@ async fn create_log(
             .ok_or_else(|| ErrorInternalServerError("missing request context"))?;
         created_log(req.request(), request, None)
     };
-    Ok(insert_log(sauron, global, log, created_at).await)
+    Ok(insert_log(sauron, global, log, created_at, body_config).await)
 }
 
 /// Create the request log of a retry attempt chained to `parent_id`.
@@ -393,9 +529,10 @@ pub(super) async fn create_retry_log(
     sauron: &Sauron,
     global: &GlobalState,
     parent_id: HyUuid,
+    body_config: Option<BodyLogConfig>,
 ) -> Option<RequestLogContext> {
     let log = created_log(req, request, Some(parent_id));
-    insert_log(sauron, global, log, Instant::now()).await
+    insert_log(sauron, global, log, Instant::now(), body_config).await
 }
 
 /// Parse the request query string into a string key-value object.

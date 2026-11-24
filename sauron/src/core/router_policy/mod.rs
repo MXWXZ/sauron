@@ -64,7 +64,8 @@ impl RouterPolicyListRespData {
 /// Optional filters accepted by `GET /router-policies`.
 #[derive(Debug, Validate, Deserialize)]
 pub struct RouterPolicyListQuery {
-    /// Case-insensitive substring matched against the router policy name.
+    /// Case-insensitive substring matched against the router policy name or
+    /// its model ids.
     pub q: Option<String>,
     /// Keep only policies whose enable state matches any of the given
     /// `enable[]` parameters, e.g. `?enable[]=true&enable[]=false`.

@@ -57,7 +57,9 @@ pub(crate) async fn list_models(
 /// Resolved upstream route of a gateway request.
 struct ResolvedRoute {
     upstream: upstream_llms::Model,
-    model: String,
+    /// Model that replaces the client-requested model; `None` passes the
+    /// client model through unchanged.
+    model: Option<String>,
     /// Router policy that produced the route, absent only on legacy session
     /// cache entries without policy information.
     policy: Option<(HyUuid, String)>,
@@ -95,6 +97,7 @@ pub(crate) async fn anthropic_messages(
         .get::<RequestLogContext>()
         .cloned()
         .unwrap();
+    log.body_request(&body).await;
     let payload: Value = match serde_json::from_slice::<Value>(&body) {
         Ok(value) if value.is_object() => value,
         Ok(_) => {
@@ -231,6 +234,9 @@ pub(crate) async fn anthropic_messages(
 
     loop {
         let mut route = routes.next().expect("resolved route list is empty");
+        log.body_set_ttl(route.upstream.timeout).await;
+        log.set_cache_ttl(route.upstream.timeout);
+        let upstream_model = route.model.clone().unwrap_or_else(|| model.clone());
         let attempt_payload = if routes.peek().is_some() {
             payload
                 .clone()
@@ -264,7 +270,7 @@ pub(crate) async fn anthropic_messages(
         let parse_ms = log.parse_ms();
         let data = QueuedLog {
             model: Some(model.clone()),
-            upstream_model: Some(route.model.clone()),
+            upstream_model: Some(upstream_model.clone()),
             provider: Some(route.upstream.provider.as_str().to_owned()),
             router_policy_id: route.policy.as_ref().map(|(id, _)| *id),
             router_policy_name: route.policy.as_ref().map(|(_, name)| name.clone()),
@@ -279,7 +285,7 @@ pub(crate) async fn anthropic_messages(
         let queue_ms = log.queue_ms();
         log.mark_awaked();
         if let Err(err) = RequestLogService::new(&sauron.db.conn, global.memorydb.clone())
-            .mark_awaked(log.id(), AwakedLog { queue_ms })
+            .mark_awaked(log.id(), AwakedLog { queue_ms }, log.cache_ttl())
             .await
         {
             warn!(
@@ -294,7 +300,7 @@ pub(crate) async fn anthropic_messages(
             &global,
             upstream::ForwardRequest {
                 upstream: &route.upstream,
-                model: &route.model,
+                model: &upstream_model,
                 payload: attempt_payload,
                 headers: &headers,
                 stream,
@@ -406,7 +412,16 @@ pub(crate) async fn anthropic_messages(
         if routes.peek().is_none() {
             return Ok(response);
         }
-        match logging::create_retry_log(&req, &request, &sauron, &global, log.id()).await {
+        match logging::create_retry_log(
+            &req,
+            &request,
+            &sauron,
+            &global,
+            log.id(),
+            log.body_config(),
+        )
+        .await
+        {
             Some(retry_log) => log = retry_log,
             None => return Ok(response),
         }
@@ -421,9 +436,10 @@ pub(crate) async fn anthropic_messages(
 /// and the router policies are evaluated instead. Policies are evaluated in
 /// priority order: `reject` stops the request, `continue` falls through, and
 /// the first policy that yields resolvable targets contributes all of its
-/// targets in order, without filtering by upstream provider. The caller
-/// caches the route it actually uses in the session after a successful
-/// request.
+/// targets in order, without filtering by upstream provider. A target is
+/// `<upstream name>.<model id>` (replace the model) or `<upstream name>`
+/// (pass the client model through unchanged). The caller caches the route it
+/// actually uses in the session after a successful request.
 async fn resolve_route(
     sauron: &Sauron,
     memorydb: &Arc<dyn MemoryDB>,
@@ -434,39 +450,48 @@ async fn resolve_route(
     session_ttl: Option<Duration>,
 ) -> RspResult<RouteOutcome> {
     let cache = RouteCacheService::new(&sauron.db.conn, memorydb.clone(), &sauron.cel);
-    if let (Some(session_id), Some(session_ttl)) = (session_id, session_ttl)
-        && let Some(route) = session::get(memorydb, vkid, session_id, session_ttl).await?
-    {
-        // The session route stays valid only while its policy is still
-        // authorized to the key, enabled, and unchanged.
-        let policy = match route.router_policy_id {
-            Some(id) => cache.authorized_policy(vkid, id).await?,
-            None => None,
-        };
-        if let Some(policy) = policy {
-            let version = session::policy_version(&policy);
-            let policy_unchanged = route
-                .router_policy_version
-                .as_deref()
-                .is_none_or(|stored| stored == version);
-            if policy_unchanged
-                && let Some(upstream) = cache.upstream_by_id(route.upstream_llm_id).await?
-            {
-                return Ok(RouteOutcome::Route(vec![ResolvedRoute {
-                    upstream,
-                    model: route.upstream_model,
-                    // Logs record the name the policy had when the session was
-                    // routed, not its current name.
-                    policy: Some((
-                        policy.id,
-                        route.router_policy_name.clone().unwrap_or_default(),
-                    )),
-                    policy_version: Some(version),
-                }]));
+    if let (Some(session_id), Some(session_ttl)) = (session_id, session_ttl) {
+        // A cache failure must not fail the request; route from policies as if
+        // there were no cached session route.
+        let session = match session::get(memorydb, vkid, session_id, session_ttl).await {
+            Ok(route) => route,
+            Err(err) => {
+                warn!(error = %err, "gateway session cache read failed, treating as miss");
+                None
             }
-        }
-        if let Err(err) = session::delete(memorydb, vkid, session_id).await {
-            warn!(error = %err, "failed to drop stale gateway session route");
+        };
+        if let Some(route) = session {
+            // The session route stays valid only while its policy is still
+            // authorized to the key, enabled, and unchanged.
+            let policy = match route.router_policy_id {
+                Some(id) => cache.authorized_policy(vkid, id).await?,
+                None => None,
+            };
+            if let Some(policy) = policy {
+                let version = session::policy_version(&policy);
+                let policy_unchanged = route
+                    .router_policy_version
+                    .as_deref()
+                    .is_none_or(|stored| stored == version);
+                if policy_unchanged
+                    && let Some(upstream) = cache.upstream_by_id(route.upstream_llm_id).await?
+                {
+                    return Ok(RouteOutcome::Route(vec![ResolvedRoute {
+                        upstream,
+                        model: route.upstream_model,
+                        // Logs record the name the policy had when the session
+                        // was routed, not its current name.
+                        policy: Some((
+                            policy.id,
+                            route.router_policy_name.clone().unwrap_or_default(),
+                        )),
+                        policy_version: Some(version),
+                    }]));
+                }
+            }
+            if let Err(err) = session::delete(memorydb, vkid, session_id).await {
+                warn!(error = %err, "failed to drop stale gateway session route");
+            }
         }
     }
 
@@ -559,7 +584,7 @@ async fn queue_log(
 ) {
     log.mark_queued();
     if let Err(err) = RequestLogService::new(&sauron.db.conn, global.memorydb.clone())
-        .mark_queued(log.id(), data)
+        .mark_queued(log.id(), data, log.cache_ttl())
         .await
     {
         warn!(

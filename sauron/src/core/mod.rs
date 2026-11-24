@@ -175,6 +175,11 @@ pub fn new_api() -> Vec<Router> {
             checker: admin.clone(),
         },
         Router {
+            path: "/request-logs/{id}".into(),
+            route: web::get().to(request_log::api::get_request_log),
+            checker: admin.clone(),
+        },
+        Router {
             path: "/router-policies".into(),
             route: web::get().to(router_policy::api::get_router_policies),
             checker: admin.clone(),

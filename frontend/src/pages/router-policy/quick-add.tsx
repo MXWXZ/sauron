@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/select"
 import { useDebouncedValue } from "@/lib/use-debounced-value.ts"
 import { getUpstreamLlmOptions, upstreamLlmOptionsQueryKey } from "./api.ts"
+import { literal } from "./cel.ts"
 import { OptionPickerDialog } from "./option-picker-dialog.tsx"
 import { parseWeight, pruneWeights, weightOf } from "./weight.ts"
 
@@ -117,9 +118,6 @@ const UPSTREAM_POLICY_OPERATIONS: readonly Operation[] =
     (operation) => operation.id === "eq" || operation.id === "in"
   )
 
-/** JSON string literal for a CEL expression. */
-const literal = (input: string) => JSON.stringify(input)
-
 const POPUP_CLASS =
   "max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-empty:hidden data-[side=bottom]:slide-in-from-top-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
 
@@ -178,7 +176,8 @@ function ModelNameAutocomplete({
 }: {
   value: string
   onChange: (value: string) => void
-  /** Suggest plain model ids or `<name>.<model>` targets. */
+  /** Suggest plain model ids or routing targets (bare `<upstream name>` or
+   *  `<name>.<model>`). */
   kind?: OptionKind
 }) {
   const { i18n } = useLingui()
@@ -247,7 +246,8 @@ function ModelNameMultiSelect({
 }: {
   value: string[]
   onChange: (value: string[], weights?: Record<string, string>) => void
-  /** Suggest plain model ids or `<name>.<model>` targets. */
+  /** Suggest plain model ids or routing targets (bare `<upstream name>` or
+   *  `<name>.<model>`). */
   kind?: OptionKind
   /** Optional per-option weights; enables weight editing in the picker. */
   weights?: Record<string, string>
@@ -437,7 +437,7 @@ function RegexValueInput({
 function leftOperand(variable: VariableId, headerKey: string): string | null {
   if (variable === "headers") {
     const key = headerKey.trim()
-    return key === "" ? null : `headers[${JSON.stringify(key)}]`
+    return key === "" ? null : `headers[${literal(key)}]`
   }
   return "model"
 }
@@ -683,7 +683,8 @@ export function CelQuickAdd({
 /**
  * Build the policy CEL statement for the current selection, or `null` if
  * invalid. `reject` and `continue` insert the quoted keyword; `upstream`
- * inserts the quoted `<name>.<model>` target, or a list of targets for `in`.
+ * inserts the quoted target (bare `<upstream name>` or `<name>.<model>`), or a
+ * list of targets for `in`.
  */
 function buildPolicyExpression(
   variable: Exclude<PolicyVariableId, "random">,
@@ -727,7 +728,8 @@ function buildRandomExpression(
 
 /**
  * Policy statement builder: `reject` / `continue` insert the quoted keyword,
- * `upstream` inserts a `<name>.<model>` target or target list, and `random`
+ * `upstream` inserts a target (bare `<upstream name>` or `<name>.<model>`) or
+ * target list, and `random`
  * inserts a weighted `random([...])` call.
  */
 export function PolicyQuickAdd({

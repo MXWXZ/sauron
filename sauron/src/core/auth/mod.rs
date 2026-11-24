@@ -33,6 +33,13 @@ pub struct SigninRespData {
 
 /// Remove the cached token data of a virtual key, so that a disabled or
 /// deleted key stops authenticating immediately.
+///
+/// The generation bump must happen before the delete: a concurrent cache fill
+/// that read the old generation drops its entry after caching when the
+/// generation changed.
 pub async fn invalidate_vkey(memorydb: &Arc<dyn MemoryDB>, vkey: &str) -> Result<()> {
-    repo::AuthRepo::delete_token(memorydb, vkey).await
+    let bumped = repo::AuthRepo::bump_generation(memorydb).await;
+    let deleted = repo::AuthRepo::delete_token(memorydb, vkey).await;
+    bumped?;
+    deleted
 }

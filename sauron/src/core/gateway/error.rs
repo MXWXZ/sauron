@@ -3,7 +3,7 @@
 use std::fmt;
 
 use actix_cloud::{
-    actix_web::{HttpRequest, HttpResponse, http::StatusCode},
+    actix_web::{HttpRequest, HttpResponse, http::StatusCode, web::Bytes},
     state::GlobalState,
     tracing::warn,
 };
@@ -49,8 +49,17 @@ pub(super) trait ErrorProtocol {
     /// HTTP status code of `error`.
     fn status(&self, error: &GatewayError) -> StatusCode;
 
+    /// Render the provider-specific response body in `error`.
+    fn body(&self, error: &GatewayError) -> Bytes;
+
     /// Render `error` in this protocol's response format.
-    fn response(&self, error: &GatewayError, req: &HttpRequest, request: &Request) -> HttpResponse;
+    fn response(
+        &self,
+        error: &GatewayError,
+        body: Bytes,
+        req: &HttpRequest,
+        request: &Request,
+    ) -> HttpResponse;
 }
 
 /// Complete `log` with `error` and render the error response.
@@ -65,6 +74,8 @@ pub(super) async fn complete_error(
 ) -> HttpResponse {
     let status = protocol.status(&error);
     let output_ms = log.failure_ms();
+    let body = protocol.body(&error);
+    log.body_response(&body).await;
     let data = CompletedLog {
         status_code: Some(i32::from(status.as_u16())),
         error: Some(error.to_string()),
@@ -79,7 +90,7 @@ pub(super) async fn complete_error(
             "failed to complete gateway error request log"
         );
     }
-    protocol.response(&error, req, request)
+    protocol.response(&error, body, req, request)
 }
 
 /// Anthropic-style error envelope.
@@ -106,6 +117,16 @@ fn anthropic_message(error: &GatewayError) -> String {
     }
 }
 
+/// Anthropic error type of `error`.
+fn anthropic_kind(error: &GatewayError) -> &'static str {
+    match error {
+        GatewayError::InvalidRequest(_) => "invalid_request_error",
+        GatewayError::ModelNotFound(_) => "not_found_error",
+        GatewayError::ModelForbidden(_) => "permission_error",
+        GatewayError::Upstream(_) => "api_error",
+    }
+}
+
 /// Anthropic error protocol.
 pub(super) struct AnthropicError;
 
@@ -119,13 +140,24 @@ impl ErrorProtocol for AnthropicError {
         }
     }
 
-    fn response(&self, error: &GatewayError, req: &HttpRequest, request: &Request) -> HttpResponse {
-        let kind = match error {
-            GatewayError::InvalidRequest(_) => "invalid_request_error",
-            GatewayError::ModelNotFound(_) => "not_found_error",
-            GatewayError::ModelForbidden(_) => "permission_error",
-            GatewayError::Upstream(_) => "api_error",
+    fn body(&self, error: &GatewayError) -> Bytes {
+        let envelope = ErrorEnvelope {
+            r#type: "error",
+            error: ErrorDetail {
+                r#type: anthropic_kind(error),
+                message: anthropic_message(error),
+            },
         };
+        Bytes::from(serde_json::to_vec(&envelope).expect("error envelope serializes"))
+    }
+
+    fn response(
+        &self,
+        error: &GatewayError,
+        body: Bytes,
+        req: &HttpRequest,
+        request: &Request,
+    ) -> HttpResponse {
         let mut response = HttpResponse::build(self.status(error));
         if !request.extension.trace_id.is_empty() {
             response.insert_header(("request-id", request.extension.trace_id.as_str()));
@@ -137,13 +169,7 @@ impl ErrorProtocol for AnthropicError {
         {
             response.insert_header(("anthropic-version", version));
         }
-        response.json(ErrorEnvelope {
-            r#type: "error",
-            error: ErrorDetail {
-                r#type: kind,
-                message: anthropic_message(error),
-            },
-        })
+        response.content_type("application/json").body(body)
     }
 }
 

@@ -5,6 +5,7 @@ import {
   KeyRound,
   LayoutDashboard,
   Route,
+  ScrollText,
   Settings,
   type LucideIcon,
 } from "lucide-react"
@@ -23,6 +24,11 @@ export const navMain: NavItem[] = [
     title: msg`Dashboard`,
     url: routes.dashboard,
     icon: LayoutDashboard,
+  },
+  {
+    title: msg`Request Logs`,
+    url: routes.requestLogs,
+    icon: ScrollText,
   },
   {
     title: msg`Virtual Key`,

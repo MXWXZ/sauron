@@ -299,6 +299,7 @@ async fn forward_anthropic(
             .await
             .map_err(|err| GatewayError::Upstream(error_chain(&err)))?;
         let error = String::from_utf8_lossy(&body).into_owned();
+        log.body_response(&body).await;
         return Ok(ForwardOutcome::Failure {
             response: builder.body(body),
             error,
@@ -320,6 +321,16 @@ async fn forward_anthropic(
     if stream {
         let first = stream::once(async move { Ok::<_, reqwest::Error>(first) });
         let stream = first.chain(response.bytes_stream());
+        let body_log = log.body_handle();
+        let stream = stream.then(move |item| {
+            let body_log = body_log.clone();
+            async move {
+                if let (Some(body_log), Ok(chunk)) = (&body_log, &item) {
+                    body_log.response(chunk).await;
+                }
+                item
+            }
+        });
         let stream = CompletionStream::new(
             stream,
             i32::from(status.as_u16()),
@@ -350,6 +361,7 @@ async fn forward_anthropic(
     let usage = serde_json::from_slice::<Value>(&body)
         .map(|value| MessageUsage::from_message(&value))
         .unwrap_or_default();
+    log.body_response(&body).await;
     Ok(ForwardOutcome::Success {
         response: builder.body(body),
         usage,
@@ -484,8 +496,10 @@ where
                     // Turn the broken stream into an Anthropic error event so
                     // the client can tell the reply failed.
                     let message = this.error.clone().unwrap_or_default();
+                    let event = sse_error_event(&message);
+                    this.completion.log.body_try_response(&event);
                     this.complete();
-                    Poll::Ready(Some(Ok(sse_error_event(&message))))
+                    Poll::Ready(Some(Ok(event)))
                 } else {
                     Poll::Ready(Some(Err(err)))
                 }
@@ -619,7 +633,7 @@ async fn persist_sent(
     send_ms: Option<i32>,
 ) {
     if let Err(err) = RequestLogService::new(db, memorydb)
-        .mark_sent(log.id(), SentLog { send_ms })
+        .mark_sent(log.id(), SentLog { send_ms }, log.cache_ttl())
         .await
     {
         warn!(
@@ -635,7 +649,7 @@ async fn mark_outputting(sauron: &Sauron, global: &GlobalState, log: &RequestLog
     let ttft_ms = log.ttft_ms();
     log.mark_outputting();
     if let Err(err) = RequestLogService::new(&sauron.db.conn, global.memorydb.clone())
-        .mark_outputting(log.id(), OutputtingLog { ttft_ms })
+        .mark_outputting(log.id(), OutputtingLog { ttft_ms }, log.cache_ttl())
         .await
     {
         warn!(

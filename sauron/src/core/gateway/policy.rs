@@ -33,10 +33,16 @@ pub(super) enum PolicyDecision {
     Targets(Vec<String>),
 }
 
-/// Parsed `<upstream name>.<model id>` target.
+/// Parsed router policy target.
+///
+/// `<upstream name>.<model id>` selects an upstream and replaces the model;
+/// `<upstream name>` selects the upstream and passes the client model through
+/// unchanged.
 pub(super) struct RawTarget {
     pub upstream_name: String,
-    pub model: String,
+    /// Model that replaces the client-requested model; `None` keeps the
+    /// client model unchanged.
+    pub model: Option<String>,
 }
 
 /// Evaluate the policy condition; only a boolean true triggers. Evaluation
@@ -113,16 +119,30 @@ pub(super) fn evaluate_policy(
     }
 }
 
-/// Split `<upstream name>.<model id>` at the first dot.
+/// Parse a router policy target.
+///
+/// Splits `<upstream name>.<model id>` at the first dot. A target without a
+/// dot is an upstream-only target: the client-requested model is passed
+/// through unchanged.
 pub(super) fn parse_target(raw: &str) -> Option<RawTarget> {
     let raw = raw.trim();
-    let (upstream_name, model) = raw.split_once('.')?;
-    if upstream_name.is_empty() || model.is_empty() {
+    if raw.is_empty() {
         return None;
     }
+    let (upstream_name, model) = match raw.split_once('.') {
+        Some((upstream_name, model)) => {
+            let upstream_name = upstream_name.trim();
+            let model = model.trim();
+            if upstream_name.is_empty() || model.is_empty() {
+                return None;
+            }
+            (upstream_name, Some(model.to_owned()))
+        }
+        None => (raw, None),
+    };
     Some(RawTarget {
         upstream_name: upstream_name.to_owned(),
-        model: model.to_owned(),
+        model,
     })
 }
 
@@ -149,10 +169,13 @@ mod tests {
     fn parses_targets() {
         let target = parse_target(" upstream.model-1 ").expect("target");
         assert_eq!(target.upstream_name, "upstream");
-        assert_eq!(target.model, "model-1");
-        assert!(parse_target("no-dot").is_none());
+        assert_eq!(target.model.as_deref(), Some("model-1"));
+        let target = parse_target(" upstream ").expect("upstream-only target");
+        assert_eq!(target.upstream_name, "upstream");
+        assert_eq!(target.model, None);
         assert!(parse_target(".model").is_none());
         assert!(parse_target("upstream.").is_none());
+        assert!(parse_target("").is_none());
     }
 
     #[test]

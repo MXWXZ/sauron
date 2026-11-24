@@ -23,7 +23,10 @@ const CODEX_METADATA_HEADER: &str = "x-codex-turn-metadata";
 pub(super) struct SessionRoute {
     pub upstream_llm_id: HyUuid,
     pub upstream_llm_name: String,
-    pub upstream_model: String,
+    /// Model that replaces the client-requested model; `None` passes the
+    /// client model through unchanged.
+    #[serde(default)]
+    pub upstream_model: Option<String>,
     /// Router policy that produced the route, when there is one.
     #[serde(default)]
     pub router_policy_id: Option<HyUuid>,
@@ -181,9 +184,22 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(route.upstream_llm_id, id);
+        assert_eq!(route.upstream_model.as_deref(), Some("model"));
         assert_eq!(route.router_policy_id, None);
         assert_eq!(route.router_policy_name, None);
         assert_eq!(route.router_policy_version, None);
+    }
+
+    #[test]
+    fn accepts_passthrough_model() {
+        let id = HyUuid::new();
+        let route: SessionRoute = serde_json::from_value(serde_json::json!({
+            "upstream_llm_id": id,
+            "upstream_llm_name": "upstream",
+            "upstream_model": null,
+        }))
+        .unwrap();
+        assert_eq!(route.upstream_model, None);
     }
 
     #[test]

@@ -1,13 +1,24 @@
 pub mod api;
+pub(crate) mod body;
 mod repo;
 pub mod service;
 #[cfg(test)]
 pub(crate) mod test_support;
 
-use actix_cloud_extra::HyUuid;
-use serde::Serialize;
+use std::time::Duration;
 
-use crate::core::entity::request_logs::{self, RequestParams};
+use actix_cloud::chrono::{DateTime, Utc};
+use actix_cloud_extra::HyUuid;
+use serde::{Deserialize, Serialize};
+use validator::Validate;
+
+use crate::core::entity::{
+    request_logs::{self, RequestParams, Status},
+    upstream_llms::Provider,
+};
+
+/// Fallback cache TTL used before the routed upstream timeout is known.
+pub(crate) const DEFAULT_CACHE_TTL: Duration = Duration::from_secs(60);
 
 /// Data needed to create a request log in the `created` state.
 #[derive(Clone, Debug, Default)]
@@ -77,4 +88,401 @@ pub struct RequestLogListChain {
     pub log: request_logs::Model,
     /// Retries of this request, ordered from oldest to newest.
     pub chain: Vec<request_logs::Model>,
+}
+
+/// Detail of one request log, including its captured bodies.
+#[derive(Debug, Serialize)]
+pub struct RequestLogDetailRespData {
+    #[serde(flatten)]
+    pub log: request_logs::Model,
+    /// Client request body, `None` when body logging was disabled.
+    pub request_body: Option<String>,
+    /// Response body sent to the client, `None` when body logging was
+    /// disabled.
+    pub response_body: Option<String>,
+}
+
+/// Optional filters accepted by `GET /request-logs`.
+///
+/// Every filter applies to root logs; matching roots are returned together
+/// with their full retry chains.
+#[derive(Debug, Default, Deserialize, Validate)]
+pub struct RequestLogListQuery {
+    /// Keep only roots whose lifecycle status is in the list.
+    pub status: Option<Vec<Status>>,
+    /// Keep only roots created at or after this time (RFC3339).
+    pub from: Option<DateTime<Utc>>,
+    /// Keep only roots created at or before this time (RFC3339).
+    pub to: Option<DateTime<Utc>>,
+    /// Whether the root has a recorded error.
+    pub error: Option<bool>,
+    /// Keep only roots whose client-requested model is in the list.
+    pub model: Option<Vec<String>>,
+    pub virtual_key_id: Option<HyUuid>,
+    pub upstream_llm_id: Option<HyUuid>,
+    pub router_policy_id: Option<HyUuid>,
+    /// Keep only roots from the given upstream providers.
+    pub provider: Option<Vec<Provider>>,
+    /// Keep only roots whose HTTP status code is in the list.
+    pub status_code: Option<Vec<i32>>,
+    /// Case-insensitive substring match on the session id.
+    pub session_id: Option<String>,
+    /// Case-insensitive substring match on the client IP.
+    pub client_ip: Option<String>,
+    /// `created_at` (ascending) or `-created_at` (descending, default).
+    pub sort: Option<String>,
+}
+
+impl RequestLogListQuery {
+    /// Normalize empty repeated filters to `None` so both the SQL condition
+    /// and the in-memory predicate share one "no filter" representation.
+    pub fn normalized(mut self) -> Self {
+        self.status = self.status.filter(|values| !values.is_empty());
+        self.model = self.model.filter(|values| !values.is_empty());
+        self.provider = self.provider.filter(|values| !values.is_empty());
+        self.status_code = self.status_code.filter(|values| !values.is_empty());
+        self
+    }
+
+    /// Whether the root list is ordered oldest first.
+    pub fn ascending(&self) -> bool {
+        matches!(
+            self.sort.as_deref(),
+            Some("created_at") | Some("+created_at")
+        )
+    }
+
+    /// Whether cached (in-flight) root `log` matches every filter.
+    pub fn matches(&self, log: &request_logs::Model) -> bool {
+        if let Some(statuses) = &self.status
+            && !statuses.contains(&log.status)
+        {
+            return false;
+        }
+        if let Some(from) = self.from
+            && log.created_at < from
+        {
+            return false;
+        }
+        if let Some(to) = self.to
+            && log.created_at > to
+        {
+            return false;
+        }
+        if let Some(expected) = self.error
+            && log.error.is_some() != expected
+        {
+            return false;
+        }
+        if let Some(models) = &self.model
+            && !log
+                .model
+                .as_ref()
+                .is_some_and(|model| models.contains(model))
+        {
+            return false;
+        }
+        if let Some(id) = self.virtual_key_id
+            && log.virtual_key_id != id
+        {
+            return false;
+        }
+        if let Some(id) = self.upstream_llm_id
+            && log.upstream_llm_id != Some(id)
+        {
+            return false;
+        }
+        if let Some(id) = self.router_policy_id
+            && log.router_policy_id != Some(id)
+        {
+            return false;
+        }
+        if let Some(providers) = &self.provider
+            && !log
+                .provider
+                .as_deref()
+                .is_some_and(|provider| providers.iter().any(|p| p.as_str() == provider))
+        {
+            return false;
+        }
+        if let Some(codes) = &self.status_code
+            && !log.status_code.is_some_and(|code| codes.contains(&code))
+        {
+            return false;
+        }
+        if let Some(session_id) = &self.session_id
+            && !ilike_matches(log.session_id.as_deref(), session_id)
+        {
+            return false;
+        }
+        if let Some(client_ip) = &self.client_ip
+            && !ilike_matches(log.client_ip.as_deref(), client_ip)
+        {
+            return false;
+        }
+        true
+    }
+}
+
+/// Case-insensitive substring match mirroring the SQL `ILIKE '%term%'`
+/// filters.
+fn ilike_matches(value: Option<&str>, term: &str) -> bool {
+    value.is_some_and(|value| value.to_lowercase().contains(&term.to_lowercase()))
+}
+
+#[cfg(test)]
+mod tests {
+    use actix_cloud::chrono::DateTime;
+
+    use super::*;
+
+    fn model() -> request_logs::Model {
+        let at = DateTime::from_timestamp(100, 0).unwrap();
+        request_logs::Model {
+            id: HyUuid::new(),
+            virtual_key_id: HyUuid::new(),
+            virtual_key_name: "vk".into(),
+            status: Status::Completed,
+            model: Some("m".into()),
+            upstream_llm_id: Some(HyUuid::new()),
+            router_policy_id: Some(HyUuid::new()),
+            provider: Some("anthropic".into()),
+            status_code: Some(200),
+            session_id: Some("session".into()),
+            client_ip: Some("1.2.3.4".into()),
+            created_at: at,
+            updated_at: at,
+            ..Default::default()
+        }
+    }
+
+    fn query() -> RequestLogListQuery {
+        RequestLogListQuery::default()
+    }
+
+    #[test]
+    fn empty_filters_match_and_empty_lists_are_ignored() {
+        let log = model();
+        assert!(query().matches(&log));
+        let empty = RequestLogListQuery {
+            status: Some(Vec::new()),
+            model: Some(Vec::new()),
+            provider: Some(Vec::new()),
+            status_code: Some(Vec::new()),
+            ..Default::default()
+        }
+        .normalized();
+        assert!(empty.status.is_none());
+        assert!(empty.model.is_none());
+        assert!(empty.provider.is_none());
+        assert!(empty.status_code.is_none());
+        assert!(empty.matches(&log));
+    }
+
+    #[test]
+    fn matches_lifecycle_filters() {
+        let log = model();
+        assert!(
+            RequestLogListQuery {
+                status: Some(vec![Status::Completed]),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+        assert!(
+            !RequestLogListQuery {
+                status: Some(vec![Status::Queued]),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+        assert!(
+            RequestLogListQuery {
+                from: DateTime::from_timestamp(100, 0),
+                to: DateTime::from_timestamp(100, 0),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+        assert!(
+            !RequestLogListQuery {
+                from: DateTime::from_timestamp(101, 0),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+        assert!(
+            !RequestLogListQuery {
+                to: DateTime::from_timestamp(99, 0),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+    }
+
+    #[test]
+    fn matches_error_and_identity_filters() {
+        let log = model();
+        assert!(
+            RequestLogListQuery {
+                error: Some(false),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+        assert!(
+            !RequestLogListQuery {
+                error: Some(true),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+        assert!(
+            RequestLogListQuery {
+                model: Some(vec!["m".into()]),
+                virtual_key_id: Some(log.virtual_key_id),
+                upstream_llm_id: log.upstream_llm_id,
+                router_policy_id: log.router_policy_id,
+                provider: Some(vec![Provider::Anthropic]),
+                status_code: Some(vec![200]),
+                session_id: Some("session".into()),
+                client_ip: Some("1.2.3.4".into()),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+        assert!(
+            !RequestLogListQuery {
+                model: Some(vec!["other".into()]),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+        assert!(
+            !RequestLogListQuery {
+                virtual_key_id: Some(HyUuid::new()),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+        assert!(
+            !RequestLogListQuery {
+                upstream_llm_id: Some(HyUuid::new()),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+        assert!(
+            !RequestLogListQuery {
+                router_policy_id: Some(HyUuid::new()),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+        assert!(
+            !RequestLogListQuery {
+                provider: Some(vec![Provider::OpenAI]),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+        assert!(
+            !RequestLogListQuery {
+                status_code: Some(vec![500]),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+        assert!(
+            !RequestLogListQuery {
+                session_id: Some("other".into()),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+        assert!(
+            !RequestLogListQuery {
+                client_ip: Some("5.6.7.8".into()),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+    }
+
+    #[test]
+    fn matches_session_and_ip_case_insensitive_substrings() {
+        let log = model();
+        for (session_id, client_ip) in [
+            ("session", "1.2.3.4"),
+            ("SESSION", "1.2.3.4"),
+            ("essi", "2.3"),
+            ("sess", "1.2"),
+        ] {
+            assert!(
+                RequestLogListQuery {
+                    session_id: Some(session_id.into()),
+                    client_ip: Some(client_ip.into()),
+                    ..Default::default()
+                }
+                .matches(&log),
+                "session {session_id:?}, ip {client_ip:?}"
+            );
+        }
+        // `%` and `_` are literals, matching the escaped SQL pattern.
+        assert!(
+            !RequestLogListQuery {
+                session_id: Some("%".into()),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+        // Logs without a session or client IP never match.
+        let mut nulls = model();
+        nulls.session_id = None;
+        nulls.client_ip = None;
+        assert!(
+            !RequestLogListQuery {
+                session_id: Some(String::new()),
+                ..Default::default()
+            }
+            .matches(&nulls)
+        );
+    }
+
+    #[test]
+    fn parses_created_at_sort_only() {
+        let sort = |value: &str| RequestLogListQuery {
+            sort: Some(value.into()),
+            ..Default::default()
+        };
+        assert!(sort("created_at").ascending());
+        assert!(sort("+created_at").ascending());
+        assert!(!sort("-created_at").ascending());
+        assert!(!sort("total_ms").ascending());
+        assert!(!query().ascending());
+    }
+
+    #[test]
+    fn deserializes_query_filters() {
+        let query: RequestLogListQuery = serde_qs::Config::new(5, false)
+            .deserialize_str(
+                "status[]=completed&status[]=queued&model[]=m&model[]=n\
+                 &provider[]=anthropic&status_code[]=500&error=true\
+                 &from=2026-11-24T00:00:00Z&to=2026-11-25T00:00:00Z\
+                 &sort=created_at&session_id=sid&client_ip=1.2.3.4\
+                 &virtual_key_id=00000000-0000-4000-8000-000000000001",
+            )
+            .unwrap();
+        assert_eq!(query.status, Some(vec![Status::Completed, Status::Queued]));
+        assert_eq!(query.model, Some(vec!["m".to_owned(), "n".to_owned()]));
+        assert_eq!(query.provider, Some(vec![Provider::Anthropic]));
+        assert_eq!(query.status_code, Some(vec![500]));
+        assert_eq!(query.error, Some(true));
+        assert!(query.from.is_some());
+        assert!(query.to.is_some());
+        assert!(query.virtual_key_id.is_some());
+        assert_eq!(query.session_id.as_deref(), Some("sid"));
+        assert_eq!(query.client_ip.as_deref(), Some("1.2.3.4"));
+        assert!(query.ascending());
+    }
 }

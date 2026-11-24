@@ -1,7 +1,7 @@
 import { msg } from "@lingui/core/macro"
 import { Trans, useLingui } from "@lingui/react/macro"
 import { useMutation } from "@tanstack/react-query"
-import { ShieldCheck } from "lucide-react"
+import { RefreshCw, ShieldCheck } from "lucide-react"
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react"
 
 import { ModelSchemaField } from "@/components/model-schema/model-schema-field.tsx"
@@ -23,6 +23,7 @@ import {
   type RouterPolicyUpdateInput,
 } from "./api.ts"
 import { ConditionLabel } from "./condition-label.tsx"
+import { modelMatchExpression } from "./cel.ts"
 import { ImportSchemaButton } from "./import-schema-button.tsx"
 import { ModelHint } from "./model-hint.tsx"
 import { PolicyLabel } from "./policy-label.tsx"
@@ -127,6 +128,8 @@ function CelField({
   onChange,
   required = false,
   quickAdd,
+  onSyncModels,
+  syncDisabled = false,
 }: {
   id: string
   label: ReactNode
@@ -135,6 +138,9 @@ function CelField({
   required?: boolean
   /** Show the matching statement builder above the textarea. */
   quickAdd?: "condition" | "policy"
+  /** Fill the field from the current models; adds the Sync models button. */
+  onSyncModels?: () => void
+  syncDisabled?: boolean
 }) {
   const { i18n } = useLingui()
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -189,16 +195,30 @@ function CelField({
         <FieldLabel htmlFor={id} required={required}>
           {label}
         </FieldLabel>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={!canCheck}
-          onClick={() => mutation.mutate(value)}
-        >
-          {mutation.isPending ? <Spinner /> : <ShieldCheck />}
-          <Trans>Validate</Trans>
-        </Button>
+        <div className="flex items-center gap-2">
+          {onSyncModels && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={syncDisabled}
+              onClick={onSyncModels}
+            >
+              <RefreshCw />
+              <Trans>Sync models</Trans>
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!canCheck}
+            onClick={() => mutation.mutate(value)}
+          >
+            {mutation.isPending ? <Spinner /> : <ShieldCheck />}
+            <Trans>Validate</Trans>
+          </Button>
+        </div>
       </div>
       {quickAdd === "condition" && <CelQuickAdd onInsert={insert} />}
       {quickAdd === "policy" && <PolicyQuickAdd onInsert={insert} />}
@@ -228,11 +248,17 @@ export function RouterPolicyFields({
   onChange: (patch: Partial<RouterPolicyDraft>) => void
 }) {
   const id = useId()
+  const modelIds = Object.keys(draft.modelSchema)
 
   /** Any model-schema edit (manual or imported) marks the field dirty so the
    *  edit dialog submits it. */
   function handleModelSchemaChange(modelSchema: ModelSchemas) {
     onChange({ modelSchema, modelSchemaDirty: true })
+  }
+
+  /** Replace the trigger condition with an exact model match. */
+  function syncModels() {
+    onChange({ condition: modelMatchExpression(modelIds) })
   }
 
   return (
@@ -278,6 +304,8 @@ export function RouterPolicyFields({
         onChange={(condition) => onChange({ condition })}
         required
         quickAdd="condition"
+        onSyncModels={syncModels}
+        syncDisabled={modelIds.length === 0}
       />
       <CelField
         id={`${id}-policy`}

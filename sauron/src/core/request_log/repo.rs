@@ -1,14 +1,14 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use actix_cloud::{memorydb::MemoryDB, tracing::warn};
 use actix_cloud_extra::{HyUuid, macros::default_repo};
 use anyhow::Result;
 use sea_orm::{
-    ActiveValue::NotSet, DbErr, IntoActiveModel, QueryOrder, QuerySelect, prelude::*,
-    sea_query::OnConflict,
+    ActiveValue::NotSet, ColumnTrait, Condition, DbErr, IntoActiveModel, QueryFilter, QueryOrder,
+    QuerySelect, prelude::*, sea_query::OnConflict,
 };
 
-use crate::core::{cache, entity::request_logs};
+use crate::core::{cache, entity::request_logs, ilike_term, request_log::RequestLogListQuery};
 
 /// Prefix of cached request log keys.
 const CACHE_PREFIX: &str = "request-log:";
@@ -38,6 +38,15 @@ impl RequestLogRepo {
         model: &request_logs::Model,
     ) -> Result<()> {
         cache::set_json(memorydb, &cache_key(model.id), model).await
+    }
+
+    /// Cache `model` with `ttl`.
+    pub async fn cache_set_ex(
+        memorydb: &Arc<dyn MemoryDB>,
+        model: &request_logs::Model,
+        ttl: &Duration,
+    ) -> Result<()> {
+        cache::set_json_ex(memorydb, &cache_key(model.id), model, ttl).await
     }
 
     /// Drop cached request log `id`.
@@ -141,15 +150,28 @@ impl RequestLogRepo {
         Ok(found)
     }
 
-    /// List root request logs newest first, starting at `offset`.
-    pub async fn find_roots<C>(db: &C, offset: u64, limit: u64) -> Result<Vec<request_logs::Model>>
+    /// List matching root request logs in the requested order, starting at
+    /// `offset`.
+    pub async fn find_roots<C>(
+        db: &C,
+        offset: u64,
+        limit: u64,
+        filter: &RequestLogListQuery,
+    ) -> Result<Vec<request_logs::Model>>
     where
         C: ConnectionTrait,
     {
-        request_logs::Entity::find()
-            .filter(request_logs::Column::ParentId.is_null())
-            .order_by_desc(request_logs::Column::CreatedAt)
-            .order_by_desc(request_logs::Column::Id)
+        let query = request_logs::Entity::find().filter(root_condition(filter));
+        let query = if filter.ascending() {
+            query
+                .order_by_asc(request_logs::Column::CreatedAt)
+                .order_by_asc(request_logs::Column::Id)
+        } else {
+            query
+                .order_by_desc(request_logs::Column::CreatedAt)
+                .order_by_desc(request_logs::Column::Id)
+        };
+        query
             .offset(offset)
             .limit(limit)
             .all(db)
@@ -157,13 +179,13 @@ impl RequestLogRepo {
             .map_err(Into::into)
     }
 
-    /// Count root request logs.
-    pub async fn count_roots<C>(db: &C) -> Result<u64>
+    /// Count matching root request logs.
+    pub async fn count_roots<C>(db: &C, filter: &RequestLogListQuery) -> Result<u64>
     where
         C: ConnectionTrait,
     {
         request_logs::Entity::find()
-            .filter(request_logs::Column::ParentId.is_null())
+            .filter(root_condition(filter))
             .count(db)
             .await
             .map_err(Into::into)
@@ -183,6 +205,56 @@ impl RequestLogRepo {
             .await
             .map_err(Into::into)
     }
+}
+
+/// Build the filter condition shared by root counting and listing.
+fn root_condition(filter: &RequestLogListQuery) -> Condition {
+    let mut cond = Condition::all().add(request_logs::Column::ParentId.is_null());
+    if let Some(statuses) = &filter.status {
+        cond = cond.add(request_logs::Column::Status.is_in(statuses.iter().copied()));
+    }
+    if let Some(from) = filter.from {
+        cond = cond.add(request_logs::Column::CreatedAt.gte(from));
+    }
+    if let Some(to) = filter.to {
+        cond = cond.add(request_logs::Column::CreatedAt.lte(to));
+    }
+    if let Some(expected) = filter.error {
+        cond = cond.add(if expected {
+            request_logs::Column::Error.is_not_null()
+        } else {
+            request_logs::Column::Error.is_null()
+        });
+    }
+    if let Some(models) = &filter.model {
+        cond = cond.add(request_logs::Column::Model.is_in(models.iter().cloned()));
+    }
+    if let Some(id) = filter.virtual_key_id {
+        cond = cond.add(request_logs::Column::VirtualKeyId.eq(id));
+    }
+    if let Some(id) = filter.upstream_llm_id {
+        cond = cond.add(request_logs::Column::UpstreamLlmId.eq(id));
+    }
+    if let Some(id) = filter.router_policy_id {
+        cond = cond.add(request_logs::Column::RouterPolicyId.eq(id));
+    }
+    if let Some(providers) = &filter.provider {
+        let providers: Vec<String> = providers
+            .iter()
+            .map(|provider| provider.as_str().to_owned())
+            .collect();
+        cond = cond.add(request_logs::Column::Provider.is_in(providers));
+    }
+    if let Some(codes) = &filter.status_code {
+        cond = cond.add(request_logs::Column::StatusCode.is_in(codes.iter().copied()));
+    }
+    if let Some(session_id) = &filter.session_id {
+        cond = cond.add(ilike_term(&request_logs::Column::SessionId, session_id));
+    }
+    if let Some(client_ip) = &filter.client_ip {
+        cond = cond.add(ilike_term(&request_logs::Column::ClientIp, client_ip));
+    }
+    cond
 }
 
 #[cfg(test)]
@@ -251,6 +323,26 @@ mod tests {
         RequestLogRepo::cache_delete(&memorydb, log.id)
             .await
             .unwrap();
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn cache_set_ex_sets_a_ttl() {
+        let memorydb = memory();
+        let log = model(1, None, 100);
+        let ttl = Duration::from_secs(30);
+
+        RequestLogRepo::cache_set_ex(&memorydb, &log, &ttl)
+            .await
+            .unwrap();
+
+        assert_eq!(cached(&memorydb, log.id).await.unwrap(), Some(log.clone()));
+        let remaining = memorydb
+            .ttl(&cache_key(log.id))
+            .await
+            .unwrap()
+            .expect("cached log has a ttl");
+        assert!(remaining > Duration::from_secs(29), "{remaining:?}");
+        assert!(remaining <= ttl, "{remaining:?}");
     }
 
     #[actix_cloud::tokio::test]
@@ -483,7 +575,9 @@ mod tests {
             .into_connection();
 
         assert_eq!(
-            RequestLogRepo::find_roots(&db, 5, 2).await.unwrap(),
+            RequestLogRepo::find_roots(&db, 5, 2, &RequestLogListQuery::default())
+                .await
+                .unwrap(),
             [newest, older]
         );
 
@@ -497,11 +591,65 @@ mod tests {
     }
 
     #[actix_cloud::tokio::test]
+    async fn find_roots_applies_filters_and_ascending_sort() {
+        let log = model(1, None, 100);
+        let db = MockDatabase::new(DbBackend::Postgres)
+            .append_query_results([vec![log]])
+            .into_connection();
+        let filter = RequestLogListQuery {
+            status: Some(vec![crate::core::entity::request_logs::Status::Completed]),
+            from: actix_cloud::chrono::DateTime::from_timestamp(1, 0),
+            to: actix_cloud::chrono::DateTime::from_timestamp(2, 0),
+            error: Some(true),
+            model: Some(vec!["m".into()]),
+            virtual_key_id: Some(uid(2)),
+            upstream_llm_id: Some(uid(3)),
+            router_policy_id: Some(uid(4)),
+            provider: Some(vec![
+                crate::core::entity::upstream_llms::Provider::Anthropic,
+            ]),
+            status_code: Some(vec![500]),
+            session_id: Some("sid".into()),
+            client_ip: Some("1.2.3.4".into()),
+            sort: Some("created_at".into()),
+        };
+
+        RequestLogRepo::find_roots(&db, 0, 10, &filter)
+            .await
+            .unwrap();
+
+        let transaction_log = db.clone().into_transaction_log();
+        let sql = &transaction_log[0].statements()[0].sql;
+        assert!(sql.contains(r#""parent_id" IS NULL"#), "{sql}");
+        assert!(sql.contains(r#""status" IN"#), "{sql}");
+        assert!(sql.contains(r#""created_at" >="#), "{sql}");
+        assert!(sql.contains(r#""created_at" <="#), "{sql}");
+        assert!(sql.contains(r#""error" IS NOT NULL"#), "{sql}");
+        assert!(sql.contains(r#""model" IN"#), "{sql}");
+        assert!(sql.contains(r#""virtual_key_id" = "#), "{sql}");
+        assert!(sql.contains(r#""upstream_llm_id" = "#), "{sql}");
+        assert!(sql.contains(r#""router_policy_id" = "#), "{sql}");
+        assert!(sql.contains(r#""provider" IN"#), "{sql}");
+        assert!(sql.contains(r#""status_code" IN"#), "{sql}");
+        assert!(sql.contains(r#""session_id" ILIKE"#), "{sql}");
+        assert!(sql.contains(r#""client_ip" ILIKE"#), "{sql}");
+        assert!(
+            sql.contains(r#"ORDER BY "request_logs"."created_at" ASC"#),
+            "{sql}"
+        );
+    }
+
+    #[actix_cloud::tokio::test]
     async fn count_roots_reads_num_items() {
         let db = MockDatabase::new(DbBackend::Postgres)
             .append_query_results([vec![count_row(7)]])
             .into_connection();
-        assert_eq!(RequestLogRepo::count_roots(&db).await.unwrap(), 7);
+        assert_eq!(
+            RequestLogRepo::count_roots(&db, &RequestLogListQuery::default())
+                .await
+                .unwrap(),
+            7
+        );
     }
 
     #[actix_cloud::tokio::test]

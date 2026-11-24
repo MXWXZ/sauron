@@ -189,8 +189,9 @@ const OPTION_LOOKUP_PAGE_SIZE = 10
 export type UpstreamLlmOptions = {
   /** Distinct model ids across the matched upstreams, sorted. */
   models: string[]
-  /** `<upstream name>.<model id>` routing targets across the matched
-   *  upstreams, sorted. */
+  /** Routing targets across the matched upstreams, sorted: the bare
+   *  `<upstream name>` (the requested model is passed through unchanged) and
+   *  `<upstream name>.<model id>` for every supported model. */
   targets: string[]
   /** Whether more upstreams match beyond the returned page. */
   hasMore: boolean
@@ -233,6 +234,9 @@ export async function getUpstreamLlmOptions(
   const models = new Set<string>()
   const targets = new Set<string>()
   for (const item of data.data) {
+    // Target without a model: the backend keeps the client-requested model
+    // as-is when routing to the upstream.
+    targets.add(item.name)
     for (const model of item.models) {
       models.add(model)
       targets.add(`${item.name}.${model}`)

@@ -1,6 +1,7 @@
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
-use actix_cloud::{memorydb::MemoryDB, tokio::task::spawn_blocking};
+use actix_cloud::{memorydb::MemoryDB, tokio::task::spawn_blocking, tracing::warn};
+use anyhow::Result as AnyResult;
 use argon2::{
     Argon2,
     password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
@@ -60,6 +61,9 @@ where
 
     /// Read typed setting `def`, serving it from its memory db cache when
     /// possible and caching the database value on a miss.
+    ///
+    /// Cache failures fall back to the database; a failed cache fill is
+    /// reported and does not fail the read.
     pub async fn get_cached<T>(
         &self,
         memorydb: &Arc<dyn MemoryDB>,
@@ -71,16 +75,47 @@ where
         let Some(cache_key) = def.cache_key else {
             return self.get(def).await;
         };
-        if let Some(value) = memorydb.get(cache_key).await.map_err(anyhow::Error::from)?
-            && let Ok(value) = T::parse(&value)
-        {
-            return Ok(value);
+        match memorydb.get(cache_key).await {
+            Ok(Some(value)) => {
+                if let Ok(value) = T::parse(&value) {
+                    return Ok(value);
+                }
+            }
+            Ok(None) => {}
+            Err(err) => {
+                warn!(
+                    setting = def.key,
+                    error = %err,
+                    "setting cache read failed, falling back to database"
+                );
+            }
         }
+
+        // Read the generation before the database read: a concurrent settings
+        // update bumps it, and the fill below is then dropped.
+        let generation = match SettingCache::generation(memorydb).await {
+            Ok(generation) => Some(generation),
+            Err(err) => {
+                warn!(
+                    setting = def.key,
+                    error = %err,
+                    "setting cache generation read failed, skipping cache fill"
+                );
+                None
+            }
+        };
         let value = self.get(def).await?;
-        memorydb
-            .set(cache_key, &value.format())
-            .await
-            .map_err(anyhow::Error::from)?;
+        if let Some(generation) = generation
+            && let Err(err) =
+                SettingCache::set_checked(memorydb, cache_key, &value.format(), generation).await
+        {
+            warn!(
+                setting = def.key,
+                error = %err,
+                "setting cache fill failed"
+            );
+            let _ = memorydb.del(cache_key).await;
+        }
         Ok(value)
     }
 
@@ -251,17 +286,178 @@ impl<'a> SettingService<'a, DatabaseTransaction> {
     }
 }
 
+/// Memory db key of the settings cache generation counter.
+const SETTING_GENERATION_KEY: &str = "setting:gen";
+
+/// Generation-guarded cache fills for cached settings.
+struct SettingCache;
+
+impl SettingCache {
+    /// Current settings cache generation; `0` when it was never bumped.
+    async fn generation(memorydb: &Arc<dyn MemoryDB>) -> AnyResult<i64> {
+        let Some(value) = memorydb.get(SETTING_GENERATION_KEY).await? else {
+            return Ok(0);
+        };
+        value
+            .parse()
+            .map_err(|_| anyhow::anyhow!("invalid setting cache generation: {value:?}"))
+    }
+
+    /// Bump the settings cache generation.
+    async fn bump_generation(memorydb: &Arc<dyn MemoryDB>) -> AnyResult<()> {
+        memorydb
+            .incr(SETTING_GENERATION_KEY)
+            .await
+            .map(|_| ())
+            .map_err(anyhow::Error::from)
+    }
+
+    /// Cache `value` under `key` unless the generation changed since
+    /// `generation` was read; delete the entry when it did.
+    async fn set_checked(
+        memorydb: &Arc<dyn MemoryDB>,
+        key: &str,
+        value: &str,
+        generation: i64,
+    ) -> AnyResult<()> {
+        memorydb.set(key, value).await?;
+        if Self::generation(memorydb).await? != generation {
+            memorydb.del(key).await?;
+        }
+        Ok(())
+    }
+}
+
 /// Drop the memory db cache of setting `def`.
 pub async fn invalidate_cached(
     memorydb: &Arc<dyn MemoryDB>,
     def: &dyn SettingMeta,
 ) -> Result<(), SettingServiceError> {
-    if let Some(cache_key) = def.cache_key() {
-        memorydb
-            .del(cache_key)
-            .await
-            .map(|_| ())
-            .map_err(anyhow::Error::from)?;
-    }
+    let Some(cache_key) = def.cache_key() else {
+        return Ok(());
+    };
+    // The bump must happen before the delete: a filler that read the old
+    // generation before its database read deletes its entry after caching when
+    // the generation changed. Both operations are attempted so a failed bump
+    // still drops the entry; the bump error is returned first.
+    let bumped = SettingCache::bump_generation(memorydb).await;
+    let deleted = memorydb
+        .del(cache_key)
+        .await
+        .map(|_| ())
+        .map_err(anyhow::Error::from);
+    bumped?;
+    deleted?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use actix_cloud::{
+        memorydb::{MemoryDB, default::DefaultBackend},
+        tokio,
+    };
+    use sea_orm::{DbBackend, MockDatabase};
+
+    use super::{SettingCache, SettingService, invalidate_cached};
+    use crate::core::{entity::settings, setting::REQUEST_LOG_DATA};
+
+    fn memory() -> Arc<dyn MemoryDB> {
+        Arc::new(DefaultBackend::new())
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn stale_cache_fill_is_dropped_after_invalidation() {
+        let memorydb = memory();
+        let generation = SettingCache::generation(&memorydb).await.unwrap();
+
+        // The invalidation happens between the generation read and the fill.
+        SettingCache::bump_generation(&memorydb).await.unwrap();
+        SettingCache::set_checked(&memorydb, "setting:test", "old", generation)
+            .await
+            .unwrap();
+
+        assert_eq!(memorydb.get("setting:test").await.unwrap(), None);
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn fresh_cache_fill_is_kept() {
+        let memorydb = memory();
+        let generation = SettingCache::generation(&memorydb).await.unwrap();
+
+        SettingCache::set_checked(&memorydb, "setting:test", "value", generation)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            memorydb.get("setting:test").await.unwrap().as_deref(),
+            Some("value")
+        );
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn get_cached_prefers_the_cached_value() {
+        let memorydb = memory();
+        memorydb
+            .set("setting:request.log_data", "true")
+            .await
+            .unwrap();
+        let db = MockDatabase::new(DbBackend::Postgres).into_connection();
+
+        assert!(
+            SettingService::new(&db)
+                .get_cached(&memorydb, &REQUEST_LOG_DATA)
+                .await
+                .unwrap()
+        );
+        assert!(db.into_transaction_log().is_empty());
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn get_cached_fills_the_cache_on_a_miss() {
+        let memorydb = memory();
+        let db = MockDatabase::new(DbBackend::Postgres)
+            .append_query_results([vec![settings::Model {
+                name: "request.log_data".into(),
+                value: "true".into(),
+                ..Default::default()
+            }]])
+            .into_connection();
+
+        assert!(
+            SettingService::new(&db)
+                .get_cached(&memorydb, &REQUEST_LOG_DATA)
+                .await
+                .unwrap()
+        );
+        assert_eq!(
+            memorydb
+                .get("setting:request.log_data")
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("true")
+        );
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn invalidation_bumps_the_generation_and_drops_the_value() {
+        let memorydb = memory();
+        memorydb
+            .set("setting:request.log_data", "true")
+            .await
+            .unwrap();
+
+        invalidate_cached(&memorydb, &REQUEST_LOG_DATA)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            memorydb.get("setting:request.log_data").await.unwrap(),
+            None
+        );
+        assert_eq!(SettingCache::generation(&memorydb).await.unwrap(), 1);
+    }
 }

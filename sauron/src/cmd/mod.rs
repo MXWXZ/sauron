@@ -52,7 +52,6 @@ async fn init(cli: &Cli, logger: Option<actix_cloud::logger::Logger>) -> InitInf
                 .unwrap(),
         ),
     };
-    memorydb.flush().await.unwrap();
 
     let state = GlobalState {
         config: state_config,

@@ -113,7 +113,7 @@ pub static CACHE_MAX_REQUEST_BODY_BUFFER: SettingDef<u64> = SettingDef {
     cache_key: Some("setting:cache.max_request_body_buffer"),
 };
 
-/// Whether raw request/response bodies are captured in `request_logs`.
+/// Whether raw request/response bodies are captured in `request_log_bodies`.
 pub static REQUEST_LOG_DATA: SettingDef<bool> = SettingDef {
     key: "request.log_data",
     default: false,

@@ -4,8 +4,6 @@ use actix_cloud::chrono::{DateTime, Utc};
 use actix_cloud_extra::HyUuid;
 use sea_orm::{IntoMockRow, MockRow, Value};
 
-use crate::core::entity::request_logs;
-
 /// Deterministic UUID for tests.
 pub(crate) fn uid(n: u32) -> HyUuid {
     HyUuid::parse(&format!("00000000-0000-4000-8000-{n:012}")).unwrap()
@@ -16,8 +14,11 @@ pub(crate) fn at(secs: i64) -> DateTime<Utc> {
     DateTime::from_timestamp(secs, 0).unwrap()
 }
 
-/// Mock rows built from `models`.
-pub(crate) fn rows(models: impl IntoIterator<Item = request_logs::Model>) -> Vec<MockRow> {
+/// Mock rows built from entity models.
+pub(crate) fn rows<T>(models: impl IntoIterator<Item = T>) -> Vec<MockRow>
+where
+    T: IntoMockRow,
+{
     models.into_iter().map(IntoMockRow::into_mock_row).collect()
 }
 

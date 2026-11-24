@@ -4,12 +4,12 @@ use actix_cloud_extra::{
     api::{Condition, PaginationParam},
 };
 use anyhow::Result;
-use sea_orm::{ConnectionTrait, DbErr, Order, SqlErr, prelude::*};
+use sea_orm::{ConnectionTrait, DbErr, Order, SqlErr, prelude::*, sea_query::ExprTrait};
 
 use crate::core::{
     cel::CelEngine,
     entity::router_policies,
-    ilike_query, ilike_term,
+    ilike_query, ilike_term, json_key_term_expr,
     router_policy::{
         RouterPolicyCreateReqData, RouterPolicyListQuery, RouterPolicyUpdateReqData,
         repo::RouterPolicyRepo,
@@ -192,19 +192,23 @@ where
 /// endpoints.
 pub(crate) fn list_condition(filter: RouterPolicyListQuery) -> Condition {
     let RouterPolicyListQuery { q, enable, sort } = filter;
-    let cond =
-        Condition::new_all()
-            .add_option(q.as_ref().and_then(|q| {
-                ilike_query(q, |term| ilike_term(&router_policies::Column::Name, term))
-            }))
-            .add_option(enable.map(|enable| router_policies::Column::Enable.is_in(enable)))
-            .parse_sort_option(
-                &sort,
-                vec![
-                    router_policies::Column::Priority.into(),
-                    router_policies::Column::CreatedAt.into(),
-                ],
-            );
+    let cond = Condition::new_all()
+        .add_option(q.as_ref().and_then(|q| {
+            ilike_query(q, |term| {
+                ilike_term(&router_policies::Column::Name, term).or(json_key_term_expr(
+                    &router_policies::Column::ModelSchema,
+                    term,
+                ))
+            })
+        }))
+        .add_option(enable.map(|enable| router_policies::Column::Enable.is_in(enable)))
+        .parse_sort_option(
+            &sort,
+            vec![
+                router_policies::Column::Priority.into(),
+                router_policies::Column::CreatedAt.into(),
+            ],
+        );
     // Keep the default order when no valid sort was requested.
     if cond.order.is_empty() {
         cond.add_sort(router_policies::Column::Priority.into_expr(), Order::Asc)

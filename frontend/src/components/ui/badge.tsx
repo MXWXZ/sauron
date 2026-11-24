@@ -22,6 +22,11 @@ const badgeVariants = cva(
           "bg-green-500/10 text-green-600 dark:bg-green-500/20 dark:text-green-400",
         orange:
           "bg-orange-500/10 text-orange-600 dark:bg-orange-500/20 dark:text-orange-400",
+        amber:
+          "bg-amber-500/10 text-amber-600 dark:bg-amber-500/20 dark:text-amber-400",
+        blue: "bg-blue-500/10 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400",
+        violet:
+          "bg-violet-500/10 text-violet-600 dark:bg-violet-500/20 dark:text-violet-400",
         gray: "bg-zinc-500/10 text-zinc-600 dark:bg-zinc-500/20 dark:text-zinc-400",
       },
     },
@@ -52,5 +57,9 @@ function Badge({
     },
   })
 }
+
+export type BadgeVariant = NonNullable<
+  VariantProps<typeof badgeVariants>["variant"]
+>
 
 export { Badge, badgeVariants }

@@ -1,8 +1,7 @@
 import { useLingui } from "@lingui/react/macro"
-import type { VariantProps } from "class-variance-authority"
 import { ListFilter, X } from "lucide-react"
 
-import { Badge, badgeVariants } from "@/components/ui/badge"
+import { Badge, type BadgeVariant } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -16,7 +15,78 @@ export type MultiSelectFilterOption<T extends string = string> = {
   value: T
   /** Already-localized display label. */
   label: string
-  badgeVariant?: VariantProps<typeof badgeVariants>["variant"]
+  badgeVariant?: BadgeVariant
+}
+
+export type FilterChip<T extends string = string> = {
+  value: T
+  label: string
+  badgeVariant?: BadgeVariant
+}
+
+/**
+ * Trigger content of a multi-select filter: filter icon, the label or one
+ * removable chip per selection, and a clear-all control. Shared by the
+ * DropdownMenu filter and the Popover-based request-log filters.
+ */
+export function FilterChips<T extends string>({
+  label,
+  items,
+  onRemove,
+  onClear,
+}: {
+  /** Shown when nothing is selected. */
+  label: string
+  /** Active selections, in display order. */
+  items: readonly FilterChip<T>[]
+  onRemove: (value: T) => void
+  onClear: () => void
+}) {
+  const { t } = useLingui()
+  return (
+    <>
+      <ListFilter data-icon="inline-start" />
+      {items.length === 0 ? (
+        label
+      ) : (
+        <>
+          {items.map((item) => (
+            <Badge
+              key={item.value}
+              variant={item.badgeVariant ?? "secondary"}
+              className="gap-1 pr-1"
+            >
+              {item.label}
+              <button
+                type="button"
+                className="rounded-full p-0.5 hover:bg-foreground/10"
+                aria-label={t`Remove filter`}
+                onMouseDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onRemove(item.value)
+                }}
+              >
+                <X className="size-3" />
+              </button>
+            </Badge>
+          ))}
+          <button
+            type="button"
+            className="rounded-full p-0.5 hover:bg-foreground/10"
+            aria-label={t`Clear filters`}
+            onMouseDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation()
+              onClear()
+            }}
+          >
+            <X className="size-3.5" />
+          </button>
+        </>
+      )}
+    </>
+  )
 }
 
 /**
@@ -37,7 +107,6 @@ export function MultiSelectFilter<T extends string>({
   /** Receives the next selection, in `options` order. */
   onChange: (values: T[]) => void
 }) {
-  const { t } = useLingui()
   const active = options.filter((option) => selected.includes(option.value))
 
   function toggle(value: T, checked: boolean) {
@@ -65,46 +134,16 @@ export function MultiSelectFilter<T extends string>({
         )}
         aria-label={label}
       >
-        <ListFilter data-icon="inline-start" />
-        {active.length === 0 ? (
-          label
-        ) : (
-          <>
-            {active.map((option) => (
-              <Badge
-                key={option.value}
-                variant={option.badgeVariant ?? "secondary"}
-                className="gap-1 pr-1"
-              >
-                {option.label}
-                <button
-                  type="button"
-                  className="rounded-full p-0.5 hover:bg-foreground/10"
-                  aria-label={t`Remove filter`}
-                  onMouseDown={(event) => event.stopPropagation()}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    toggle(option.value, false)
-                  }}
-                >
-                  <X className="size-3" />
-                </button>
-              </Badge>
-            ))}
-            <button
-              type="button"
-              className="rounded-full p-0.5 hover:bg-foreground/10"
-              aria-label={t`Clear filters`}
-              onMouseDown={(event) => event.stopPropagation()}
-              onClick={(event) => {
-                event.stopPropagation()
-                onChange([])
-              }}
-            >
-              <X className="size-3.5" />
-            </button>
-          </>
-        )}
+        <FilterChips
+          label={label}
+          items={active.map((option) => ({
+            value: option.value,
+            label: option.label,
+            badgeVariant: option.badgeVariant,
+          }))}
+          onRemove={(value) => toggle(value, false)}
+          onClear={() => onChange([])}
+        />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-40">
         {options.map((option) => (

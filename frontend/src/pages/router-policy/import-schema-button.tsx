@@ -6,7 +6,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query"
-import { Check, Import, Search } from "lucide-react"
+import { Check, Import, Minus, Plus, Search } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import type { ModelSchemas } from "@/components/model-schema/types.ts"
@@ -40,7 +40,8 @@ import { ProviderBadge } from "../upstream-llm/provider-badge.tsx"
 
 /**
  * Model-field action that imports the model schema of an existing upstream
- * LLM. Importing merges: entries with the same id are replaced by the imported
+ * LLM — either the whole schema or a single model picked from the expanded
+ * row. Importing merges: entries with the same id are replaced by the imported
  * schema, while other models already in the draft are kept.
  */
 export function ImportSchemaButton({
@@ -72,9 +73,15 @@ export function ImportSchemaButton({
   )
 }
 
+/** Selected model ids per upstream id. */
+type ImportSelection = Record<string, string[]>
+
 /**
  * Upstream picker: the list endpoint only carries model ids, so the selected
- * row's detail is fetched for its `model_schema` before closing.
+ * rows' details are fetched for their `model_schema` before closing. Rows
+ * expand into their model list; selecting an upstream selects all of its
+ * models. The selection accumulates across pages and imports only the
+ * selected models.
  */
 function ImportSchemaDialog({
   onClose,
@@ -88,7 +95,8 @@ function ImportSchemaDialog({
   const [search, setSearch] = useState("")
   // Debounced search term actually sent to the backend.
   const [q, setQ] = useState("")
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selected, setSelected] = useState<ImportSelection>({})
+  const [expandedId, setExpandedId] = useState<string | null>(null)
 
   // Debounce the search box; a changed term always restarts from page 1.
   useEffect(() => {
@@ -99,7 +107,7 @@ function ImportSchemaDialog({
     const timer = setTimeout(() => {
       setQ(next)
       setPage(1)
-      setSelectedId(null)
+      setExpandedId(null)
     }, 300)
     return () => clearTimeout(timer)
   }, [search, q])
@@ -119,10 +127,36 @@ function ImportSchemaDialog({
 
   const queryClient = useQueryClient()
   const mutation = useMutation({
-    mutationFn: (id: string) =>
-      queryClient.fetchQuery(upstreamLlmDetailQuery(id)),
-    onSuccess: ({ model_schema }) => {
-      onImport(model_schema)
+    mutationFn: async (selection: ImportSelection) => {
+      const imported: ModelSchemas = {}
+      // Fetch every selected upstream in parallel; models that disappeared
+      // from the detail since the list was cached are skipped.
+      const details = await Promise.all(
+        Object.entries(selection).map(async ([upstreamId, models]) => ({
+          models,
+          detail: await queryClient.fetchQuery(
+            upstreamLlmDetailQuery(upstreamId)
+          ),
+        }))
+      )
+      for (const { models, detail } of details) {
+        for (const model of models) {
+          if (model in detail.model_schema) {
+            imported[model] = detail.model_schema[model]
+          }
+        }
+      }
+      return imported
+    },
+    onSuccess: (imported) => {
+      if (Object.keys(imported).length === 0) {
+        toast.add({
+          title: i18n._(msg`Model not found`),
+          type: "error",
+        })
+        return
+      }
+      onImport(imported)
       toast.add({
         title: i18n._(msg`Model schema imported`),
         type: "success",
@@ -130,6 +164,45 @@ function ImportSchemaDialog({
       onClose()
     },
   })
+
+  const selectedCount = Object.values(selected).reduce(
+    (total, models) => total + models.length,
+    0
+  )
+
+  /** Apply an update to one upstream's selection; empty lists drop the entry. */
+  function updateModels(
+    upstreamId: string,
+    update: (models: string[]) => string[]
+  ) {
+    setSelected((prev) => {
+      const models = update(prev[upstreamId] ?? [])
+      const next = { ...prev }
+      if (models.length === 0) {
+        delete next[upstreamId]
+      } else {
+        next[upstreamId] = models
+      }
+      return next
+    })
+  }
+
+  function toggleModel(upstreamId: string, model: string) {
+    updateModels(upstreamId, (models) =>
+      models.includes(model)
+        ? models.filter((item) => item !== model)
+        : [...models, model]
+    )
+  }
+
+  /** Select every model of the upstream, or clear them all. */
+  function toggleUpstream(
+    upstreamId: string,
+    models: string[],
+    allSelected: boolean
+  ) {
+    updateModels(upstreamId, () => (allSelected ? [] : models))
+  }
 
   return (
     <Dialog
@@ -183,42 +256,106 @@ function ImportSchemaDialog({
             ) : (
               <ul className="divide-y">
                 {rows.map((llm) => {
-                  const selected = selectedId === llm.id
                   // An upstream without models has nothing to import.
                   const empty = llm.models.length === 0
+                  const expanded = expandedId === llm.id
+                  const selectedModels = selected[llm.id] ?? []
+                  const allSelected =
+                    llm.models.length > 0 &&
+                    llm.models.every((model) => selectedModels.includes(model))
+                  const someSelected = selectedModels.length > 0
                   return (
                     <li key={llm.id}>
-                      <button
-                        type="button"
-                        className={cn(
-                          "flex w-full items-center gap-2 px-3 py-2 text-left text-sm",
-                          empty
-                            ? "cursor-not-allowed opacity-60"
-                            : "hover:bg-muted",
-                          selected && "bg-muted"
+                      <div className="flex items-stretch">
+                        {empty ? (
+                          <span className="w-9 shrink-0" aria-hidden />
+                        ) : (
+                          <button
+                            type="button"
+                            className="flex w-9 shrink-0 items-center justify-center text-muted-foreground hover:bg-muted"
+                            aria-expanded={expanded}
+                            aria-label={expanded ? t`Collapse` : t`Expand`}
+                            title={expanded ? t`Collapse` : t`Expand`}
+                            onClick={() =>
+                              setExpandedId(expanded ? null : llm.id)
+                            }
+                          >
+                            {expanded ? (
+                              <Minus className="size-4" />
+                            ) : (
+                              <Plus className="size-4" />
+                            )}
+                          </button>
                         )}
-                        disabled={empty}
-                        aria-pressed={selected}
-                        onClick={() => setSelectedId(llm.id)}
-                      >
-                        <span className="min-w-0 flex-1">
-                          <TruncatedTooltip text={llm.name} />
-                        </span>
-                        <ProviderBadge provider={llm.provider} />
-                        <span className="w-20 text-right text-xs text-muted-foreground">
-                          <Plural
-                            value={llm.models.length}
-                            one="# model"
-                            other="# models"
-                          />
-                        </span>
-                        <Check
+                        <button
+                          type="button"
                           className={cn(
-                            "size-4 shrink-0",
-                            selected ? "opacity-100" : "opacity-0"
+                            "flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left text-sm",
+                            empty
+                              ? "cursor-not-allowed opacity-60"
+                              : "hover:bg-muted",
+                            someSelected && "bg-muted"
                           )}
-                        />
-                      </button>
+                          disabled={empty}
+                          aria-pressed={allSelected}
+                          onClick={() =>
+                            toggleUpstream(llm.id, llm.models, allSelected)
+                          }
+                        >
+                          <span className="min-w-0 flex-1">
+                            <TruncatedTooltip text={llm.name} />
+                          </span>
+                          <ProviderBadge provider={llm.provider} />
+                          <span className="w-20 text-right text-xs text-muted-foreground">
+                            <Plural
+                              value={llm.models.length}
+                              one="# model"
+                              other="# models"
+                            />
+                          </span>
+                          {allSelected ? (
+                            <Check className="size-4 shrink-0" />
+                          ) : someSelected ? (
+                            <Minus className="size-4 shrink-0" />
+                          ) : (
+                            <Check className="size-4 shrink-0 opacity-0" />
+                          )}
+                        </button>
+                      </div>
+                      {expanded && (
+                        <ul className="border-t bg-muted/30">
+                          {llm.models.map((model) => {
+                            const modelSelected = selectedModels.includes(model)
+                            return (
+                              <li key={model}>
+                                <button
+                                  type="button"
+                                  className={cn(
+                                    "flex w-full items-center gap-2 py-1.5 pr-3 pl-12 text-left text-xs",
+                                    modelSelected
+                                      ? "bg-muted"
+                                      : "hover:bg-muted/60"
+                                  )}
+                                  aria-pressed={modelSelected}
+                                  onClick={() => toggleModel(llm.id, model)}
+                                >
+                                  <span className="min-w-0 flex-1 truncate font-mono">
+                                    {model}
+                                  </span>
+                                  <Check
+                                    className={cn(
+                                      "size-4 shrink-0",
+                                      modelSelected
+                                        ? "opacity-100"
+                                        : "opacity-0"
+                                    )}
+                                  />
+                                </button>
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      )}
                     </li>
                   )
                 })}
@@ -231,7 +368,7 @@ function ImportSchemaDialog({
             total={total}
             compact
             onPageChange={(next) => {
-              setSelectedId(null)
+              setExpandedId(null)
               setPage(next)
             }}
           />
@@ -241,12 +378,8 @@ function ImportSchemaDialog({
             <Trans>Cancel</Trans>
           </Button>
           <Button
-            disabled={selectedId === null || mutation.isPending}
-            onClick={() => {
-              if (selectedId !== null) {
-                mutation.mutate(selectedId)
-              }
-            }}
+            disabled={selectedCount === 0 || mutation.isPending}
+            onClick={() => mutation.mutate(selected)}
           >
             {mutation.isPending && <Spinner data-icon="inline-start" />}
             <Trans>Import</Trans>

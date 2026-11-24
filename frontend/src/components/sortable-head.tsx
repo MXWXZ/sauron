@@ -1,0 +1,54 @@
+import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react"
+import type { ReactNode } from "react"
+
+import { Button } from "@/components/ui/button"
+import { TableHead } from "@/components/ui/table"
+
+/**
+ * Sortable table header: the button cycles ascending → descending → the
+ * backend default, with the arrow showing the active state.
+ */
+export function SortableHead<T extends string>({
+  column,
+  label,
+  sortLabel,
+  className,
+  sort,
+  onSort,
+}: {
+  column: T
+  label: ReactNode
+  /** Accessible label of the sort button. */
+  sortLabel: string
+  className?: string
+  /** Current sort expression, e.g. `created_at` or `-created_at`. */
+  sort: T | `-${T}` | null
+  onSort: () => void
+}) {
+  const ascending = sort === column
+  const descending = sort === `-${column}`
+  return (
+    <TableHead
+      className={className}
+      aria-sort={ascending ? "ascending" : descending ? "descending" : "none"}
+    >
+      <span className="flex items-center justify-center gap-1">
+        {label}
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={sortLabel}
+          onClick={onSort}
+        >
+          {ascending ? (
+            <ArrowUp />
+          ) : descending ? (
+            <ArrowDown />
+          ) : (
+            <ChevronsUpDown />
+          )}
+        </Button>
+      </span>
+    </TableHead>
+  )
+}
