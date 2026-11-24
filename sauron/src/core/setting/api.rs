@@ -13,7 +13,7 @@ use crate::{
     SauronResponse,
     api::Sauron,
     core::setting::{
-        AUTH_TOKEN_TTL, CACHE_MAX_CEL_ITEMS, CACHE_MAX_REQUEST_BUFFER, REQUEST_LOG_DATA,
+        AUTH_TOKEN_TTL, CACHE_MAX_CEL_ITEMS, CACHE_MAX_REQUEST_BODY_BUFFER, REQUEST_LOG_DATA,
         REQUEST_SESSION_TTL, SettingsReqData,
         service::{SettingService, invalidate_cached},
     },
@@ -35,14 +35,14 @@ pub async fn update_settings(
     let flush_cache = data.flush_cache;
     let token_ttl = data.auth.token_ttl;
     let max_cel_items = data.cache.max_cel_items;
-    let max_request_buffer = data.cache.max_request_buffer;
+    let max_request_body_buffer = data.cache.max_request_body_buffer;
     let log_data = data.request.log_data;
     let session_ttl = data.request.session_ttl;
 
-    if let Some(value) = max_request_buffer
+    if let Some(value) = max_request_body_buffer
         && value >= sauron.config.cache.max_size
     {
-        finish_err!(SauronResponse::SettingMaxRequestBufferTooLarge);
+        finish_err!(SauronResponse::SettingMaxRequestBodyBufferTooLarge);
     }
 
     let tx = sauron.db.conn.begin().await?;
@@ -57,9 +57,9 @@ pub async fn update_settings(
     if let Some(max_cel_items) = max_cel_items {
         values.cache.max_cel_items = service.set(&CACHE_MAX_CEL_ITEMS, max_cel_items).await?;
     }
-    if let Some(max_request_buffer) = max_request_buffer {
-        values.cache.max_request_buffer = service
-            .set(&CACHE_MAX_REQUEST_BUFFER, max_request_buffer)
+    if let Some(max_request_body_buffer) = max_request_body_buffer {
+        values.cache.max_request_body_buffer = service
+            .set(&CACHE_MAX_REQUEST_BODY_BUFFER, max_request_body_buffer)
             .await?;
     }
     if let Some(enable) = log_data {
@@ -76,8 +76,8 @@ pub async fn update_settings(
     if log_data.is_some() {
         invalidate_cached(&global.memorydb, &REQUEST_LOG_DATA).await?;
     }
-    if max_request_buffer.is_some() {
-        invalidate_cached(&global.memorydb, &CACHE_MAX_REQUEST_BUFFER).await?;
+    if max_request_body_buffer.is_some() {
+        invalidate_cached(&global.memorydb, &CACHE_MAX_REQUEST_BODY_BUFFER).await?;
     }
     if session_ttl.is_some() {
         invalidate_cached(&global.memorydb, &REQUEST_SESSION_TTL).await?;
@@ -89,7 +89,7 @@ pub async fn update_settings(
     info!(
         token_ttl = ?token_ttl,
         max_cel_items = ?max_cel_items,
-        max_request_buffer = ?max_request_buffer,
+        max_request_body_buffer = ?max_request_body_buffer,
         log_data = ?log_data,
         session_ttl = ?session_ttl,
         flush_cache = ?flush_cache,

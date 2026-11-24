@@ -14,6 +14,8 @@ use actix_cloud::{
     unwrap_fatal, utils,
 };
 use actix_files::NamedFile;
+use actix_web_validator::QsQueryConfig;
+use serde_qs::Config as QsConfig;
 
 use crate::{
     Cli,
@@ -95,6 +97,10 @@ pub async fn command(cli: &Cli, logger: Option<Logger>) {
                 .wrap(TracingLogger::<TracingMiddleware>::new())
                 .wrap(middleware::Compress::default())
                 .app_data(PayloadConfig::new(MAX_PAYLOAD_SIZE))
+                // Browsers and HTTP clients percent-encode `[]` in repeated
+                // query keys (`enable%5B%5D=true`); non-strict parsing accepts
+                // both encoded and raw brackets.
+                .app_data(QsQueryConfig::default().qs_config(QsConfig::new(5, false)))
                 .app_data(state.clone())
                 .app_data(sauron.clone())
         }

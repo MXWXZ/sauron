@@ -9,7 +9,7 @@ use sea_orm::{DatabaseTransaction, TransactionTrait, prelude::*};
 
 use crate::core::setting::{
     ADMIN_PASSWORD_KEY, ADMIN_USERNAME_KEY, ADMIN_USERNAME_MAX_LEN, AUTH_TOKEN_TTL, AuthSettings,
-    CACHE_MAX_CEL_ITEMS, CACHE_MAX_REQUEST_BUFFER, CacheSettings, DEFAULTS, REQUEST_LOG_DATA,
+    CACHE_MAX_CEL_ITEMS, CACHE_MAX_REQUEST_BODY_BUFFER, CacheSettings, DEFAULTS, REQUEST_LOG_DATA,
     REQUEST_SESSION_TTL, RequestSettings, SettingDef, SettingMeta, SettingValue, SettingsRespData,
     repo::SettingRepo,
 };
@@ -93,7 +93,10 @@ where
             },
             cache: CacheSettings {
                 max_cel_items: Self::parse_map(&settings, CACHE_MAX_CEL_ITEMS.key)?,
-                max_request_buffer: Self::parse_map(&settings, CACHE_MAX_REQUEST_BUFFER.key)?,
+                max_request_body_buffer: Self::parse_map(
+                    &settings,
+                    CACHE_MAX_REQUEST_BODY_BUFFER.key,
+                )?,
             },
             request: RequestSettings {
                 log_data: Self::parse_map(&settings, REQUEST_LOG_DATA.key)?,

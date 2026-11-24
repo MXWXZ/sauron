@@ -38,7 +38,12 @@ impl From<router_policies::Model> for RouterPolicyListRespData {
             id: val.id,
             name: val.name,
             priority: val.priority,
-            models: val.model_schema.0.keys().cloned().collect(),
+            models: val
+                .model_schema
+                .0
+                .values()
+                .map(|schema| schema.id.clone())
+                .collect(),
             condition: val.condition,
             policy: val.policy,
             enable: val.enable,
@@ -78,6 +83,7 @@ pub struct RouterPolicyCreateReqData {
     pub priority: i32,
     /// Model schemas supported by the policy; defaults to an empty map.
     #[serde(default)]
+    #[validate(custom(function = "crate::core::validate_model_schema"))]
     pub model_schema: ModelSchemas,
     /// CEL condition expression.
     #[validate(length(min = 1))]
@@ -110,6 +116,7 @@ pub struct RouterPolicyUpdateReqData {
     pub name: Option<String>,
     pub priority: Option<i32>,
     /// Model schemas supported by the policy.
+    #[validate(custom(function = "crate::core::validate_model_schema"))]
     pub model_schema: Option<ModelSchemas>,
     /// CEL condition expression.
     #[validate(length(min = 1))]

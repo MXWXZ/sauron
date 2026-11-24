@@ -84,8 +84,16 @@ where
     pub async fn mark_queued(
         &self,
         id: HyUuid,
-        data: QueuedLog,
+        mut data: QueuedLog,
     ) -> Result<(), RequestLogServiceError> {
+        data.model = data
+            .model
+            .map(|value| truncate_chars(&value, MODEL_MAX_LEN));
+        // The routed model id comes from a policy target and is not length
+        // validated, so it still needs truncating.
+        data.upstream_model = data
+            .upstream_model
+            .map(|value| truncate_chars(&value, MODEL_MAX_LEN));
         self.update_log(id, data, Persist::Cache).await
     }
 
@@ -116,8 +124,11 @@ where
     pub async fn mark_completed(
         &self,
         id: HyUuid,
-        data: CompletedLog,
+        mut data: CompletedLog,
     ) -> Result<(), RequestLogServiceError> {
+        data.stop_reason = data
+            .stop_reason
+            .map(|value| truncate_chars(&value, STOP_REASON_MAX_LEN));
         self.update_log(id, data, Persist::Final).await
     }
 
@@ -523,19 +534,45 @@ impl LogUpdate for CompletedLog {
     }
 }
 
+/// Maximum character lengths of the `request_logs` varchar columns.
+///
+/// Only values that are not already constrained by validation or routing are
+/// truncated: the session id, User-Agent and model user input, the unvalidated
+/// policy target model id, and the upstream stop reason. The method and path
+/// are fixed by the matched gateway route, validated names and the provider
+/// enum fit their columns by construction.
+const SESSION_ID_MAX_LEN: usize = 256;
+const MODEL_MAX_LEN: usize = 256;
+const STOP_REASON_MAX_LEN: usize = 64;
+const USER_AGENT_MAX_LEN: usize = 512;
+
+/// Truncate `value` to at most `max` characters.
+fn truncate_chars(value: &str, max: usize) -> String {
+    match value.char_indices().nth(max) {
+        Some((index, _)) => value[..index].to_owned(),
+        None => value.to_owned(),
+    }
+}
+
 /// Build the initial created model for `log`.
 fn new_model(log: CreatedLog, now: DateTime<Utc>) -> request_logs::Model {
     request_logs::Model {
         id: HyUuid::new(),
         parent_id: log.parent_id,
         virtual_key_id: log.virtual_key_id,
+        // The virtual key name is validated to fit the column.
         virtual_key_name: log.virtual_key_name,
-        session_id: log.session_id,
+        session_id: log
+            .session_id
+            .map(|value| truncate_chars(&value, SESSION_ID_MAX_LEN)),
+        // The gateway route fixes both the method and the path.
         method: log.method,
         path: log.path,
         status: request_logs::Status::Created,
         client_ip: log.client_ip,
-        user_agent: log.user_agent,
+        user_agent: log
+            .user_agent
+            .map(|value| truncate_chars(&value, USER_AGENT_MAX_LEN)),
         request_params: log.request_params,
         created_at: now,
         updated_at: now,
@@ -827,6 +864,40 @@ mod tests {
         assert_eq!(model.updated_at, now);
         assert!(model.parent_id.is_none());
         assert!(model.total_tokens.is_none());
+    }
+
+    #[test]
+    fn new_model_truncates_oversized_fields() {
+        let log = CreatedLog {
+            virtual_key_id: uid(9),
+            virtual_key_name: "vk".into(),
+            session_id: Some("s".repeat(300)),
+            method: "POST".into(),
+            path: "/anthropic/v1/messages".into(),
+            user_agent: Some("u".repeat(600)),
+            ..Default::default()
+        };
+        let model = new_model(log, at(123));
+        assert_eq!(model.virtual_key_name, "vk");
+        assert_eq!(model.method, "POST");
+        assert_eq!(model.path, "/anthropic/v1/messages");
+        assert_eq!(
+            model.session_id.map(|value| value.chars().count()),
+            Some(SESSION_ID_MAX_LEN)
+        );
+        assert_eq!(
+            model.user_agent.map(|value| value.chars().count()),
+            Some(USER_AGENT_MAX_LEN)
+        );
+    }
+
+    #[test]
+    fn truncate_chars_counts_characters() {
+        assert_eq!(truncate_chars("abc", 5), "abc");
+        assert_eq!(truncate_chars("abc", 3), "abc");
+        assert_eq!(truncate_chars("abcd", 3), "abc");
+        assert_eq!(truncate_chars("你好世界", 2), "你好");
+        assert_eq!(truncate_chars("你好世界", 0), "");
     }
 
     #[test]

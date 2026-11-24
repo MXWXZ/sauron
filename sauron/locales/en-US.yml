@@ -13,4 +13,4 @@ response:
     priority_exists: "Router policy priority already exists"
     invalid_cel: "Invalid CEL expression"
   setting:
-    max_request_buffer_too_large: "Max request buffer size must be less than cache.max_size"
+    max_request_body_buffer_too_large: "Max request body buffer size must be less than cache.max_size"

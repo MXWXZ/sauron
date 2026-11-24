@@ -106,11 +106,11 @@ pub static CACHE_MAX_CEL_ITEMS: SettingDef<u64> = SettingDef {
     cache_key: None,
 };
 
-/// Maximum request buffer size, in bytes (4 MiB).
-pub static CACHE_MAX_REQUEST_BUFFER: SettingDef<u64> = SettingDef {
-    key: "cache.max_request_buffer",
+/// Maximum request body buffer size, in bytes (4 MiB).
+pub static CACHE_MAX_REQUEST_BODY_BUFFER: SettingDef<u64> = SettingDef {
+    key: "cache.max_request_body_buffer",
     default: 4 * 1024 * 1024,
-    cache_key: Some("setting:cache.max_request_buffer"),
+    cache_key: Some("setting:cache.max_request_body_buffer"),
 };
 
 /// Whether raw request/response bodies are captured in `request_logs`.
@@ -131,7 +131,7 @@ pub static REQUEST_SESSION_TTL: SettingDef<Duration> = SettingDef {
 pub static DEFAULTS: &[&dyn SettingMeta] = &[
     &AUTH_TOKEN_TTL,
     &CACHE_MAX_CEL_ITEMS,
-    &CACHE_MAX_REQUEST_BUFFER,
+    &CACHE_MAX_REQUEST_BODY_BUFFER,
     &REQUEST_LOG_DATA,
     &REQUEST_SESSION_TTL,
 ];
@@ -159,8 +159,8 @@ pub struct AuthSettings {
 pub struct CacheSettings {
     /// Maximum number of cached CEL programs.
     pub max_cel_items: u64,
-    /// Maximum request buffer size, in bytes.
-    pub max_request_buffer: u64,
+    /// Maximum request body buffer size, in bytes.
+    pub max_request_body_buffer: u64,
 }
 
 /// Request logging and gateway session settings.
@@ -207,8 +207,8 @@ pub struct CacheSettingsPatch {
     /// Maximum number of cached CEL programs.
     #[validate(range(min = 1))]
     pub max_cel_items: Option<u64>,
-    /// Maximum request buffer size, in bytes.
-    pub max_request_buffer: Option<u64>,
+    /// Maximum request body buffer size, in bytes.
+    pub max_request_body_buffer: Option<u64>,
 }
 
 /// Update to the request logging and gateway session settings.

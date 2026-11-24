@@ -392,10 +392,10 @@ msgid "Enter a whole number of at least {MIN_MAX_CEL_ITEMS}."
 msgstr "Enter a whole number of at least {MIN_MAX_CEL_ITEMS}."
 
 #: src/pages/settings/settings-form.tsx:446
-msgid "Enter a whole number of at least {MIN_MAX_REQUEST_BUFFER} bytes."
-msgstr "Enter a whole number of at least {MIN_MAX_REQUEST_BUFFER} bytes."
+msgid "Enter a whole number of at least {MIN_MAX_REQUEST_BODY_BUFFER} bytes."
+msgstr "Enter a whole number of at least {MIN_MAX_REQUEST_BODY_BUFFER} bytes."
 
-#: src/pages/settings/settings-form.tsx:477
+#: src/pages/settings/settings-form.tsx:478
 msgid "Enter a whole number of at least {MIN_SESSION_TTL} seconds."
 msgstr "Enter a whole number of at least {MIN_SESSION_TTL} seconds."
 
@@ -467,7 +467,7 @@ msgstr "hours"
 msgid "How long a login token stays valid."
 msgstr "How long a login token stays valid."
 
-#: src/pages/settings/settings-form.tsx:468
+#: src/pages/settings/settings-form.tsx:469
 msgid "How long an upstream route stays sticky for a session."
 msgstr "How long an upstream route stays sticky for a session."
 
@@ -513,7 +513,7 @@ msgstr "Invalidate every cached value, including all login tokens."
 msgid "items"
 msgstr "items"
 
-#: src/pages/settings/settings-form.tsx:459
+#: src/pages/settings/settings-form.tsx:460
 msgid "Keep the raw request content in the request logs."
 msgstr "Keep the raw request content in the request logs."
 
@@ -548,7 +548,7 @@ msgstr "LLM test succeeded"
 msgid "Loading..."
 msgstr "Loading..."
 
-#: src/pages/settings/settings-form.tsx:457
+#: src/pages/settings/settings-form.tsx:458
 msgid "Log request data"
 msgstr "Log request data"
 
@@ -953,7 +953,7 @@ msgstr "Select models"
 msgid "Session expired, please sign in again"
 msgstr "Session expired, please sign in again"
 
-#: src/pages/settings/settings-form.tsx:466
+#: src/pages/settings/settings-form.tsx:467
 msgid "Session TTL"
 msgstr "Session TTL"
 

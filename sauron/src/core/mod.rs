@@ -10,10 +10,32 @@ use sea_orm::{
     sea_query::{ExprTrait, SimpleExpr, extension::postgres::PgExpr},
 };
 
-use crate::api::{new_admin_checker, new_guest_checker, new_user_checker};
+use crate::{
+    api::{new_admin_checker, new_guest_checker, new_user_checker},
+    core::entity::ModelSchemas,
+};
 
 /// `last_error` value of a policy or upstream whose state is unknown.
 pub(crate) const LAST_ERROR_UNKNOWN: &str = "Unknown";
+
+/// Validate that every model schema is keyed by its own model id.
+///
+/// Both the admin lists and the gateway model list expose the schema `id`, so
+/// the map key must match it.
+pub(crate) fn validate_model_schema(
+    schema: &ModelSchemas,
+) -> Result<(), validator::ValidationError> {
+    for (key, value) in &schema.0 {
+        if key != &value.id {
+            return Err(
+                validator::ValidationError::new("model_schema_id_mismatch").with_message(
+                    format!("model schema key `{key}` must equal id `{}`", value.id).into(),
+                ),
+            );
+        }
+    }
+    Ok(())
+}
 
 /// Combine the terms of `query` into one expression.
 ///
@@ -321,8 +343,8 @@ fn push_gateway_routes<F>(
 mod tests {
     use sea_orm::sea_query::{Alias, ExprTrait, PostgresQueryBuilder, Query, SimpleExpr};
 
-    use super::{ilike_query, ilike_term, json_key_term_expr, parse_query};
-    use crate::core::entity::{upstream_llms, virtual_keys};
+    use super::{ilike_query, ilike_term, json_key_term_expr, parse_query, validate_model_schema};
+    use crate::core::entity::{ModelSchema, ModelSchemas, upstream_llms, virtual_keys};
 
     /// Expression matching `virtual_keys.name` for `value`.
     fn name_expr(value: &str) -> Option<SimpleExpr> {
@@ -491,5 +513,24 @@ mod tests {
         assert_eq!(sql.matches("jsonb_object_keys").count(), 2, "{sql}");
         assert!(sql.contains(" AND "), "{sql}");
         assert!(sql.contains(" OR "), "{sql}");
+    }
+
+    #[test]
+    fn model_schema_keys_must_match_ids() {
+        fn schemas(key: &str, id: &str) -> ModelSchemas {
+            let mut map = std::collections::BTreeMap::new();
+            map.insert(
+                key.to_owned(),
+                ModelSchema {
+                    id: id.to_owned(),
+                    extra: Default::default(),
+                },
+            );
+            ModelSchemas(map)
+        }
+
+        assert!(validate_model_schema(&schemas("m", "m")).is_ok());
+        let err = validate_model_schema(&schemas("m", "other")).unwrap_err();
+        assert_eq!(err.code, "model_schema_id_mismatch");
     }
 }

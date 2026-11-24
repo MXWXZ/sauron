@@ -216,6 +216,10 @@ impl MigrationTrait for Migration {
                     .col(json_binary(UpstreamLlms::ModelSchema))
                     .col(timestamp_with_time_zone(UpstreamLlms::CreatedAt))
                     .col(timestamp_with_time_zone(UpstreamLlms::UpdatedAt))
+                    .check(Check::named(
+                        "ck_upstream_llms_model_schema_object",
+                        Expr::cust("jsonb_typeof(model_schema) = 'object'"),
+                    ))
                     .to_owned(),
             )
             .await?;
@@ -234,6 +238,10 @@ impl MigrationTrait for Migration {
                     .col(string_null(RouterPolicies::LastError).default("Unknown"))
                     .col(timestamp_with_time_zone(RouterPolicies::CreatedAt))
                     .col(timestamp_with_time_zone(RouterPolicies::UpdatedAt))
+                    .check(Check::named(
+                        "ck_router_policies_model_schema_object",
+                        Expr::cust("jsonb_typeof(model_schema) = 'object'"),
+                    ))
                     .to_owned(),
             )
             .await?;

@@ -28,12 +28,12 @@ import { clearAuth } from "@/lib/api"
 import { routes } from "@/lib/routes"
 import {
   MIN_MAX_CEL_ITEMS,
-  MIN_MAX_REQUEST_BUFFER,
+  MIN_MAX_REQUEST_BODY_BUFFER,
   MIN_SESSION_TTL,
   MIN_TOKEN_TTL,
   flushCache,
   isValidMaxCelItems,
-  isValidMaxRequestBuffer,
+  isValidMaxRequestBodyBuffer,
   isValidSessionTtl,
   isValidTokenTtl,
   settingsQueryKey,
@@ -439,17 +439,18 @@ export function SettingsForm({ settings }: { settings: SettingsData }) {
               </Trans>
             }
             units={BYTE_UNITS}
-            value={settings.cache.max_request_buffer}
-            min={MIN_MAX_REQUEST_BUFFER}
-            isValid={isValidMaxRequestBuffer}
+            value={settings.cache.max_request_body_buffer}
+            min={MIN_MAX_REQUEST_BODY_BUFFER}
+            isValid={isValidMaxRequestBodyBuffer}
             errorMessage={
               <Trans>
-                Enter a whole number of at least {MIN_MAX_REQUEST_BUFFER} bytes.
+                Enter a whole number of at least {MIN_MAX_REQUEST_BODY_BUFFER}{" "}
+                bytes.
               </Trans>
             }
             hint={(bytes) => <SizeHint bytes={bytes} />}
-            payload={(max_request_buffer) => ({
-              cache: { max_request_buffer },
+            payload={(max_request_body_buffer) => ({
+              cache: { max_request_body_buffer },
             })}
           />
           <SwitchSettingRow

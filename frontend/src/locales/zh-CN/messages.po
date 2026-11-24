@@ -392,10 +392,10 @@ msgid "Enter a whole number of at least {MIN_MAX_CEL_ITEMS}."
 msgstr "请输入不小于 {MIN_MAX_CEL_ITEMS} 的整数。"
 
 #: src/pages/settings/settings-form.tsx:446
-msgid "Enter a whole number of at least {MIN_MAX_REQUEST_BUFFER} bytes."
-msgstr "请输入不小于 {MIN_MAX_REQUEST_BUFFER} 的整数。"
+msgid "Enter a whole number of at least {MIN_MAX_REQUEST_BODY_BUFFER} bytes."
+msgstr "请输入不小于 {MIN_MAX_REQUEST_BODY_BUFFER} 的整数字节数。"
 
-#: src/pages/settings/settings-form.tsx:477
+#: src/pages/settings/settings-form.tsx:478
 msgid "Enter a whole number of at least {MIN_SESSION_TTL} seconds."
 msgstr "请输入不小于 {MIN_SESSION_TTL} 的整数秒数。"
 
@@ -467,7 +467,7 @@ msgstr "小时"
 msgid "How long a login token stays valid."
 msgstr "登录令牌的有效时长。"
 
-#: src/pages/settings/settings-form.tsx:468
+#: src/pages/settings/settings-form.tsx:469
 msgid "How long an upstream route stays sticky for a session."
 msgstr "每个会话的上游粘滞缓存时间。"
 
@@ -513,7 +513,7 @@ msgstr "使所有缓存失效，包括全部登录令牌。"
 msgid "items"
 msgstr "条"
 
-#: src/pages/settings/settings-form.tsx:459
+#: src/pages/settings/settings-form.tsx:460
 msgid "Keep the raw request content in the request logs."
 msgstr "在请求日志中保留请求的原始内容。"
 
@@ -548,7 +548,7 @@ msgstr "LLM 测试成功"
 msgid "Loading..."
 msgstr "加载中..."
 
-#: src/pages/settings/settings-form.tsx:457
+#: src/pages/settings/settings-form.tsx:458
 msgid "Log request data"
 msgstr "记录请求数据"
 
@@ -953,7 +953,7 @@ msgstr "选择模型"
 msgid "Session expired, please sign in again"
 msgstr "登录已过期，请重新登录"
 
-#: src/pages/settings/settings-form.tsx:466
+#: src/pages/settings/settings-form.tsx:467
 msgid "Session TTL"
 msgstr "会话有效期"
 

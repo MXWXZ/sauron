@@ -47,7 +47,12 @@ impl From<upstream_llms::Model> for UpstreamLlmListRespData {
             id: val.id,
             name: val.name,
             provider: val.provider,
-            models: val.model_schema.0.keys().cloned().collect(),
+            models: val
+                .model_schema
+                .0
+                .values()
+                .map(|schema| schema.id.clone())
+                .collect(),
             enable: val.enable,
             last_error: val.last_error,
             created_at: val.created_at,
@@ -96,6 +101,7 @@ pub struct UpstreamLlmCreateReqData {
     pub name: String,
     pub provider: Provider,
     /// Model schemas supported by the upstream.
+    #[validate(custom(function = "crate::core::validate_model_schema"))]
     pub model_schema: ModelSchemas,
     #[validate(length(min = 1, max = MAX_URL_LEN))]
     pub base_url: String,
@@ -118,6 +124,7 @@ pub struct UpstreamLlmUpdateReqData {
     pub name: Option<String>,
     pub provider: Option<Provider>,
     /// Model schemas supported by the upstream.
+    #[validate(custom(function = "crate::core::validate_model_schema"))]
     pub model_schema: Option<ModelSchemas>,
     #[validate(length(min = 1, max = MAX_URL_LEN))]
     pub base_url: Option<String>,
