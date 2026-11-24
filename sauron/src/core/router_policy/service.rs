@@ -48,11 +48,11 @@ where
     /// List router policies, lowest priority first by default, one page at a
     /// time.
     ///
-    /// When `q` is set, only policies whose name matches it case-insensitively
-    /// are kept. When `enable` is set, only policies whose
-    /// enable state is in the list are kept. `sort` accepts `priority` and
-    /// `created_at`, ascending by default or descending with a `-` prefix;
-    /// unknown values are ignored.
+    /// When `q` is set, only policies whose name or one of whose model ids
+    /// matches it case-insensitively are kept. When `enable` is set, only
+    /// policies whose enable state is in the list are kept. `sort` accepts
+    /// `priority` and `created_at`, ascending by default or descending with a
+    /// `-` prefix; unknown values are ignored.
     pub async fn list(
         &self,
         filter: RouterPolicyListQuery,

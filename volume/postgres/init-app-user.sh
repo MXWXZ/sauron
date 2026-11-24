@@ -5,9 +5,9 @@
 set -euo pipefail
 
 # Creates the low-privilege application user on first init. The image
-# superuser is always "postgres" (its password comes from POSTGRES_ADMIN_PASSWORD
-# or BIFROST_DB_ADMIN_PASSWORD); the app user gets the app database as owner
-# only — no superuser, createdb or createrole.
+# superuser is always "postgres" (its password comes from
+# POSTGRES_ADMIN_PASSWORD); the app user gets the app database as owner only —
+# no superuser, createdb or createrole.
 
 : "${POSTGRES_APP_USER:?POSTGRES_APP_USER is required}"
 : "${POSTGRES_APP_PASSWORD:?POSTGRES_APP_PASSWORD is required}"

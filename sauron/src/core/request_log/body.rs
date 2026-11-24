@@ -1,6 +1,6 @@
 //! Per-request request/response body capture.
 //!
-//! When `request.log_data` is enabled, every messages request log gets a
+//! When `request.log_data` is enabled, every gateway POST request gets a
 //! writer task. The writer keeps the unflushed body bytes locally and mirrors
 //! the valid UTF-8 text to the memory db
 //! (`request-log-body:<log_id>:<kind>`) after every event, so the detail

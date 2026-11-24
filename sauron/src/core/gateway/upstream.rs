@@ -834,9 +834,6 @@ fn sse_error_event(provider: Provider, message: &str) -> Bytes {
 }
 
 /// URL of the Messages endpoint of `base_url`.
-///
-/// The base URL is only normalized by trimming trailing `/`; whether the API
-/// prefix (`/v1`) is part of it is up to the configured upstream.
 pub(crate) fn messages_url(base_url: &str) -> String {
     endpoint_url(base_url, "messages")
 }

@@ -48,13 +48,11 @@ pub async fn command(cli: &Cli, logger: Option<Logger>) {
     if worker == 0 {
         worker = num_cpus::get_physical();
     }
-    // Frontend responses carry the configured CSP, api responses keep the default.
     let mut front_header = SecurityHeader::default();
     if init_info.config.listen.ssl {
         front_header.set_default_hsts();
     }
     let back_header = front_header.clone();
-    // front_header.content_security_policy = init_info.config.header.csp.clone();
 
     // run server
     let state = init_info.state.build();

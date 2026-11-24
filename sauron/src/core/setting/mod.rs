@@ -166,7 +166,7 @@ pub struct CacheSettings {
 /// Request logging and gateway session settings.
 #[derive(Debug, Serialize)]
 pub struct RequestSettings {
-    /// Whether raw request/response bodies are captured in `request_logs`.
+    /// Whether raw request/response bodies are captured in `request_log_bodies`.
     pub log_data: bool,
     /// Gateway session route cache TTL, in seconds.
     pub session_ttl: u64,
@@ -215,7 +215,7 @@ pub struct CacheSettingsPatch {
 #[derive(Debug, Default, Validate, Deserialize)]
 #[serde(default)]
 pub struct RequestSettingsPatch {
-    /// Whether raw request/response bodies are captured in `request_logs`.
+    /// Whether raw request/response bodies are captured in `request_log_bodies`.
     pub log_data: Option<bool>,
     /// Gateway session route cache TTL, in seconds.
     #[validate(range(min = 60))]

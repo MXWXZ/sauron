@@ -9,7 +9,7 @@ pub struct DBInfo {
     pub conn: DatabaseConnection,
 }
 
-/// Connect the database, run pending migrations and bootstrap built-in data.
+/// Connect the database and run pending migrations.
 pub async fn init(dsn: &str) -> Result<DBInfo> {
     let mut opt = ConnectOptions::new(dsn);
     opt.sqlx_logging(false);

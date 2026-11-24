@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Sauron is an LLM gateway (an API gateway/proxy in front of LLM providers) written in Rust. It is in early development, but the backend is functional: CLI, config system, database migrations, admin bootstrap, and HTTP APIs for auth, settings, virtual keys and upstream LLMs all exist. The React frontend lives in `frontend/` and is served statically from `bin/assets` in production.
+Sauron is an LLM gateway (an API gateway/proxy in front of LLM providers) written in Rust. It exposes an admin API for managing virtual keys, upstream LLMs and CEL router policies, plus OpenAI/Anthropic-compatible gateway endpoints with routing, retry, request logging and body capture. The React frontend lives in `frontend/` and is served statically from `bin/assets` in production.
 
 Workspace (edition 2024, resolver 2) with two crates:
 
@@ -43,40 +43,57 @@ There is no migration CLI binary yet (`migration` is a library-only crate). Pend
 
 ### Process startup
 
-`src/cmd/mod.rs::init` is shared by `run` and `admin`: it loads and validates the config, builds the i18n locale from `sauron/locales/`, connects to PostgreSQL and applies pending migrations (`src/db.rs` → `Migrator::up`), selects the cache backend (`memory` or `redis`) and builds the `GlobalState` (locale, logger, server handle, memory db).
+`src/cmd/mod.rs::init` is used by `run`: it loads and validates the config, builds the i18n locale from `sauron/locales/`, connects to PostgreSQL and applies pending migrations (`src/db.rs` → `Migrator::up`), selects the cache backend (`memory` or `redis`) and builds the `GlobalState` (locale, logger, server handle, memory db).
 
-`src/cmd/run.rs` additionally requires an initialized admin user: `SettingService::init_setting` fails when `admin.username`/`admin.password` are missing and creates the default `auth.token_ttl` (7 days) if absent. It then starts actix-web, mounting the router at `/api` and serving the SPA from `./assets` with an `index.html` fallback, plus security headers (HSTS when SSL is on), trace-id/real-ip/language middleware, tracing, and compression. It binds rustls when `listen.ssl` is set, otherwise plain TCP; `listen.worker = 0` means physical CPU count.
+`src/cmd/run.rs` additionally requires an initialized admin user: `SettingService::init_setting` fails when `admin.username`/`admin.password` are missing and creates every missing runtime setting from `setting::DEFAULTS` (`auth.token_ttl`, `cache.max_cel_items`, `cache.max_request_body_buffer`, `request.log_data`, `request.session_ttl`). It then starts actix-web, mounting the admin API at `/api` and the gateway routes at the application root, serving the SPA from `./assets` with an `index.html` fallback, plus security headers (HSTS when SSL is on; the same headers apply to the admin API and the SPA), trace-id/real-ip/language middleware, request logging, tracing, and compression. It binds rustls when `listen.ssl` is set, otherwise plain TCP; `listen.worker = 0` means physical CPU count. Request bodies are capped at 128 MiB.
 
-`src/cmd/admin.rs` implements `admin init`: hashes the password with Argon2 and stores `admin.username`/`admin.password` in the `settings` table.
+`src/cmd/admin.rs` implements `admin init`: it loads the config and connects the database directly (not through `cmd::init`), hashes the password with Argon2 and stores `admin.username`/`admin.password` in the `settings` table.
 
 ### CLI
 
-`src/main.rs` defines the clap CLI (`run` / `check` / `admin init`) with global `-c/--config`, `-v/--verbose`, `-q/--quiet`, `--log-json`. It sets up logging via `actix_cloud_extra::logger::start_logger`; `filter()` suppresses noisy framework log targets (h2, rustls, actix middleware). `SauronResponse` is generated into `OUT_DIR/response.rs` by `build.rs` and `include!`d here.
+`src/main.rs` defines the clap CLI (`run` / `check` / `admin init`) with global `-c/--config`, `-v/--verbose`, `-q/--quiet`, `--log-json`. It sets up logging via `actix_cloud_extra::logger::start_logger`; `filter()` suppresses noisy framework log targets (h2, rustls, tracing-actix-web, actix-files, actix-http h1, actix-web-validator). `SauronResponse` is generated into `OUT_DIR/response.rs` by `build.rs` and `include!`d here.
 
 ### HTTP/API layer
 
-Each resource lives in `src/core/<resource>/` (currently `auth`, `router_policy`, `setting`, `virtual_key`, `upstream_llm`) with the same four-file split:
+Each CRUD resource lives in `src/core/<resource>/` (currently `auth`, `router_policy`, `setting`, `virtual_key`, `upstream_llm`) with the same four-file split:
 
-- `mod.rs` — request/response DTOs (`serde` + `validator`), response types built with `#[partial_entity(entity::Model)]`, module-level constants
+- `mod.rs` — request/response DTOs (`serde` + `validator`), response types, module-level constants
 - `api.rs` — actix handlers; extract `Json`/`Query` via `actix_web_validator`, call the service, map domain errors to responses, log and return with macros
 - `service.rs` — business logic and a `thiserror` error enum; database access goes through the repo
 - `repo.rs` — SeaORM queries; `#[default_repo(entity)]` from `actix-cloud-extra` generates `find`/`find_by_id`/`delete_all`/`delete`/`count` unless the same names are defined manually
 
-Routes are registered in `src/core/mod.rs::new_api()` as `Router { path, route, checker }`. Admin-only routes use `new_admin_checker()`; `/signin` uses `new_guest_checker()`. Register literal paths such as `/virtual-keys/batch-delete` before `/virtual-keys/{id}` so they are not captured as ids.
+`gateway/`, `request_log/` and `route_cache/` are supporting modules with their own layout (routing/forwarding, request-log persistence and body capture, route caching) rather than CRUD resources.
+
+Routes are registered in `src/core/mod.rs`. `new_api()` lists the `/api` routes as `Router { path, route, checker }`; admin-only routes use `new_admin_checker()`, `/signin` uses `new_guest_checker()`. `new_gateway_api()` registers the provider-compatible routes at the application root with `new_user_checker()`: every endpoint is mounted both as `/<provider>/<endpoint>` and `/<provider>/v1/<endpoint>`, and authenticated `/openai`/`/anthropic` fallbacks return a logged 404. Register literal paths such as `/virtual-keys/batch-delete` before `/virtual-keys/{id}` so they are not captured as ids.
+
+`error_middleware` (`src/api.rs`) logs every request and drops 5xx bodies so internals are not exposed; responses carrying the `KeepErrorBody` marker (gateway responses) keep their body. `QsQueryConfig` uses non-strict parsing so repeated query keys work with both `enable[]=true` and `enable%5B%5D=true`.
 
 Response helpers (`finish!`, `finish_ok!`, `finish_created!`, `finish_data!`, `finish_err!`) live in `src/api.rs`. Error codes come from `sauron/response/sauron.yml` (generated into `SauronResponse`); their message keys must also exist in `sauron/locales/en-US.yml` and `sauron/locales/zh-CN.yml`. Adding an API error therefore means updating all three files.
 
-List endpoints follow a common shape: `PaginationParam` from the query string, `Condition::new_all().add_option(...).parse_sort_option(...).add_page(...)` in the service, and `PageData` in the response; only whitelisted sort columns are honored, with a default order when none is given. `q` search uses the `IlikeExpr` helpers (`src/core/mod.rs`) and is case-insensitive: whitespace separates OR groups, `+` joins adjacent terms with AND (spaces around `+` are ignored, runs of separators collapse), and `%`/`_`/`\` in each term are escaped; upstream LLM search also matches model ids (`model_schema` JSONB keys).
+List endpoints follow a common shape: `PaginationParam` from the query string, `Condition::new_all().add_option(...).parse_sort_option(...).add_page(...)` in the service, and `PageData` in the response; only whitelisted sort columns are honored, with a default order when none is given. `q` search uses the `ilike_query`/`ilike_term`/`json_key_term_expr` helpers (`src/core/mod.rs`) and is case-insensitive: whitespace separates OR groups, `+` joins adjacent terms with AND (spaces around `+` are ignored, runs of separators collapse), and `%`/`_`/`\` in each term are escaped. Upstream LLM and router policy search also match model ids (`model_schema` JSONB keys).
 
 Router policy CEL expressions are evaluated with `model` and `headers` bound. The evaluation context also registers `random([[target, weight], ...])` (`src/core/cel.rs::random`, registered in `gateway/policy.rs::CelVariables::context`), which returns one target with probability proportional to its positive integer weights, e.g. `random([["a.model", 40], ["b.model", 50], ["c.model", 10]])`.
 
+### LLM gateway
+
+`new_gateway_api()` mounts `/openai/models`, `/anthropic/models`, `/anthropic/messages` and `/openai/chat/completions`; the request log middleware (`gateway::log_request`) is attached to each route inside the auth checker, so the `Request` extension is already populated and every logged gateway request has a virtual key. It creates the `request_logs` row, inserts a `RequestLogContext` used to record lifecycle timestamps, and enables body capture into `request_log_bodies` for POST requests when `request.log_data` is on.
+
+`gateway/api.rs::gateway_messages` parses the JSON body (`model`, `stream`) and resolves route candidates with `resolve_route`:
+
+- A session route cache keyed by provider, virtual key and SHA-256 of the session id (read from Claude Code/OpenCode/generic session headers or the Codex metadata header) is consulted first and its TTL refreshed. The cached route is reused only while its router policy is still authorized to the key, enabled and unmodified (a policy fingerprint covers priority, enable, condition and policy), and its upstream still belongs to the requested provider.
+- Otherwise the enabled policies authorized to the virtual key are evaluated in ascending priority. `condition` must return `true`; `policy` returns `"reject"`, `"continue"`, a single target or a list of targets. Targets are `<upstream name>.<model id>` (replace the model) or `<upstream name>` (pass the client model through); invalid, missing and cross-provider targets are skipped. The first policy with usable targets supplies the candidate list.
+
+Candidates are forwarded in order, retrying the next one when an attempt fails (including non-success upstream responses). `gateway/upstream.rs` creates a fresh reqwest client per request using the upstream `idle_timeout` (read timeout between chunks) and `timeout` (total request time), rewrites the model in the payload, forwards only protocol headers (`anthropic-version`, `anthropic-beta`) and maps errors to the provider's error envelope. Streaming responses parse Anthropic/OpenAI SSE usage; OpenAI streaming requests get `stream_options.include_usage` forced, and the extra usage-only chunk is filtered from the client stream again. The scheduler (`gateway/scheduler.rs`) currently wakes every request on enqueue — a placeholder for real scheduling. Every attempt has its own request log, retries are chained through `parent_id`, and the route that succeeded is cached in the session.
+
+`route_cache/` caches the authorized policy ids of a virtual key, policy rows and upstream rows (including negative entries for missing/disabled rows) under per-namespace generation counters, so a concurrent invalidation cannot be overwritten by a stale cache fill.
+
 ### Authentication
 
-`src/api.rs::AuthChecker` implements three levels — `Guest`, `User`, `Admin` — matched exactly (admin does not imply user). Every request parses the token from the `Authorization: Bearer <token>` header, falling back to the raw `x-api-key` header used by Anthropic clients; `AuthService::check_token` looks the token up in the memory/Redis cache (key `token:<sha256(token)>`). On a cache miss it is treated as a virtual key: an enabled match is cached as `User` with the `auth.token_ttl` TTL. `POST /api/signin` verifies the admin credentials from `settings` and caches an `Admin` token. Updating, disabling, deleting or batch-deleting a virtual key invalidates its cached token so it stops authenticating immediately.
+`src/api.rs::AuthChecker` implements three levels — `Guest`, `User`, `Admin` — matched exactly (admin does not imply user). Every request parses the token from the `Authorization: Bearer <token>` header, falling back to the raw `x-api-key` header used by Anthropic clients; `AuthService::check_token` looks the token up in the memory/Redis cache (key `token:<sha256(token)>`). On a cache miss it is treated as a virtual key: an enabled match is cached as `User` with the `auth.token_ttl` TTL, guarded by a token-cache generation. `POST /api/signin` verifies the admin credentials from `settings` and caches an `Admin` token. Updating, disabling, deleting or batch-deleting a virtual key bumps the generation and drops the cached token, so it stops authenticating immediately.
 
 ### Config pipeline
 
-`config::load_file(path)` (src/config.rs) builds an `actix_cloud::config::Config` (the `config` crate) from the YAML file, deserializes into the typed `Config` (serde; defaults via `serde_inline_default` attributes and `Default` impls on the nested structs), runs `validator` checks (`#[validate(nested)]`, `length(min = 1)`, `range(min = 100)`), then applies an extra cross-field check: when `listen.ssl` is true, both `ssl_cert` and `ssl_key` must be set. It panics (rather than returning `Result`) on any failure — `check` relies on this behavior.
+`config::load_file(path)` (src/config.rs) builds an `actix_cloud::config::Config` (the `config` crate) from the YAML file, deserializes into the typed `Config` (serde; defaults via `#[serde(default)]` on the nested structs and their `Default` impls), runs `validator` checks (`#[validate(nested)]`, `length(min = 1)`, `range(min = 1024)` for `cache.max_size`), then applies extra cross-field checks: when `listen.ssl` is true, both `ssl_cert` and `ssl_key` must be set; when `cache.type` is `redis`, `cache.dsn` must be set. It panics (rather than returning `Result`) on any failure — `check` relies on this behavior.
 
 When adding or changing config options, update all three in sync:
 
@@ -88,8 +105,15 @@ When adding or changing config options, update all three in sync:
 
 - PostgreSQL 18 via `docker-compose.yml`. The image superuser is `postgres`; the low-privilege app user is created on first init by `volume/postgres/init-app-user.sh`, which deliberately has no shebang line (see comments in the script — bind-mount exec quirk). Don't "fix" this.
 - Migrations use `sea-orm-migration` 2.0 (`sqlx-postgres`, `runtime-tokio-rustls`) in `migration/`. Each migration is a module registered in `Migrator::migrations()` (`migration/src/lib.rs`); naming: `m<YYYYMMDD>_<seq>_<description>.rs`. During early development the schema is still folded into `m20260924_000001_init.rs`; editing an already-applied init migration does not change an existing dev database — reset it (or apply the equivalent `ALTER`) to pick up schema changes.
-- Tables: `settings` (uuid pk, unique `name`, text `value`, timestamps; stores admin credentials, `auth.token_ttl`, `cache.max_cel_items`), `virtual_keys` (uuid pk, unique `name` and `key`, `priority`, `enable`, timestamps), `upstream_llms` (uuid pk, unique `name`, `provider`, `base_url`, `api_key`, `idle_timeout` and `timeout` (positive, seconds), `enable`, nullable `last_error` (default `Unknown`), `model_schema` (JSON object text keyed by model id), timestamps), `router_policies` (uuid pk, unique `name`, unique `priority`, `model_schema` (JSON object text keyed by model id), CEL `condition` and `policy` strings, `enable` (default true), nullable `last_error` (default `Unknown`), timestamps), `virtual_key_router_policies` (uuid pk, `virtual_key_id` and `router_policy_id` foreign keys with cascade delete, unique pair, timestamps; authorizes a virtual key to use a router policy).
-- Entities live in `src/core/entity/` and use `actix-cloud-extra` macros: `#[entity_id(HyUuid::new())]` (uuid primary keys), `#[entity_timestamp]` (fills `created_at`/`updated_at` on insert/update), `#[entity_behavior]`, and `#[sea_orm::model]` for `ModelEx` relation helpers. Enums stored in varchar columns use `DeriveActiveEnum` (e.g. `Provider` with lowercase values `openai`/`anthropic`, mirrored by serde).
+- Tables:
+  - `settings` — uuid pk, unique `name`, string `value`, timestamps; stores `admin.username`, `admin.password`, `auth.token_ttl`, `cache.max_cel_items`, `cache.max_request_body_buffer`, `request.log_data` and `request.session_ttl`.
+  - `virtual_keys` — uuid pk, unique `name` and `key`, `priority`, `enable`, timestamps.
+  - `upstream_llms` — uuid pk, unique `name`, PostgreSQL enum `provider`, `base_url`, `api_key`, positive `idle_timeout`/`timeout` (seconds), `enable`, nullable `last_error` (default `Unknown`), `model_schema` (JSONB object keyed by model id), timestamps.
+  - `router_policies` — uuid pk, unique `name`, unique `priority`, `model_schema` (JSONB object keyed by model id), CEL `condition` and `policy` strings, `enable` (default true), nullable `last_error` (default `Unknown`), timestamps.
+  - `virtual_key_router_policies` — uuid pk, `virtual_key_id` and `router_policy_id` foreign keys with cascade delete, unique pair, timestamps; authorizes a virtual key to use a router policy.
+  - `request_logs` — uuid pk, nullable `parent_id` (FK to the previous retry, cascade delete), virtual key id/name, session/provider/model fields, lifecycle `status` (PostgreSQL enum `request_log_status`: created → queued → awaked → sent → outputting → completed), timing columns, token usage, status code/error, database-generated `total_tokens` (`input_tokens + output_tokens`) and `total_ms` (sum of the non-null `_ms` stages), timestamps.
+  - `request_log_bodies` — uuid pk, unique `request_log_id` FK with cascade delete, `request_body`/`response_body` text, timestamps.
+- Entities live in `src/core/entity/` and use `actix-cloud-extra` macros: `#[entity_id(HyUuid::new())]` (uuid primary keys), `#[entity_timestamp]` (fills `created_at`/`updated_at` on insert/update), `#[entity_behavior]`, and `#[sea_orm::model]`. Enums use PostgreSQL enum types (`llm_provider`, `request_log_status`) mapped with `DeriveActiveEnum` (e.g. `Provider`, `request_logs::Status`).
 - Postgres has no unsigned integers: SeaORM decodes `u32` through `i32`, so columns for `Option<u32>` fields must be `integer`/`integer_null` (INT4), not `unsigned_null` (which becomes `bigint`).
 
 ### Framework notes
