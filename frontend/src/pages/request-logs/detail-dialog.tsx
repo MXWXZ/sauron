@@ -45,6 +45,7 @@ import {
   requestLogDetailQueryKey,
   type RequestLogDetail,
 } from "./api.ts"
+import { PATH_MAX_CHARS, truncateText } from "./path.ts"
 import {
   STATUS_TONES,
   TOKEN_BARS,
@@ -369,7 +370,14 @@ export const RequestLogDetailDialog = memo(function RequestLogDetailDialog({
                     </Badge>
                   )}
                   <Badge variant={methodTone(log.method)}>{log.method}</Badge>
-                  <Badge variant="secondary">{log.path}</Badge>
+                  <Tooltip>
+                    <TooltipTrigger render={<Badge variant="secondary" />}>
+                      {truncateText(log.path, PATH_MAX_CHARS)}
+                    </TooltipTrigger>
+                    <TooltipContent className="max-w-md break-all">
+                      {log.path}
+                    </TooltipContent>
+                  </Tooltip>
                   <Badge variant={log.stream ? "blue" : "gray"}>
                     {log.stream ? t`Streaming` : t`Non-streaming`}
                   </Badge>

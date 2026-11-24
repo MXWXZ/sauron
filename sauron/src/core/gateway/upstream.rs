@@ -1,7 +1,7 @@
 //! Forwarding of gateway requests to upstream LLM providers.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     pin::Pin,
     sync::Arc,
     task::{Context, Poll},
@@ -32,7 +32,7 @@ use crate::{
     core::{
         entity::upstream_llms::{self, Provider},
         gateway::{
-            error::GatewayError,
+            error::{GatewayError, error_protocol},
             logging::RequestLogContext,
             session::{self, SessionRoute},
         },
@@ -41,9 +41,6 @@ use crate::{
     },
 };
 
-/// Client headers passed through to the upstream API.
-const FORWARD_HEADERS: [&str; 2] = ["anthropic-version", "anthropic-beta"];
-
 /// A gateway request to forward to its upstream.
 pub(super) struct ForwardRequest<'a> {
     pub upstream: &'a upstream_llms::Model,
@@ -51,6 +48,8 @@ pub(super) struct ForwardRequest<'a> {
     pub model: &'a str,
     /// Parsed request body; the model is rewritten before sending.
     pub payload: Value,
+    /// Endpoint appended to the upstream base URL.
+    pub endpoint: &'a str,
     pub headers: &'a HashMap<String, String>,
     pub stream: bool,
     pub log: &'a RequestLogContext,
@@ -61,6 +60,7 @@ pub(super) struct ForwardRequest<'a> {
 
 /// A session route to cache after a successful streaming response.
 pub(super) struct SessionCache {
+    pub provider: Provider,
     pub vkid: HyUuid,
     pub session_id: String,
     pub route: SessionRoute,
@@ -84,7 +84,7 @@ pub(super) enum ForwardOutcome {
     },
 }
 
-/// Token usage and stop reason of an Anthropic Messages response.
+/// Token usage and stop reason of a provider response.
 #[derive(Default)]
 pub(super) struct MessageUsage {
     pub stop_reason: Option<String>,
@@ -93,37 +93,65 @@ pub(super) struct MessageUsage {
     pub cached_tokens: Option<i32>,
 }
 
+/// Convert a JSON token count to the request-log integer type.
+fn token_value(value: Option<&Value>) -> Option<i32> {
+    value
+        .and_then(Value::as_i64)
+        .and_then(|value| i32::try_from(value).ok())
+}
+
+/// Set `slot` when `value` carries a token count.
+fn update_token(slot: &mut Option<i32>, value: Option<&Value>) {
+    if let Some(value) = token_value(value) {
+        *slot = Some(value);
+    }
+}
+
 impl MessageUsage {
-    /// Apply a Messages API `usage` object.
-    fn apply_usage(&mut self, usage: &Value) {
-        if let Some(value) = usage.get("input_tokens").and_then(Value::as_i64) {
-            self.input_tokens = i32::try_from(value).ok();
-        }
-        if let Some(value) = usage.get("output_tokens").and_then(Value::as_i64) {
-            self.output_tokens = i32::try_from(value).ok();
-        }
-        if let Some(value) = usage.get("cache_read_input_tokens").and_then(Value::as_i64) {
-            self.cached_tokens = i32::try_from(value).ok();
-        }
+    /// Apply an Anthropic Messages `usage` object.
+    fn apply_anthropic_usage(&mut self, usage: &Value) {
+        update_token(&mut self.input_tokens, usage.get("input_tokens"));
+        update_token(&mut self.output_tokens, usage.get("output_tokens"));
+        update_token(
+            &mut self.cached_tokens,
+            usage.get("cache_read_input_tokens"),
+        );
     }
 
-    /// Extract usage and stop reason from a non-streaming Messages response.
-    fn from_message(value: &Value) -> Self {
+    /// Apply an OpenAI Chat Completions `usage` object.
+    fn apply_openai_usage(&mut self, usage: &Value) {
+        update_token(&mut self.input_tokens, usage.get("prompt_tokens"));
+        update_token(&mut self.output_tokens, usage.get("completion_tokens"));
+        update_token(
+            &mut self.cached_tokens,
+            usage
+                .get("prompt_tokens_details")
+                .and_then(|details| details.get("cached_tokens")),
+        );
+    }
+
+    /// Extract usage and stop reason from a non-streaming response.
+    fn from_message(provider: Provider, value: &Value) -> Self {
         let mut usage = Self::default();
-        if let Some(object) = value.get("usage") {
-            usage.apply_usage(object);
+        match provider {
+            Provider::Anthropic => {
+                if let Some(object) = value.get("usage") {
+                    usage.apply_anthropic_usage(object);
+                }
+                usage.stop_reason = value
+                    .get("stop_reason")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+            }
+            Provider::OpenAI => usage.apply_openai_chunk(value),
         }
-        usage.stop_reason = value
-            .get("stop_reason")
-            .and_then(Value::as_str)
-            .map(str::to_owned);
         usage
     }
 
     /// Apply a streaming `message_start` event.
     fn apply_message_start(&mut self, message: &Value) {
         if let Some(usage) = message.get("usage") {
-            self.apply_usage(usage);
+            self.apply_anthropic_usage(usage);
         }
         if let Some(stop_reason) = message.get("stop_reason").and_then(Value::as_str) {
             self.stop_reason = Some(stop_reason.to_owned());
@@ -133,7 +161,7 @@ impl MessageUsage {
     /// Apply a streaming `message_delta` event.
     fn apply_message_delta(&mut self, value: &Value) {
         if let Some(usage) = value.get("usage") {
-            self.apply_usage(usage);
+            self.apply_anthropic_usage(usage);
         }
         if let Some(stop_reason) = value
             .get("delta")
@@ -143,53 +171,135 @@ impl MessageUsage {
             self.stop_reason = Some(stop_reason.to_owned());
         }
     }
+
+    /// Apply an OpenAI Chat Completions streaming chunk.
+    fn apply_openai_chunk(&mut self, value: &Value) {
+        if let Some(usage) = value.get("usage").filter(|usage| usage.is_object()) {
+            self.apply_openai_usage(usage);
+        }
+        self.apply_openai_choices(value);
+    }
+
+    /// Apply the finish reasons of an OpenAI response or streaming chunk.
+    fn apply_openai_choices(&mut self, value: &Value) {
+        let Some(choices) = value.get("choices").and_then(Value::as_array) else {
+            return;
+        };
+        for choice in choices {
+            if let Some(stop_reason) = choice.get("finish_reason").and_then(Value::as_str) {
+                self.stop_reason = Some(stop_reason.to_owned());
+            }
+        }
+    }
 }
 
-/// Incremental parser of Anthropic SSE usage events.
-#[derive(Default)]
+/// Incremental parser of provider SSE usage events.
 struct UsageParser {
     buffer: Vec<u8>,
+    provider: Provider,
     usage: MessageUsage,
 }
 
 impl UsageParser {
+    fn new(provider: Provider) -> Self {
+        Self {
+            buffer: Vec::new(),
+            provider,
+            usage: MessageUsage::default(),
+        }
+    }
+
     /// Feed a body chunk, consuming complete SSE events.
     fn feed(&mut self, chunk: &[u8]) {
-        self.buffer.extend_from_slice(chunk);
-        while let Some((end, separator)) = event_boundary(&self.buffer) {
-            let event: Vec<u8> = self.buffer.drain(..end + separator).collect();
-            self.process(&event);
-        }
+        let Self {
+            buffer,
+            provider,
+            usage,
+        } = self;
+        buffer.extend_from_slice(chunk);
+        take_complete_events(buffer, |event| {
+            process_usage(*provider, usage, event);
+        });
     }
 
     /// Return the usage parsed so far.
-    fn into_usage(self) -> MessageUsage {
-        self.usage
+    fn take_usage(&mut self) -> MessageUsage {
+        std::mem::take(&mut self.usage)
     }
+}
 
-    fn process(&mut self, event: &[u8]) {
-        let event = String::from_utf8_lossy(event);
-        for line in event.lines() {
-            let Some(data) = line.strip_prefix("data:") else {
-                continue;
-            };
-            // Skip the content delta events, which make up most of the stream.
-            if !data.contains("message_start") && !data.contains("message_delta") {
-                continue;
-            }
-            let Ok(value) = serde_json::from_str::<Value>(data.trim()) else {
-                continue;
-            };
-            match value.get("type").and_then(Value::as_str) {
-                Some("message_start") => {
-                    if let Some(message) = value.get("message") {
-                        self.usage.apply_message_start(message);
-                    }
-                }
-                Some("message_delta") => self.usage.apply_message_delta(&value),
-                _ => {}
-            }
+/// Parse one complete SSE event into `usage`.
+fn process_usage(provider: Provider, usage: &mut MessageUsage, event: &[u8]) {
+    let event = String::from_utf8_lossy(event);
+    match provider {
+        Provider::Anthropic => process_anthropic_usage(usage, &event),
+        Provider::OpenAI => process_openai_usage(usage, &event),
+    }
+}
+
+fn process_anthropic_usage(usage: &mut MessageUsage, event: &str) {
+    for line in event.lines() {
+        let Some(data) = line.strip_prefix("data:") else {
+            continue;
+        };
+        // Skip the content delta events, which make up most of the stream.
+        if !data.contains("message_start") && !data.contains("message_delta") {
+            continue;
         }
+        let Ok(value) = serde_json::from_str::<Value>(data.trim()) else {
+            continue;
+        };
+        match value.get("type").and_then(Value::as_str) {
+            Some("message_start") => {
+                if let Some(message) = value.get("message") {
+                    usage.apply_message_start(message);
+                }
+            }
+            Some("message_delta") => usage.apply_message_delta(&value),
+            _ => {}
+        }
+    }
+}
+
+fn process_openai_usage(usage: &mut MessageUsage, event: &str) {
+    for line in event.lines() {
+        let Some(data) = line.strip_prefix("data:") else {
+            continue;
+        };
+        let data = data.trim();
+        if data.is_empty() || data == "[DONE]" || !openai_chunk_interesting(data) {
+            continue;
+        }
+        let Ok(value) = serde_json::from_str::<Value>(data) else {
+            continue;
+        };
+        usage.apply_openai_chunk(&value);
+    }
+}
+
+/// Whether an OpenAI chunk may carry usage or a non-null finish reason.
+///
+/// Most content chunks contain only null values for both fields, so this
+/// avoids parsing the whole event tree for every streamed token. Content text
+/// that happens to contain the same bytes only causes an extra parse, never a
+/// missed field.
+fn openai_chunk_interesting(data: &str) -> bool {
+    data.contains("\"usage\":{")
+        || data.contains("\"usage\": {")
+        || data.contains("\"finish_reason\":\"")
+        || data.contains("\"finish_reason\": \"")
+}
+
+/// Consume complete SSE events from `buffer`, then remove them.
+fn take_complete_events(buffer: &mut Vec<u8>, mut f: impl FnMut(&[u8])) {
+    let mut consumed = 0;
+    while let Some((end, separator)) = event_boundary(&buffer[consumed..]) {
+        let start = consumed;
+        consumed += end + separator;
+        f(&buffer[start..consumed]);
+    }
+    if consumed > 0 {
+        buffer.drain(..consumed);
     }
 }
 
@@ -208,28 +318,23 @@ fn event_boundary(buffer: &[u8]) -> Option<(usize, usize)> {
 
 /// Forward `request` to its upstream and return the upstream outcome.
 ///
-/// Requests are dispatched by the upstream provider; only the Anthropic
-/// Messages protocol is implemented so far.
+/// The endpoint protocol must match the upstream provider; routing filters the
+/// candidates.
 pub(super) async fn forward(
     sauron: &Sauron,
     global: &GlobalState,
     request: ForwardRequest<'_>,
 ) -> Result<ForwardOutcome, GatewayError> {
-    match request.upstream.provider {
-        Provider::Anthropic => forward_anthropic(sauron, global, request).await,
-        Provider::OpenAI => Err(GatewayError::Upstream(
-            "openai upstream is not supported yet".to_owned(),
-        )),
-    }
+    forward_http(sauron, global, request).await
 }
 
-/// Forward `request` to an Anthropic upstream and return its outcome.
+/// Forward `request` to its upstream.
 ///
-/// The request is sent to `{base_url}/messages` with the upstream API key as a
-/// bearer token, and the request model is replaced by the routed one. The idle
-/// time between chunks and the total request time are bounded by the upstream
-/// `idle_timeout` and `timeout` settings.
-async fn forward_anthropic(
+/// The request is sent to `{base_url}/{request.endpoint}` with the upstream API
+/// key as a bearer token, and the request model is replaced by the routed one.
+/// The idle time between chunks and the total request time are bounded by the
+/// upstream `idle_timeout` and `timeout` settings.
+async fn forward_http(
     sauron: &Sauron,
     global: &GlobalState,
     request: ForwardRequest<'_>,
@@ -237,7 +342,8 @@ async fn forward_anthropic(
     let ForwardRequest {
         upstream,
         model,
-        payload,
+        mut payload,
+        endpoint,
         headers,
         stream,
         log,
@@ -245,6 +351,7 @@ async fn forward_anthropic(
     } = request;
     let client = upstream_client(upstream.idle_timeout, upstream.timeout)
         .map_err(|err| GatewayError::Upstream(error_chain(&err)))?;
+    let hide_usage = prepare_payload(upstream.provider, endpoint, &mut payload, stream);
     let payload = payload_bytes(payload, model);
     let payload_len = payload.len();
     let (sent_tx, sent_rx) = oneshot::channel();
@@ -263,7 +370,7 @@ async fn forward_anthropic(
         }
     }));
     let mut request = client
-        .post(messages_url(&upstream.base_url))
+        .post(endpoint_url(&upstream.base_url, endpoint))
         .header(reqwest::header::CONTENT_TYPE, "application/json")
         .header(reqwest::header::CONTENT_LENGTH, payload_len.to_string())
         .header(
@@ -271,9 +378,9 @@ async fn forward_anthropic(
             format!("Bearer {}", upstream.api_key),
         )
         .body(body);
-    for name in FORWARD_HEADERS {
-        if let Some(value) = headers.get(name) {
-            request = request.header(name, value);
+    for name in forward_headers(upstream.provider) {
+        if let Some(value) = headers.get(*name) {
+            request = request.header(*name, value);
         }
     }
     let send = request.send().await;
@@ -321,6 +428,21 @@ async fn forward_anthropic(
     if stream {
         let first = stream::once(async move { Ok::<_, reqwest::Error>(first) });
         let stream = first.chain(response.bytes_stream());
+        let stream = CompletionStream::new(
+            stream,
+            i32::from(status.as_u16()),
+            sse,
+            upstream.provider,
+            hide_usage,
+            StreamCompletion {
+                session,
+                upstream: upstream.clone(),
+                log: log.clone(),
+                db: sauron.db.conn.clone(),
+                memorydb: global.memorydb.clone(),
+            },
+        );
+        // Log the bytes actually sent to the client, after protocol filtering.
         let body_log = log.body_handle();
         let stream = stream.then(move |item| {
             let body_log = body_log.clone();
@@ -331,18 +453,6 @@ async fn forward_anthropic(
                 item
             }
         });
-        let stream = CompletionStream::new(
-            stream,
-            i32::from(status.as_u16()),
-            sse,
-            StreamCompletion {
-                session,
-                upstream: upstream.clone(),
-                log: log.clone(),
-                db: sauron.db.conn.clone(),
-                memorydb: global.memorydb.clone(),
-            },
-        );
         return Ok(ForwardOutcome::Streaming(builder.streaming(stream)));
     }
 
@@ -359,7 +469,7 @@ async fn forward_anthropic(
         Bytes::from(body)
     };
     let usage = serde_json::from_slice::<Value>(&body)
-        .map(|value| MessageUsage::from_message(&value))
+        .map(|value| MessageUsage::from_message(upstream.provider, &value))
         .unwrap_or_default();
     log.body_response(&body).await;
     Ok(ForwardOutcome::Success {
@@ -376,10 +486,15 @@ async fn forward_anthropic(
 struct CompletionStream<S> {
     inner: Pin<Box<S>>,
     done: bool,
+    /// Upstream body ended or failed; pending client chunks may still remain.
+    upstream_done: bool,
     status_code: i32,
     sse: bool,
+    provider: Provider,
     error: Option<String>,
     usage: UsageParser,
+    filter: Option<UsageEventFilter>,
+    pending: VecDeque<Bytes>,
     completion: StreamCompletion,
 }
 
@@ -393,15 +508,26 @@ struct StreamCompletion {
 }
 
 impl<S> CompletionStream<S> {
-    fn new(inner: S, status_code: i32, sse: bool, completion: StreamCompletion) -> Self {
+    fn new(
+        inner: S,
+        status_code: i32,
+        sse: bool,
+        provider: Provider,
+        hide_usage: bool,
+        completion: StreamCompletion,
+    ) -> Self {
         completion.log.defer_completion();
         Self {
             inner: Box::pin(inner),
             done: false,
+            upstream_done: false,
             status_code,
             sse,
+            provider,
             error: None,
-            usage: UsageParser::default(),
+            usage: UsageParser::new(provider),
+            filter: (sse && hide_usage).then(UsageEventFilter::new),
+            pending: VecDeque::new(),
             completion,
         }
     }
@@ -420,12 +546,13 @@ impl<S> CompletionStream<S> {
         let log = self.completion.log.clone();
         let db = self.completion.db.clone();
         let memorydb = self.completion.memorydb.clone();
-        let usage = std::mem::take(&mut self.usage).into_usage();
+        let usage = self.usage.take_usage();
         drop(tokio::spawn(async move {
             if cache_session
                 && let Some(session) = session
                 && let Err(err) = session::set(
                     &memorydb,
+                    session.provider,
                     session.vkid,
                     &session.session_id,
                     &session.route,
@@ -480,35 +607,59 @@ where
 
     fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         let this = self.get_mut();
+        if let Some(chunk) = this.pending.pop_front() {
+            return Poll::Ready(Some(Ok(chunk)));
+        }
         if this.done {
             return Poll::Ready(None);
         }
-        match this.inner.as_mut().poll_next(cx) {
-            Poll::Ready(Some(Ok(chunk))) => {
-                if this.sse {
-                    this.usage.feed(&chunk);
+        if this.upstream_done {
+            this.complete();
+            return Poll::Ready(None);
+        }
+        loop {
+            match this.inner.as_mut().poll_next(cx) {
+                Poll::Ready(Some(Ok(chunk))) => {
+                    if this.sse {
+                        this.usage.feed(&chunk);
+                    }
+                    if let Some(filter) = this.filter.as_mut() {
+                        filter.push(&chunk, &mut this.pending);
+                        if let Some(chunk) = this.pending.pop_front() {
+                            return Poll::Ready(Some(Ok(chunk)));
+                        }
+                        // The whole chunk was buffered, filtered out, or split
+                        // into events; poll for more data.
+                        continue;
+                    }
+                    return Poll::Ready(Some(Ok(chunk)));
                 }
-                Poll::Ready(Some(Ok(chunk)))
-            }
-            Poll::Ready(Some(Err(err))) => {
-                this.error = Some(error_chain(&err));
-                if this.sse {
-                    // Turn the broken stream into an Anthropic error event so
-                    // the client can tell the reply failed.
-                    let message = this.error.clone().unwrap_or_default();
-                    let event = sse_error_event(&message);
-                    this.completion.log.body_try_response(&event);
+                Poll::Ready(Some(Err(err))) => {
+                    this.error = Some(error_chain(&err));
+                    this.upstream_done = true;
+                    if this.sse {
+                        // Turn the broken stream into a protocol error event
+                        // so the client can tell the reply failed.
+                        let message = this.error.clone().unwrap_or_default();
+                        let event = sse_error_event(this.provider, &message);
+                        return Poll::Ready(Some(Ok(event)));
+                    } else {
+                        return Poll::Ready(Some(Err(err)));
+                    }
+                }
+                Poll::Ready(None) => {
+                    this.upstream_done = true;
+                    if let Some(filter) = this.filter.as_mut() {
+                        filter.finish(&mut this.pending);
+                    }
+                    if let Some(chunk) = this.pending.pop_front() {
+                        return Poll::Ready(Some(Ok(chunk)));
+                    }
                     this.complete();
-                    Poll::Ready(Some(Ok(event)))
-                } else {
-                    Poll::Ready(Some(Err(err)))
+                    return Poll::Ready(None);
                 }
+                Poll::Pending => return Poll::Pending,
             }
-            Poll::Ready(None) => {
-                this.complete();
-                Poll::Ready(None)
-            }
-            Poll::Pending => Poll::Pending,
         }
     }
 
@@ -526,16 +677,160 @@ impl<S> Drop for CompletionStream<S> {
     }
 }
 
-/// Build the Anthropic SSE error event for `message`.
-fn sse_error_event(message: &str) -> Bytes {
-    let data = serde_json::json!({
-        "type": "error",
-        "error": {
-            "type": "api_error",
-            "message": message,
-        },
-    });
-    Bytes::from(format!("event: error\ndata: {data}\n\n"))
+/// Buffer that removes the usage-only SSE chunk that the gateway forced into
+/// an OpenAI stream.
+struct UsageEventFilter {
+    buffer: Vec<u8>,
+}
+
+impl UsageEventFilter {
+    fn new() -> Self {
+        Self { buffer: Vec::new() }
+    }
+
+    /// Append `chunk` and queue the surviving events as one body chunk.
+    fn push(&mut self, chunk: &[u8], out: &mut VecDeque<Bytes>) {
+        self.buffer.extend_from_slice(chunk);
+        let mut output = Vec::new();
+        take_complete_events(&mut self.buffer, |event| {
+            append_usage_filtered(event, &mut output);
+        });
+        if !output.is_empty() {
+            out.push_back(Bytes::from(output));
+        }
+    }
+
+    /// Pass a trailing incomplete event through when the stream ends.
+    fn finish(&mut self, out: &mut VecDeque<Bytes>) {
+        if !self.buffer.is_empty() {
+            out.push_back(Bytes::from(std::mem::take(&mut self.buffer)));
+        }
+    }
+}
+
+/// Append one complete SSE event to `output`, minus gateway-forced usage.
+///
+/// A usage-only chunk (empty `choices`) is dropped entirely. When a provider
+/// attaches `usage` to a content chunk, the field is removed and the event is
+/// re-serialized so the client stream still matches a request that did not ask
+/// for usage. Events with additional SSE fields or unexpected shapes are
+/// forwarded unchanged.
+fn append_usage_filtered(event: &[u8], output: &mut Vec<u8>) {
+    let text = String::from_utf8_lossy(event);
+    let mut data = None;
+    for line in text.lines() {
+        if let Some(value) = line.strip_prefix("data:") {
+            if data.replace(value.trim()).is_some() {
+                // More than one data line: leave the event untouched.
+                output.extend_from_slice(event);
+                return;
+            }
+        } else if !line.trim().is_empty() {
+            // Preserve events that use other SSE fields.
+            output.extend_from_slice(event);
+            return;
+        }
+    }
+    let Some(data) = data else {
+        output.extend_from_slice(event);
+        return;
+    };
+    if data.is_empty()
+        || data == "[DONE]"
+        || !data.contains("\"usage\"")
+        || data.contains("\"usage\":null")
+        || data.contains("\"usage\": null")
+    {
+        output.extend_from_slice(event);
+        return;
+    }
+    let Ok(mut value) = serde_json::from_str::<Value>(data) else {
+        output.extend_from_slice(event);
+        return;
+    };
+    let Some(object) = value.as_object_mut() else {
+        output.extend_from_slice(event);
+        return;
+    };
+    if !object.get("usage").is_some_and(Value::is_object) {
+        output.extend_from_slice(event);
+        return;
+    }
+    let empty_choices = object
+        .get("choices")
+        .and_then(Value::as_array)
+        .is_some_and(|choices| choices.is_empty());
+    if empty_choices {
+        return;
+    }
+    object.remove("usage");
+    let Ok(data) = serde_json::to_vec(&value) else {
+        output.extend_from_slice(event);
+        return;
+    };
+    output.extend_from_slice(b"data: ");
+    output.extend_from_slice(&data);
+    output.extend_from_slice(b"\n\n");
+}
+
+/// Client headers forwarded to `provider`.
+///
+/// Account identity headers such as `openai-organization` are deliberately not
+/// forwarded: the upstream is always authenticated with its own key.
+fn forward_headers(provider: Provider) -> &'static [&'static str] {
+    match provider {
+        Provider::Anthropic => &["anthropic-version", "anthropic-beta"],
+        Provider::OpenAI => &[],
+    }
+}
+
+/// Adjust a client payload before forwarding it to `provider`'s `endpoint`.
+///
+/// OpenAI Chat Completions streaming usage is only returned when the request
+/// asks for it, so force `stream_options.include_usage` to keep request-log
+/// tokens for streams. Other stream options are preserved; malformed
+/// non-object values are left for the upstream to reject.
+///
+/// Returns whether the gateway added the option on the client's behalf; the
+/// streaming response then hides the extra usage again.
+fn prepare_payload(provider: Provider, endpoint: &str, payload: &mut Value, stream: bool) -> bool {
+    if provider != Provider::OpenAI || endpoint != "chat/completions" || !stream {
+        return false;
+    }
+    let Some(object) = payload.as_object_mut() else {
+        return false;
+    };
+    match object.get_mut("stream_options") {
+        None | Some(Value::Null) => {
+            object.insert(
+                "stream_options".to_owned(),
+                serde_json::json!({"include_usage": true}),
+            );
+            true
+        }
+        Some(Value::Object(options)) => {
+            if options.get("include_usage").and_then(Value::as_bool) == Some(true) {
+                return false;
+            }
+            options.insert("include_usage".to_owned(), Value::Bool(true));
+            true
+        }
+        Some(_) => false,
+    }
+}
+
+/// Build the SSE error event of `provider` for `message`.
+fn sse_error_event(provider: Provider, message: &str) -> Bytes {
+    let body = error_protocol(provider).body(&GatewayError::Upstream(message.to_owned()));
+    let prefix: &[u8] = match provider {
+        Provider::Anthropic => b"event: error\ndata: ",
+        Provider::OpenAI => b"data: ",
+    };
+    let mut event = Vec::with_capacity(prefix.len() + body.len() + 2);
+    event.extend_from_slice(prefix);
+    event.extend_from_slice(&body);
+    event.extend_from_slice(b"\n\n");
+    Bytes::from(event)
 }
 
 /// URL of the Messages endpoint of `base_url`.
@@ -543,7 +838,15 @@ fn sse_error_event(message: &str) -> Bytes {
 /// The base URL is only normalized by trimming trailing `/`; whether the API
 /// prefix (`/v1`) is part of it is up to the configured upstream.
 pub(crate) fn messages_url(base_url: &str) -> String {
-    format!("{}/messages", base_url.trim_end_matches('/'))
+    endpoint_url(base_url, "messages")
+}
+
+/// URL of `endpoint` under `base_url`.
+///
+/// The base URL is only normalized by trimming trailing `/`; whether the API
+/// prefix (`/v1`) is part of it is up to the configured upstream.
+fn endpoint_url(base_url: &str, endpoint: &str) -> String {
+    format!("{}/{}", base_url.trim_end_matches('/'), endpoint)
 }
 
 /// Build an HTTP client bounded by the upstream `idle_timeout` and `timeout`.
@@ -662,15 +965,19 @@ async fn mark_outputting(sauron: &Sauron, global: &GlobalState, log: &RequestLog
 
 #[cfg(test)]
 mod tests {
+    use std::collections::VecDeque;
+
     use actix_cloud::actix_web::{
         http::{StatusCode, header},
         web::Bytes,
     };
 
     use super::{
-        MessageUsage, UsageParser, error_chain, messages_url, payload_bytes, response_builder,
-        sse_error_event,
+        MessageUsage, UsageEventFilter, UsageParser, append_usage_filtered, endpoint_url,
+        error_chain, forward_headers, messages_url, payload_bytes, prepare_payload,
+        response_builder, sse_error_event,
     };
+    use crate::core::entity::upstream_llms::Provider;
 
     #[test]
     fn forwards_to_the_messages_endpoint() {
@@ -702,12 +1009,152 @@ mod tests {
     }
 
     #[test]
+    fn builds_upstream_endpoints() {
+        let cases = [
+            (
+                "chat/completions",
+                "https://api.openai.com",
+                "https://api.openai.com/chat/completions",
+            ),
+            (
+                "chat/completions",
+                "https://api.openai.com/",
+                "https://api.openai.com/chat/completions",
+            ),
+            (
+                "chat/completions",
+                "https://api.openai.com/v1",
+                "https://api.openai.com/v1/chat/completions",
+            ),
+            (
+                "messages",
+                "https://api.anthropic.com/v1",
+                "https://api.anthropic.com/v1/messages",
+            ),
+        ];
+        for (endpoint, base_url, expected) in cases {
+            assert_eq!(endpoint_url(base_url, endpoint), expected, "{base_url}");
+        }
+    }
+
+    #[test]
     fn payload_rewrites_model() {
         let body = serde_json::json!({"model": "client-model", "max_tokens": 8});
         let payload: serde_json::Value =
             serde_json::from_slice(&payload_bytes(body, "upstream-model")).unwrap();
         assert_eq!(payload["model"], "upstream-model");
         assert_eq!(payload["max_tokens"], 8);
+    }
+
+    #[test]
+    fn openai_chat_streams_force_include_usage() {
+        let mut payload = serde_json::json!({"model": "m", "stream": true});
+        assert!(prepare_payload(
+            Provider::OpenAI,
+            "chat/completions",
+            &mut payload,
+            true
+        ));
+        assert_eq!(
+            payload["stream_options"],
+            serde_json::json!({"include_usage": true})
+        );
+
+        let mut payload = serde_json::json!({
+            "model": "m",
+            "stream": true,
+            "stream_options": {"include_usage": false, "include_obfuscation": true}
+        });
+        assert!(prepare_payload(
+            Provider::OpenAI,
+            "chat/completions",
+            &mut payload,
+            true
+        ));
+        assert_eq!(
+            payload["stream_options"],
+            serde_json::json!({"include_usage": true, "include_obfuscation": true})
+        );
+
+        let mut payload = serde_json::json!({"model": "m", "stream": true, "stream_options": null});
+        assert!(prepare_payload(
+            Provider::OpenAI,
+            "chat/completions",
+            &mut payload,
+            true
+        ));
+        assert_eq!(
+            payload["stream_options"],
+            serde_json::json!({"include_usage": true})
+        );
+    }
+
+    #[test]
+    fn client_requested_usage_is_not_hidden_or_rewritten() {
+        let mut payload = serde_json::json!({
+            "model": "m",
+            "stream": true,
+            "stream_options": {"include_usage": true}
+        });
+        assert!(!prepare_payload(
+            Provider::OpenAI,
+            "chat/completions",
+            &mut payload,
+            true
+        ));
+        assert_eq!(
+            payload["stream_options"],
+            serde_json::json!({"include_usage": true})
+        );
+    }
+
+    #[test]
+    fn payload_preparation_leaves_other_cases_untouched() {
+        let mut payload = serde_json::json!({"model": "m", "stream": true});
+        assert!(!prepare_payload(
+            Provider::OpenAI,
+            "chat/completions",
+            &mut payload,
+            false
+        ));
+        assert!(payload.get("stream_options").is_none());
+
+        let mut payload = serde_json::json!({"model": "m", "stream": true});
+        assert!(!prepare_payload(
+            Provider::Anthropic,
+            "messages",
+            &mut payload,
+            true
+        ));
+        assert!(payload.get("stream_options").is_none());
+
+        let mut payload = serde_json::json!({"model": "m", "stream": true});
+        assert!(!prepare_payload(
+            Provider::OpenAI,
+            "responses",
+            &mut payload,
+            true
+        ));
+        assert!(payload.get("stream_options").is_none());
+
+        let mut payload =
+            serde_json::json!({"model": "m", "stream": true, "stream_options": "bad"});
+        assert!(!prepare_payload(
+            Provider::OpenAI,
+            "chat/completions",
+            &mut payload,
+            true
+        ));
+        assert_eq!(payload["stream_options"], "bad");
+    }
+
+    #[test]
+    fn forwards_protocol_headers() {
+        assert_eq!(
+            forward_headers(Provider::Anthropic),
+            ["anthropic-version", "anthropic-beta"]
+        );
+        assert!(forward_headers(Provider::OpenAI).is_empty());
     }
 
     #[test]
@@ -721,7 +1168,7 @@ mod tests {
                 "cache_read_input_tokens": 5,
             },
         });
-        let usage = MessageUsage::from_message(&value);
+        let usage = MessageUsage::from_message(Provider::Anthropic, &value);
         assert_eq!(usage.stop_reason.as_deref(), Some("end_turn"));
         assert_eq!(usage.input_tokens, Some(12));
         assert_eq!(usage.output_tokens, Some(34));
@@ -729,8 +1176,27 @@ mod tests {
     }
 
     #[test]
+    fn extracts_usage_from_buffered_openai_completion() {
+        let value = serde_json::json!({
+            "object": "chat.completion",
+            "choices": [{"index": 0, "finish_reason": "stop"}],
+            "usage": {
+                "prompt_tokens": 12,
+                "completion_tokens": 34,
+                "total_tokens": 46,
+                "prompt_tokens_details": {"cached_tokens": 5},
+            },
+        });
+        let usage = MessageUsage::from_message(Provider::OpenAI, &value);
+        assert_eq!(usage.stop_reason.as_deref(), Some("stop"));
+        assert_eq!(usage.input_tokens, Some(12));
+        assert_eq!(usage.output_tokens, Some(34));
+        assert_eq!(usage.cached_tokens, Some(5));
+    }
+
+    #[test]
     fn parses_usage_from_stream_events() {
-        let mut parser = UsageParser::default();
+        let mut parser = UsageParser::new(Provider::Anthropic);
         parser.feed(
             b"event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\
               \"usage\":{\"input_tokens\":7,\"cache_read_input_tokens\":2}}}\n\n",
@@ -742,11 +1208,94 @@ mod tests {
         );
         parser.feed(b"ge\":{\"output_tokens\":9}}\n\n");
 
-        let usage = parser.into_usage();
+        let usage = parser.take_usage();
         assert_eq!(usage.stop_reason.as_deref(), Some("max_tokens"));
         assert_eq!(usage.input_tokens, Some(7));
         assert_eq!(usage.output_tokens, Some(9));
         assert_eq!(usage.cached_tokens, Some(2));
+    }
+
+    #[test]
+    fn parses_usage_from_openai_stream_events() {
+        let mut parser = UsageParser::new(Provider::OpenAI);
+        // A content chunk followed by the final usage-only chunk split across
+        // two feeds, then the terminator.
+        parser.feed(
+            b"data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hi\"},\
+              \"finish_reason\":null}],\"usage\":null}\n\n",
+        );
+        parser.feed(b"data: {\"choices\":[],\"usage\":{\"prompt_tokens\":7,");
+        parser
+            .feed(b"\"completion_tokens\":9,\"prompt_tokens_details\":{\"cached_tokens\":2}}}\n\n");
+        parser.feed(b"data: [DONE]\n\n");
+
+        let usage = parser.take_usage();
+        assert_eq!(usage.input_tokens, Some(7));
+        assert_eq!(usage.output_tokens, Some(9));
+        assert_eq!(usage.cached_tokens, Some(2));
+        assert_eq!(usage.stop_reason, None);
+    }
+
+    #[test]
+    fn parses_openai_finish_reason_from_a_content_chunk() {
+        let mut parser = UsageParser::new(Provider::OpenAI);
+        parser.feed(
+            b"data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}],\
+              \"usage\":null}\n\n",
+        );
+        assert_eq!(
+            parser.take_usage().stop_reason.as_deref(),
+            Some("tool_calls")
+        );
+    }
+
+    #[test]
+    fn filters_usage_only_openai_events() {
+        let usage =
+            b"data: {\"choices\":[],\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":2}}\n\n";
+        let content = b"data: {\"choices\":[{\"delta\":{\"content\":\"hi\"},\
+                        \"finish_reason\":null}],\"usage\":null}\n\n";
+        let mut filter = UsageEventFilter::new();
+        let mut out = VecDeque::new();
+
+        // Split the usage event across two chunks.
+        filter.push(&usage[..20], &mut out);
+        filter.push(&usage[20..], &mut out);
+        assert!(out.is_empty());
+
+        filter.push(content, &mut out);
+        filter.push(b"data: [DONE]\n\n", &mut out);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out.pop_front().unwrap(), Bytes::from_static(content));
+        assert_eq!(
+            out.pop_front().unwrap(),
+            Bytes::from_static(b"data: [DONE]\n\n")
+        );
+    }
+
+    #[test]
+    fn strips_usage_from_content_chunks() {
+        let event = b"data: {\"choices\":[{\"finish_reason\":\"stop\"}],\
+                      \"usage\":{\"prompt_tokens\":1}}\n\n";
+        let mut filtered = Vec::new();
+        append_usage_filtered(event, &mut filtered);
+        let text = std::str::from_utf8(&filtered).unwrap();
+        let data = text
+            .strip_prefix("data: ")
+            .unwrap()
+            .strip_suffix("\n\n")
+            .unwrap();
+        let value: serde_json::Value = serde_json::from_str(data).unwrap();
+        assert_eq!(value["choices"][0]["finish_reason"], "stop");
+        assert!(value.get("usage").is_none());
+    }
+
+    #[test]
+    fn keeps_events_with_other_sse_fields_unchanged() {
+        let event = b"event: message\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":1}}\n\n";
+        let mut filtered = Vec::new();
+        append_usage_filtered(event, &mut filtered);
+        assert_eq!(filtered, event.to_vec());
     }
 
     #[test]
@@ -785,7 +1334,7 @@ mod tests {
 
     #[test]
     fn renders_an_anthropic_sse_error_event() {
-        let event = sse_error_event("boom");
+        let event = sse_error_event(Provider::Anthropic, "boom");
         let text = std::str::from_utf8(&event).unwrap();
         let data = text
             .strip_prefix("event: error\ndata: ")
@@ -796,5 +1345,20 @@ mod tests {
         assert_eq!(value["type"], "error");
         assert_eq!(value["error"]["type"], "api_error");
         assert_eq!(value["error"]["message"], "boom");
+    }
+
+    #[test]
+    fn renders_an_openai_sse_error_event() {
+        let event = sse_error_event(Provider::OpenAI, "boom");
+        let text = std::str::from_utf8(&event).unwrap();
+        let data = text
+            .strip_prefix("data: ")
+            .unwrap()
+            .strip_suffix("\n\n")
+            .unwrap();
+        let value: serde_json::Value = serde_json::from_str(data).unwrap();
+        assert_eq!(value["error"]["type"], "api_error");
+        assert_eq!(value["error"]["message"], "boom");
+        assert_eq!(value["error"]["param"], serde_json::Value::Null);
     }
 }

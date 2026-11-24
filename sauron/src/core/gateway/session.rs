@@ -6,7 +6,10 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::core::{cache, entity::router_policies};
+use crate::core::{
+    cache,
+    entity::{router_policies, upstream_llms::Provider},
+};
 
 /// Header names carrying a session id, in precedence order.
 const SESSION_HEADERS: &[&str] = &[
@@ -75,9 +78,10 @@ pub(super) fn extract_session_id(headers: &HeaderMap) -> Option<String> {
     (!session_id.is_empty()).then(|| session_id.to_owned())
 }
 
-fn cache_key(vkid: HyUuid, session_id: &str) -> String {
+fn cache_key(provider: Provider, vkid: HyUuid, session_id: &str) -> String {
     format!(
-        "route:session:{}:{}",
+        "route:session:{}:{}:{}",
+        provider.as_str(),
         vkid,
         hex::encode(Sha256::digest(session_id.as_bytes()))
     )
@@ -86,11 +90,12 @@ fn cache_key(vkid: HyUuid, session_id: &str) -> String {
 /// Read a session route and refresh its TTL.
 pub(super) async fn get(
     memorydb: &Arc<dyn MemoryDB>,
+    provider: Provider,
     vkid: HyUuid,
     session_id: &str,
     ttl: Duration,
 ) -> Result<Option<SessionRoute>> {
-    let key = cache_key(vkid, session_id);
+    let key = cache_key(provider, vkid, session_id);
     let Some(value) = memorydb.get_ex(&key, &ttl).await? else {
         return Ok(None);
     };
@@ -106,21 +111,29 @@ pub(super) async fn get(
 /// Store a session route with `ttl`.
 pub(super) async fn set(
     memorydb: &Arc<dyn MemoryDB>,
+    provider: Provider,
     vkid: HyUuid,
     session_id: &str,
     route: &SessionRoute,
     ttl: Duration,
 ) -> Result<()> {
-    cache::set_json_ex(memorydb, &cache_key(vkid, session_id), route, &ttl).await
+    cache::set_json_ex(
+        memorydb,
+        &cache_key(provider, vkid, session_id),
+        route,
+        &ttl,
+    )
+    .await
 }
 
 /// Drop a stale session route.
 pub(super) async fn delete(
     memorydb: &Arc<dyn MemoryDB>,
+    provider: Provider,
     vkid: HyUuid,
     session_id: &str,
 ) -> Result<()> {
-    cache::delete(memorydb, &cache_key(vkid, session_id)).await
+    cache::delete(memorydb, &cache_key(provider, vkid, session_id)).await
 }
 
 #[cfg(test)]
@@ -170,8 +183,20 @@ mod tests {
     fn cache_key_is_scoped() {
         let a = HyUuid::new();
         let b = HyUuid::new();
-        assert_ne!(cache_key(a, "session"), cache_key(b, "session"));
-        assert_ne!(cache_key(a, "session"), cache_key(a, "other"));
+        let anthropic = Provider::Anthropic;
+        let openai = Provider::OpenAI;
+        assert_ne!(
+            cache_key(anthropic, a, "session"),
+            cache_key(anthropic, b, "session")
+        );
+        assert_ne!(
+            cache_key(anthropic, a, "session"),
+            cache_key(anthropic, a, "other")
+        );
+        assert_ne!(
+            cache_key(anthropic, a, "session"),
+            cache_key(openai, a, "session")
+        );
     }
 
     #[test]

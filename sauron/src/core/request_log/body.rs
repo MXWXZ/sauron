@@ -107,13 +107,6 @@ impl BodyLogHandle {
     pub(crate) async fn finish(&self) {
         let _ = self.tx.send(BodyEvent::Finish).await;
     }
-
-    /// Best-effort response append for synchronous stream paths.
-    pub(crate) fn try_response(&self, body: &Bytes) {
-        if !body.is_empty() {
-            let _ = self.tx.try_send(BodyEvent::Response(body.clone()));
-        }
-    }
 }
 
 /// Spawn the body writer for `log_id`.

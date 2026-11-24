@@ -37,6 +37,11 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import {
   formatDateTimeSeconds,
   formatInteger,
   formatLatency,
@@ -69,6 +74,12 @@ import {
   TimeRangeFilter,
 } from "./filters.tsx"
 import { RequestLogDetailDialog } from "./detail-dialog.tsx"
+import {
+  ENDPOINT_MAX_CHARS,
+  endpointLabel,
+  stripProviderPrefix,
+  truncateText,
+} from "./path.ts"
 import {
   getRouterPolicies,
   routerPoliciesQueryKey,
@@ -162,17 +173,27 @@ function logTone(log: RequestLogData): LogTone {
 
 /**
  * Provider and endpoint badges derived from the gateway path, e.g.
- * `/anthropic/v1/messages` → anthropic + messages.
+ * `/anthropic/v1/messages` → anthropic + messages. The endpoint drops the
+ * provider prefix, shortens known paths (`chat/completions` → `chat`), is
+ * capped at `ENDPOINT_MAX_CHARS`, and shows the full remainder in a tooltip.
  */
 function PathTags({ path }: { path: string }) {
   const segments = path.split("/").filter(Boolean)
   const provider = segments[0]
-  const endpoint =
-    segments.length > 1 ? segments[segments.length - 1] : undefined
+  const endpoint = stripProviderPrefix(path)
   return (
     <span className="flex flex-col items-center gap-1">
       {provider && <Badge variant={providerTone(provider)}>{provider}</Badge>}
-      {endpoint && <Badge variant="secondary">{endpoint}</Badge>}
+      {endpoint && (
+        <Tooltip>
+          <TooltipTrigger render={<Badge variant="secondary" />}>
+            {truncateText(endpointLabel(endpoint), ENDPOINT_MAX_CHARS)}
+          </TooltipTrigger>
+          <TooltipContent className="max-w-md break-all">
+            {endpoint}
+          </TooltipContent>
+        </Tooltip>
+      )}
     </span>
   )
 }

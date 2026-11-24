@@ -142,13 +142,6 @@ impl RequestLogContext {
         }
     }
 
-    /// Best-effort response append for synchronous stream paths.
-    pub(crate) fn body_try_response(&self, body: &Bytes) {
-        if let Some(body_log) = &self.body {
-            body_log.try_response(body);
-        }
-    }
-
     /// Flush the body writer. Idempotent.
     pub(crate) async fn body_finish(&self) {
         if let Some(body_log) = &self.body {
@@ -334,7 +327,7 @@ impl Drop for CompletionGuard {
 
 /// Read the body logging configuration for this request.
 ///
-/// Only messages requests (the gateway's only POST routes) are captured.
+/// Only gateway POST requests are captured.
 /// Settings failures only disable body logging; they never fail the request.
 async fn body_logging_config(
     req: &ServiceRequest,

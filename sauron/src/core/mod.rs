@@ -319,6 +319,11 @@ pub fn new_gateway_api() -> Vec<Router> {
     push_gateway_routes(&mut routers, &user, "/anthropic", "messages", || {
         web::post().to(gateway::api::anthropic_messages)
     });
+    push_gateway_routes(&mut routers, &user, "/openai", "chat/completions", || {
+        web::post().to(gateway::api::openai_chat_completions)
+    });
+    push_gateway_fallback(&mut routers, &user, "/openai");
+    push_gateway_fallback(&mut routers, &user, "/anthropic");
     routers
 }
 
@@ -336,19 +341,53 @@ fn push_gateway_routes<F>(
         format!("{prefix}/{suffix}"),
         format!("{prefix}/v1/{suffix}"),
     ] {
-        routers.push(Router {
+        push_gateway_router(routers, checker, path, route());
+    }
+}
+
+/// Register one gateway router with the shared request-log middleware.
+fn push_gateway_router(
+    routers: &mut Vec<Router>,
+    checker: &Option<Rc<dyn Checker>>,
+    path: String,
+    route: Route,
+) {
+    routers.push(Router {
+        path,
+        route: route.wrap(from_fn(gateway::log_request)),
+        checker: checker.clone(),
+    });
+}
+
+/// Register authenticated request-logging fallbacks for unmatched paths
+/// under `prefix`.
+///
+/// Only requests that pass the user checker reach the handler, so every 404
+/// produced here has a virtual key and can be recorded.
+fn push_gateway_fallback(
+    routers: &mut Vec<Router>,
+    checker: &Option<Rc<dyn Checker>>,
+    prefix: &str,
+) {
+    for path in [prefix.to_owned(), format!("{prefix}/{{tail:.*}}")] {
+        push_gateway_router(
+            routers,
+            checker,
             path,
-            route: route().wrap(from_fn(gateway::log_request)),
-            checker: checker.clone(),
-        });
+            web::to(gateway::api::gateway_not_found),
+        );
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use actix_cloud::tokio;
     use sea_orm::sea_query::{Alias, ExprTrait, PostgresQueryBuilder, Query, SimpleExpr};
 
-    use super::{ilike_query, ilike_term, json_key_term_expr, parse_query, validate_model_schema};
+    use super::{
+        ilike_query, ilike_term, json_key_term_expr, new_gateway_api, parse_query,
+        validate_model_schema,
+    };
     use crate::core::entity::{ModelSchema, ModelSchemas, upstream_llms, virtual_keys};
 
     /// Expression matching `virtual_keys.name` for `value`.
@@ -537,5 +576,38 @@ mod tests {
         assert!(validate_model_schema(&schemas("m", "m")).is_ok());
         let err = validate_model_schema(&schemas("m", "other")).unwrap_err();
         assert_eq!(err.code, "model_schema_id_mismatch");
+    }
+
+    #[test]
+    fn gateway_registers_authenticated_fallbacks_after_known_routes() {
+        let routers = new_gateway_api();
+        let position = |path: &str| {
+            routers
+                .iter()
+                .position(|router| router.path == path)
+                .unwrap_or_else(|| panic!("missing route {path}"))
+        };
+        let last_known = position("/openai/v1/chat/completions");
+        for path in [
+            "/openai",
+            "/openai/{tail:.*}",
+            "/anthropic",
+            "/anthropic/{tail:.*}",
+        ] {
+            let index = position(path);
+            assert!(index > last_known, "{path} is registered too early");
+            assert!(
+                routers[index].checker.is_some(),
+                "{path} is unauthenticated"
+            );
+        }
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn gateway_fallback_returns_404() {
+        use actix_cloud::actix_web::http::StatusCode;
+
+        let response = super::gateway::api::gateway_not_found().await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 }

@@ -3,7 +3,7 @@
 use std::fmt;
 
 use actix_cloud::{
-    actix_web::{HttpRequest, HttpResponse, http::StatusCode, web::Bytes},
+    actix_web::{HttpRequest, HttpResponse, HttpResponseBuilder, http::StatusCode, web::Bytes},
     state::GlobalState,
     tracing::warn,
 };
@@ -12,6 +12,7 @@ use serde::Serialize;
 use crate::{
     api::{Request, Sauron},
     core::{
+        entity::upstream_llms::Provider,
         gateway::logging::RequestLogContext,
         request_log::{CompletedLog, service::RequestLogService},
     },
@@ -47,7 +48,9 @@ impl fmt::Display for GatewayError {
 /// Wire format of gateway errors for one provider protocol.
 pub(super) trait ErrorProtocol {
     /// HTTP status code of `error`.
-    fn status(&self, error: &GatewayError) -> StatusCode;
+    fn status(&self, error: &GatewayError) -> StatusCode {
+        gateway_status(error)
+    }
 
     /// Render the provider-specific response body in `error`.
     fn body(&self, error: &GatewayError) -> Bytes;
@@ -60,6 +63,29 @@ pub(super) trait ErrorProtocol {
         req: &HttpRequest,
         request: &Request,
     ) -> HttpResponse;
+}
+
+/// HTTP status code shared by the supported protocols.
+fn gateway_status(error: &GatewayError) -> StatusCode {
+    match error {
+        GatewayError::InvalidRequest(_) => StatusCode::BAD_REQUEST,
+        GatewayError::ModelNotFound(_) => StatusCode::NOT_FOUND,
+        GatewayError::ModelForbidden(_) => StatusCode::FORBIDDEN,
+        GatewayError::Upstream(_) => StatusCode::BAD_GATEWAY,
+    }
+}
+
+/// Build an error response with the shared trace-id header.
+fn error_response(
+    status: StatusCode,
+    request: &Request,
+    request_id_header: &'static str,
+) -> HttpResponseBuilder {
+    let mut response = HttpResponse::build(status);
+    if !request.extension.trace_id.is_empty() {
+        response.insert_header((request_id_header, request.extension.trace_id.as_str()));
+    }
+    response
 }
 
 /// Complete `log` with `error` and render the error response.
@@ -131,15 +157,6 @@ fn anthropic_kind(error: &GatewayError) -> &'static str {
 pub(super) struct AnthropicError;
 
 impl ErrorProtocol for AnthropicError {
-    fn status(&self, error: &GatewayError) -> StatusCode {
-        match error {
-            GatewayError::InvalidRequest(_) => StatusCode::BAD_REQUEST,
-            GatewayError::ModelNotFound(_) => StatusCode::NOT_FOUND,
-            GatewayError::ModelForbidden(_) => StatusCode::FORBIDDEN,
-            GatewayError::Upstream(_) => StatusCode::BAD_GATEWAY,
-        }
-    }
-
     fn body(&self, error: &GatewayError) -> Bytes {
         let envelope = ErrorEnvelope {
             r#type: "error",
@@ -158,10 +175,7 @@ impl ErrorProtocol for AnthropicError {
         req: &HttpRequest,
         request: &Request,
     ) -> HttpResponse {
-        let mut response = HttpResponse::build(self.status(error));
-        if !request.extension.trace_id.is_empty() {
-            response.insert_header(("request-id", request.extension.trace_id.as_str()));
-        }
+        let mut response = error_response(self.status(error), request, "request-id");
         if let Some(version) = req
             .headers()
             .get("anthropic-version")
@@ -173,12 +187,84 @@ impl ErrorProtocol for AnthropicError {
     }
 }
 
+/// OpenAI-style error envelope.
+#[derive(Serialize)]
+struct OpenAiErrorEnvelope {
+    error: OpenAiErrorDetail,
+}
+
+/// Body of an [`OpenAiErrorEnvelope`].
+#[derive(Serialize)]
+struct OpenAiErrorDetail {
+    message: String,
+    r#type: &'static str,
+    param: Option<&'static str>,
+    code: Option<&'static str>,
+}
+
+/// Message of `error` in OpenAI's format.
+fn openai_message(error: &GatewayError) -> String {
+    match error {
+        GatewayError::Upstream(message) => message.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// OpenAI error type and code of `error`.
+fn openai_kind(error: &GatewayError) -> (&'static str, Option<&'static str>) {
+    match error {
+        GatewayError::InvalidRequest(_) => ("invalid_request_error", None),
+        GatewayError::ModelNotFound(_) => ("invalid_request_error", Some("model_not_found")),
+        GatewayError::ModelForbidden(_) => ("permission_error", None),
+        GatewayError::Upstream(_) => ("api_error", None),
+    }
+}
+
+/// OpenAI error protocol.
+pub(super) struct OpenAiError;
+
+impl ErrorProtocol for OpenAiError {
+    fn body(&self, error: &GatewayError) -> Bytes {
+        let (r#type, code) = openai_kind(error);
+        let envelope = OpenAiErrorEnvelope {
+            error: OpenAiErrorDetail {
+                message: openai_message(error),
+                r#type,
+                param: None,
+                code,
+            },
+        };
+        Bytes::from(serde_json::to_vec(&envelope).expect("error envelope serializes"))
+    }
+
+    fn response(
+        &self,
+        error: &GatewayError,
+        body: Bytes,
+        _req: &HttpRequest,
+        request: &Request,
+    ) -> HttpResponse {
+        error_response(self.status(error), request, "x-request-id")
+            .content_type("application/json")
+            .body(body)
+    }
+}
+
+/// Error envelope used by `provider`.
+pub(super) fn error_protocol(provider: Provider) -> &'static dyn ErrorProtocol {
+    match provider {
+        Provider::Anthropic => &AnthropicError,
+        Provider::OpenAI => &OpenAiError,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use actix_cloud::actix_web::http::StatusCode;
 
     use super::{
-        AnthropicError, ErrorDetail, ErrorEnvelope, ErrorProtocol, GatewayError, anthropic_message,
+        AnthropicError, ErrorDetail, ErrorEnvelope, ErrorProtocol, GatewayError, OpenAiError,
+        OpenAiErrorDetail, OpenAiErrorEnvelope, anthropic_message, openai_message,
     };
 
     #[test]
@@ -255,6 +341,71 @@ mod tests {
                 "error": {
                     "type": "not_found_error",
                     "message": "model: claude-nonexistent",
+                }
+            })
+        );
+    }
+
+    #[test]
+    fn openai_status_maps_errors() {
+        let protocol = OpenAiError;
+        assert_eq!(
+            protocol.status(&GatewayError::InvalidRequest("bad".to_owned())),
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            protocol.status(&GatewayError::ModelNotFound("gpt-x".to_owned())),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            protocol.status(&GatewayError::ModelForbidden("gpt-x".to_owned())),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            protocol.status(&GatewayError::Upstream("timed out".to_owned())),
+            StatusCode::BAD_GATEWAY
+        );
+    }
+
+    #[test]
+    fn openai_messages_use_provider_conventions() {
+        assert_eq!(
+            openai_message(&GatewayError::InvalidRequest("bad".to_owned())),
+            "bad"
+        );
+        assert_eq!(
+            openai_message(&GatewayError::ModelNotFound("gpt-x".to_owned())),
+            "model not found: gpt-x"
+        );
+        assert_eq!(
+            openai_message(&GatewayError::ModelForbidden("gpt-x".to_owned())),
+            "model forbidden: gpt-x"
+        );
+        assert_eq!(
+            openai_message(&GatewayError::Upstream("timed out".to_owned())),
+            "timed out"
+        );
+    }
+
+    #[test]
+    fn openai_error_envelope_has_provider_shape() {
+        let value = serde_json::to_value(OpenAiErrorEnvelope {
+            error: OpenAiErrorDetail {
+                message: "model not found: gpt-x".to_owned(),
+                r#type: "invalid_request_error",
+                param: None,
+                code: Some("model_not_found"),
+            },
+        })
+        .unwrap();
+        assert_eq!(
+            value,
+            serde_json::json!({
+                "error": {
+                    "message": "model not found: gpt-x",
+                    "type": "invalid_request_error",
+                    "param": null,
+                    "code": "model_not_found",
                 }
             })
         );

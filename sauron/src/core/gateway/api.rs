@@ -16,9 +16,12 @@ use serde_json::Value;
 use crate::{
     api::{Request, Sauron},
     core::{
-        entity::{router_policies, upstream_llms},
+        entity::{
+            router_policies,
+            upstream_llms::{self, Provider},
+        },
         gateway::{
-            error::{AnthropicError, GatewayError, complete_error},
+            error::{GatewayError, complete_error, error_protocol},
             logging::{self, RequestLogContext},
             models::{ModelList, collect_models},
             policy::{
@@ -32,6 +35,15 @@ use crate::{
         setting::{REQUEST_SESSION_TTL, service::SettingService},
     },
 };
+
+/// Fallback for unknown paths under the gateway provider prefixes.
+///
+/// Registered behind the user checker and the request log middleware, so only
+/// authenticated gateway requests are logged. Returns a standard empty 404;
+/// the middleware records its status code.
+pub(crate) async fn gateway_not_found() -> HttpResponse {
+    HttpResponse::NotFound().finish()
+}
 
 /// Handler of `GET /openai/models` and `GET /anthropic/models`.
 ///
@@ -76,7 +88,56 @@ enum RouteOutcome {
     Unavailable,
 }
 
-/// Handler of `POST /anthropic/v1/messages`.
+/// Inputs of [`resolve_route`].
+struct RouteQuery<'a> {
+    vkid: HyUuid,
+    model: &'a str,
+    headers: &'a HashMap<String, String>,
+    session_id: Option<&'a str>,
+    session_ttl: Option<Duration>,
+}
+
+/// Handler of `POST /anthropic/messages`.
+pub(crate) async fn anthropic_messages(
+    req: HttpRequest,
+    request: ReqData<Request>,
+    sauron: Data<Sauron>,
+    global: Data<GlobalState>,
+    body: Bytes,
+) -> RspResult<HttpResponse> {
+    gateway_messages(
+        Provider::Anthropic,
+        "messages",
+        req,
+        request,
+        sauron,
+        global,
+        body,
+    )
+    .await
+}
+
+/// Handler of `POST /openai/chat/completions`.
+pub(crate) async fn openai_chat_completions(
+    req: HttpRequest,
+    request: ReqData<Request>,
+    sauron: Data<Sauron>,
+    global: Data<GlobalState>,
+    body: Bytes,
+) -> RspResult<HttpResponse> {
+    gateway_messages(
+        Provider::OpenAI,
+        "chat/completions",
+        req,
+        request,
+        sauron,
+        global,
+        body,
+    )
+    .await
+}
+
+/// Shared chat-completions handler for `provider`.
 ///
 /// Parses the requested model and resolves the upstream route candidates
 /// (session cache first, then the router policies). Each candidate is logged,
@@ -85,7 +146,9 @@ enum RouteOutcome {
 /// retried with a child request log. The route that answered successfully is
 /// cached in the session; when every candidate fails, the last response is
 /// returned.
-pub(crate) async fn anthropic_messages(
+async fn gateway_messages(
+    provider: Provider,
+    endpoint: &'static str,
     req: HttpRequest,
     request: ReqData<Request>,
     sauron: Data<Sauron>,
@@ -97,12 +160,13 @@ pub(crate) async fn anthropic_messages(
         .get::<RequestLogContext>()
         .cloned()
         .unwrap();
+    let error_protocol = error_protocol(provider);
     log.body_request(&body).await;
     let payload: Value = match serde_json::from_slice::<Value>(&body) {
         Ok(value) if value.is_object() => value,
         Ok(_) => {
             return Ok(complete_error(
-                &AnthropicError,
+                error_protocol,
                 GatewayError::InvalidRequest("request body: must be a JSON object".to_owned()),
                 &req,
                 &request,
@@ -114,7 +178,7 @@ pub(crate) async fn anthropic_messages(
         }
         Err(err) => {
             return Ok(complete_error(
-                &AnthropicError,
+                error_protocol,
                 GatewayError::InvalidRequest(err.to_string()),
                 &req,
                 &request,
@@ -129,7 +193,7 @@ pub(crate) async fn anthropic_messages(
         Some(Value::String(model)) if !model.is_empty() => model.clone(),
         Some(Value::String(_)) => {
             return Ok(complete_error(
-                &AnthropicError,
+                error_protocol,
                 GatewayError::InvalidRequest("model: must not be empty".to_owned()),
                 &req,
                 &request,
@@ -141,7 +205,7 @@ pub(crate) async fn anthropic_messages(
         }
         Some(_) => {
             return Ok(complete_error(
-                &AnthropicError,
+                error_protocol,
                 GatewayError::InvalidRequest("model: must be a string".to_owned()),
                 &req,
                 &request,
@@ -153,7 +217,7 @@ pub(crate) async fn anthropic_messages(
         }
         None => {
             return Ok(complete_error(
-                &AnthropicError,
+                error_protocol,
                 GatewayError::InvalidRequest("model: missing field".to_owned()),
                 &req,
                 &request,
@@ -192,11 +256,14 @@ pub(crate) async fn anthropic_messages(
     let mut routes = match resolve_route(
         &sauron,
         &global.memorydb,
-        vkid,
-        &model,
-        &headers,
-        session_id.as_deref(),
-        session_ttl,
+        provider,
+        RouteQuery {
+            vkid,
+            model: &model,
+            headers: &headers,
+            session_id: session_id.as_deref(),
+            session_ttl,
+        },
     )
     .await?
     {
@@ -204,7 +271,7 @@ pub(crate) async fn anthropic_messages(
         RouteOutcome::Reject => {
             record_routing_failure(&sauron, &global, &log, &model, stream).await;
             return Ok(complete_error(
-                &AnthropicError,
+                error_protocol,
                 GatewayError::ModelForbidden(model.clone()),
                 &req,
                 &request,
@@ -217,7 +284,7 @@ pub(crate) async fn anthropic_messages(
         RouteOutcome::Unavailable => {
             record_routing_failure(&sauron, &global, &log, &model, stream).await;
             return Ok(complete_error(
-                &AnthropicError,
+                error_protocol,
                 GatewayError::ModelNotFound(model.clone()),
                 &req,
                 &request,
@@ -259,6 +326,7 @@ pub(crate) async fn anthropic_messages(
                 .as_ref()
                 .zip(session_ttl)
                 .map(|(session_id, ttl)| upstream::SessionCache {
+                    provider,
                     vkid,
                     session_id: session_id.clone(),
                     route: session_route.clone(),
@@ -302,6 +370,7 @@ pub(crate) async fn anthropic_messages(
                 upstream: &route.upstream,
                 model: &upstream_model,
                 payload: attempt_payload,
+                endpoint,
                 headers: &headers,
                 stream,
                 log: &log,
@@ -356,7 +425,7 @@ pub(crate) async fn anthropic_messages(
                 )
                 .await;
                 (
-                    complete_error(&AnthropicError, err, &req, &request, &sauron, &global, &log)
+                    complete_error(error_protocol, err, &req, &request, &sauron, &global, &log)
                         .await,
                     false,
                     false,
@@ -371,6 +440,7 @@ pub(crate) async fn anthropic_messages(
                 && let (Some(session_id), Some(session_ttl)) = (session_id.as_deref(), session_ttl)
                 && let Err(err) = session::set(
                     &global.memorydb,
+                    provider,
                     vkid,
                     session_id,
                     &session_route,
@@ -428,32 +498,37 @@ pub(crate) async fn anthropic_messages(
     }
 }
 
-/// Resolve the upstream route candidates for `model`.
+/// Resolve the upstream route candidates for `model` and `provider`.
 ///
 /// The session route cache is consulted first when `session_id` is present.
 /// On a hit the cached route is reused and its TTL refreshed; a stale route
-/// (deleted or disabled upstream, changed policy configuration) is dropped
-/// and the router policies are evaluated instead. Policies are evaluated in
-/// priority order: `reject` stops the request, `continue` falls through, and
-/// the first policy that yields resolvable targets contributes all of its
-/// targets in order, without filtering by upstream provider. A target is
+/// (deleted or disabled upstream, wrong provider, changed policy
+/// configuration) is dropped and the router policies are evaluated instead.
+/// Policies are evaluated in priority order: `reject` stops the request,
+/// `continue` falls through, and the first policy that yields resolvable
+/// targets contributes all of its targets in order. Targets pointing at an
+/// upstream of another provider are skipped. A target is
 /// `<upstream name>.<model id>` (replace the model) or `<upstream name>`
 /// (pass the client model through unchanged). The caller caches the route it
 /// actually uses in the session after a successful request.
 async fn resolve_route(
     sauron: &Sauron,
     memorydb: &Arc<dyn MemoryDB>,
-    vkid: HyUuid,
-    model: &str,
-    headers: &HashMap<String, String>,
-    session_id: Option<&str>,
-    session_ttl: Option<Duration>,
+    provider: Provider,
+    query: RouteQuery<'_>,
 ) -> RspResult<RouteOutcome> {
+    let RouteQuery {
+        vkid,
+        model,
+        headers,
+        session_id,
+        session_ttl,
+    } = query;
     let cache = RouteCacheService::new(&sauron.db.conn, memorydb.clone(), &sauron.cel);
     if let (Some(session_id), Some(session_ttl)) = (session_id, session_ttl) {
         // A cache failure must not fail the request; route from policies as if
         // there were no cached session route.
-        let session = match session::get(memorydb, vkid, session_id, session_ttl).await {
+        let session = match session::get(memorydb, provider, vkid, session_id, session_ttl).await {
             Ok(route) => route,
             Err(err) => {
                 warn!(error = %err, "gateway session cache read failed, treating as miss");
@@ -462,7 +537,8 @@ async fn resolve_route(
         };
         if let Some(route) = session {
             // The session route stays valid only while its policy is still
-            // authorized to the key, enabled, and unchanged.
+            // authorized to the key, enabled, unchanged, and its upstream still
+            // belongs to the same provider.
             let policy = match route.router_policy_id {
                 Some(id) => cache.authorized_policy(vkid, id).await?,
                 None => None,
@@ -475,6 +551,7 @@ async fn resolve_route(
                     .is_none_or(|stored| stored == version);
                 if policy_unchanged
                     && let Some(upstream) = cache.upstream_by_id(route.upstream_llm_id).await?
+                    && upstream.provider == provider
                 {
                     return Ok(RouteOutcome::Route(vec![ResolvedRoute {
                         upstream,
@@ -489,7 +566,7 @@ async fn resolve_route(
                     }]));
                 }
             }
-            if let Err(err) = session::delete(memorydb, vkid, session_id).await {
+            if let Err(err) = session::delete(memorydb, provider, vkid, session_id).await {
                 warn!(error = %err, "failed to drop stale gateway session route");
             }
         }
@@ -535,6 +612,14 @@ async fn resolve_route(
                         errors.push(format!("upstream not found: {}", target.upstream_name));
                         continue;
                     };
+                    if upstream.provider != provider {
+                        errors.push(format!(
+                            "upstream provider mismatch: {} ({})",
+                            upstream.name,
+                            upstream.provider.as_str()
+                        ));
+                        continue;
+                    }
                     routes.push(ResolvedRoute {
                         upstream,
                         model: target.model,
