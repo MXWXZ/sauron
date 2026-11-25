@@ -24,6 +24,8 @@ impl From<UpstreamLlmUpdateReqData> for upstream_llms::ActiveModel {
             api_key: data.api_key.map_or(NotSet, Set),
             idle_timeout: data.idle_timeout.map_or(NotSet, Set),
             timeout: data.timeout.map_or(NotSet, Set),
+            max_retry: data.max_retry.map_or(NotSet, Set),
+            max_cooldown: data.max_cooldown.map_or(NotSet, Set),
             enable: data.enable.map_or(NotSet, Set),
             ..Default::default()
         }
@@ -61,6 +63,8 @@ impl UpstreamLlmRepo {
             api_key: Set(data.api_key),
             idle_timeout: Set(data.idle_timeout),
             timeout: Set(data.timeout),
+            max_retry: Set(data.max_retry),
+            max_cooldown: Set(data.max_cooldown),
             enable: Set(true),
             ..Default::default()
         }

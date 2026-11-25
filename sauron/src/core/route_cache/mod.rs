@@ -9,6 +9,7 @@ use crate::core::{
     LAST_ERROR_UNKNOWN,
     entity::{router_policies, upstream_llms},
     router_policy::service::RouterPolicyService,
+    upstream_health,
     upstream_llm::service::UpstreamLlmService,
 };
 
@@ -67,9 +68,59 @@ where
     Ok(())
 }
 
+/// Outcome of one gateway attempt against an upstream.
+#[derive(Debug)]
+pub enum UpstreamAttempt {
+    /// The upstream answered successfully.
+    Success,
+    /// The upstream request failed; counted towards the breaker threshold.
+    Failure { error: String },
+    /// The client dropped the response before completion; recorded in
+    /// `last_error` but not counted against the upstream.
+    ClientDisconnect { error: String },
+}
+
+/// Record `attempt` for `upstream`.
+///
+/// The cache-only breaker state is updated in `memorydb`; `last_error` keeps
+/// its existing DB transition rules. Both updates are attempted even when one
+/// fails; the first error is returned.
+pub async fn record_upstream_attempt<C>(
+    db: &C,
+    memorydb: &Arc<dyn MemoryDB>,
+    upstream: &mut upstream_llms::Model,
+    attempt: UpstreamAttempt,
+) -> Result<()>
+where
+    C: ConnectionTrait,
+{
+    let id = upstream.id;
+    let max_retry = upstream.max_retry;
+    let max_cooldown = upstream.max_cooldown;
+    // A clean success needs no cache write; a recorded error implies a
+    // non-empty last_error in normal operation.
+    let reset_health = upstream.last_error.is_some();
+    let (error, health_result) = match attempt {
+        UpstreamAttempt::Success if reset_health => {
+            (None, upstream_health::reset(memorydb, id).await)
+        }
+        UpstreamAttempt::Success => (None, Ok(())),
+        UpstreamAttempt::Failure { error } => (
+            Some(error),
+            upstream_health::record_failure(memorydb, id, max_retry, max_cooldown)
+                .await
+                .map(|_| ()),
+        ),
+        UpstreamAttempt::ClientDisconnect { error } => (Some(error), Ok(())),
+    };
+    let last_error_result = set_upstream_last_error(db, memorydb, upstream, error).await;
+    health_result?;
+    last_error_result
+}
+
 /// Record an upstream request `error`, or clear it on success, following the
 /// last-error rules. The cached upstream is refreshed with the updated row.
-pub async fn set_upstream_last_error<C>(
+async fn set_upstream_last_error<C>(
     db: &C,
     memorydb: &Arc<dyn MemoryDB>,
     upstream: &mut upstream_llms::Model,

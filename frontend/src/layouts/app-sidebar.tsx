@@ -41,9 +41,7 @@ export function AppSidebar() {
           to={routes.dashboard}
           className="flex items-center gap-2 rounded-md p-2 hover:bg-sidebar-accent"
         >
-          <div className="flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary">
-            <img src="/sauron.svg" alt="" className="size-4" />
-          </div>
+          <img src="/sauron.png" alt="" className="size-8 shrink-0" />
           <div className="grid flex-1 text-left text-sm leading-tight">
             <span className="truncate font-medium">Sauron</span>
             <span className="truncate text-xs">v{version}</span>

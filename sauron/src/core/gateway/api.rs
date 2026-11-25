@@ -5,6 +5,7 @@ use actix_cloud::{
         HttpMessage as _, HttpRequest, HttpResponse,
         web::{Bytes, Data, ReqData},
     },
+    chrono::Utc,
     memorydb::MemoryDB,
     response::RspResult,
     state::GlobalState,
@@ -32,8 +33,9 @@ use crate::{
             upstream,
         },
         request_log::{AwakedLog, CompletedLog, QueuedLog, service::RequestLogService},
-        route_cache::{self, service::RouteCacheService},
+        route_cache::{self, UpstreamAttempt, service::RouteCacheService},
         setting::{REQUEST_SESSION_TTL, service::SettingService},
+        upstream_health,
     },
 };
 
@@ -383,8 +385,13 @@ async fn gateway_messages(
         .await
         {
             Ok(upstream::ForwardOutcome::Success { response, usage }) => {
-                record_upstream_error(&sauron.db.conn, &global.memorydb, &mut route.upstream, None)
-                    .await;
+                record_upstream_attempt(
+                    &sauron.db.conn,
+                    &global.memorydb,
+                    &mut route.upstream,
+                    UpstreamAttempt::Success,
+                )
+                .await;
                 (response, true, false, Some(usage))
             }
             Ok(upstream::ForwardOutcome::Streaming(response)) => (response, true, true, None),
@@ -396,11 +403,13 @@ async fn gateway_messages(
                 } else {
                     format!("{status}: {error}")
                 };
-                record_upstream_error(
+                record_upstream_attempt(
                     &sauron.db.conn,
                     &global.memorydb,
                     &mut route.upstream,
-                    Some(error.clone()),
+                    UpstreamAttempt::Failure {
+                        error: error.clone(),
+                    },
                 )
                 .await;
                 let data = CompletedLog {
@@ -420,11 +429,13 @@ async fn gateway_messages(
                 (response, false, false, None)
             }
             Err(err) => {
-                record_upstream_error(
+                record_upstream_attempt(
                     &sauron.db.conn,
                     &global.memorydb,
                     &mut route.upstream,
-                    Some(err.to_string()),
+                    UpstreamAttempt::Failure {
+                        error: err.to_string(),
+                    },
                 )
                 .await;
                 (
@@ -527,6 +538,7 @@ async fn resolve_route(
         session_id,
         session_ttl,
     } = query;
+    let now = Utc::now();
     let cache = RouteCacheService::new(&sauron.db.conn, memorydb.clone(), &sauron.cel);
     if let (Some(session_id), Some(session_ttl)) = (session_id, session_ttl) {
         // A cache failure must not fail the request; route from policies as if
@@ -553,25 +565,31 @@ async fn resolve_route(
                     .as_deref()
                     .is_none_or(|stored| stored == version);
                 let cached_upstream = route.upstream_endpoint.unwrap_or(endpoint);
-                if policy_unchanged
-                    && let Some(upstream) = cache.upstream_by_id(route.upstream_llm_id).await?
-                    && conversion::supported(&upstream.endpoints, endpoint, cached_upstream)
-                {
-                    return Ok(RouteOutcome::Route(vec![ResolvedRoute {
-                        upstream,
-                        conversion: Conversion {
-                            request: endpoint,
-                            upstream: cached_upstream,
-                        },
-                        model: route.upstream_model,
-                        // Logs record the name the policy had when the session
-                        // was routed, not its current name.
-                        policy: Some((
-                            policy.id,
-                            route.router_policy_name.clone().unwrap_or_default(),
-                        )),
-                        policy_version: Some(version),
-                    }]));
+                if policy_unchanged {
+                    let (upstream, cooldown) = actix_cloud::tokio::join!(
+                        cache.upstream_by_id(route.upstream_llm_id),
+                        upstream_health::cooldown_until(memorydb, route.upstream_llm_id, now),
+                    );
+                    if let Some(upstream) = upstream?
+                        && conversion::supported(&upstream.endpoints, endpoint, cached_upstream)
+                        && cooldown.is_none()
+                    {
+                        return Ok(RouteOutcome::Route(vec![ResolvedRoute {
+                            upstream,
+                            conversion: Conversion {
+                                request: endpoint,
+                                upstream: cached_upstream,
+                            },
+                            model: route.upstream_model,
+                            // Logs record the name the policy had when the session
+                            // was routed, not its current name.
+                            policy: Some((
+                                policy.id,
+                                route.router_policy_name.clone().unwrap_or_default(),
+                            )),
+                            policy_version: Some(version),
+                        }]));
+                    }
                 }
             }
             if let Err(err) = session::delete(memorydb, endpoint, vkid, session_id).await {
@@ -628,6 +646,16 @@ async fn resolve_route(
                         ));
                         continue;
                     };
+                    if let Some(until) =
+                        upstream_health::cooldown_until(memorydb, upstream.id, now).await
+                    {
+                        errors.push(format!(
+                            "upstream cooling down: {} until {}",
+                            upstream.name,
+                            until.to_rfc3339()
+                        ));
+                        continue;
+                    }
                     routes.push(ResolvedRoute {
                         upstream,
                         conversion,
@@ -691,18 +719,18 @@ async fn queue_log(
     }
 }
 
-/// Record or clear `upstream`'s last error, refreshing its cache entry.
-async fn record_upstream_error(
+/// Record an upstream attempt: cache-only breaker state and `last_error`.
+async fn record_upstream_attempt(
     db: &sea_orm::DatabaseConnection,
     memorydb: &Arc<dyn MemoryDB>,
     upstream: &mut upstream_llms::Model,
-    error: Option<String>,
+    attempt: UpstreamAttempt,
 ) {
-    if let Err(err) = route_cache::set_upstream_last_error(db, memorydb, upstream, error).await {
+    if let Err(err) = route_cache::record_upstream_attempt(db, memorydb, upstream, attempt).await {
         warn!(
             upstream = %upstream.name,
             error = %err,
-            "failed to record upstream error"
+            "failed to record upstream attempt"
         );
     }
 }

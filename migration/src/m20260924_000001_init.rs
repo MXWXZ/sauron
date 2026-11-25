@@ -59,6 +59,8 @@ enum UpstreamLlms {
     ApiKey,
     IdleTimeout,
     Timeout,
+    MaxRetry,
+    MaxCooldown,
     Enable,
     LastError,
     ModelSchema,
@@ -194,6 +196,8 @@ impl MigrationTrait for Migration {
                     .col(string(UpstreamLlms::ApiKey))
                     .col(integer(UpstreamLlms::IdleTimeout))
                     .col(integer(UpstreamLlms::Timeout))
+                    .col(integer(UpstreamLlms::MaxRetry))
+                    .col(integer(UpstreamLlms::MaxCooldown))
                     .col(boolean(UpstreamLlms::Enable).default(true))
                     .col(string_null(UpstreamLlms::LastError).default("Unknown"))
                     .col(json_binary(UpstreamLlms::ModelSchema))
@@ -206,6 +210,14 @@ impl MigrationTrait for Migration {
                     .check(Check::named(
                         "ck_upstream_llms_endpoints_array",
                         Expr::cust("jsonb_typeof(endpoints) = 'array'"),
+                    ))
+                    .check(Check::named(
+                        "ck_upstream_llms_max_retry_nonnegative",
+                        Expr::cust("max_retry >= 0"),
+                    ))
+                    .check(Check::named(
+                        "ck_upstream_llms_max_cooldown_positive",
+                        Expr::cust("max_cooldown >= 1"),
                     ))
                     .to_owned(),
             )

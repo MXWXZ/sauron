@@ -148,6 +148,7 @@ pub mod request_log;
 pub mod route_cache;
 pub mod router_policy;
 pub mod setting;
+pub mod upstream_health;
 pub mod upstream_llm;
 pub mod virtual_key;
 

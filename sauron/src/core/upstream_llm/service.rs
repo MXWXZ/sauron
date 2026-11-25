@@ -1,4 +1,3 @@
-use actix_cloud::utils::is_default;
 use actix_cloud_extra::{
     HyUuid,
     api::{Condition, PaginationParam},
@@ -146,7 +145,7 @@ where
         id: HyUuid,
         data: UpstreamLlmUpdateReqData,
     ) -> Result<upstream_llms::Model, UpstreamLlmServiceError> {
-        if is_default(&data) {
+        if data.is_noop() {
             return self.get(id).await;
         }
         if let Some(endpoints) = &data.endpoints {

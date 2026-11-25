@@ -493,6 +493,9 @@ struct CompletionStream<S> {
     status_code: i32,
     sse: bool,
     conversion: Conversion,
+    /// Whether the current error is an upstream failure (counted towards the
+    /// breaker); a client disconnect leaves this false.
+    count_failure: bool,
     error: Option<String>,
     usage: UsageParser,
     filter: Option<UsageEventFilter>,
@@ -526,6 +529,7 @@ impl<S> CompletionStream<S> {
             status_code,
             sse,
             conversion,
+            count_failure: false,
             error: None,
             usage: UsageParser::new(conversion.upstream.provider()),
             filter: (sse && hide_usage).then(UsageEventFilter::new),
@@ -540,9 +544,18 @@ impl<S> CompletionStream<S> {
         }
         self.done = true;
         let status_code = self.status_code;
+        let count_failure = self.count_failure;
         let error = self.error.take();
         let cache_session = error.is_none();
-        let upstream_error = error.clone();
+        let attempt = match (&error, count_failure) {
+            (None, _) => route_cache::UpstreamAttempt::Success,
+            (Some(error), true) => route_cache::UpstreamAttempt::Failure {
+                error: error.clone(),
+            },
+            (Some(error), false) => route_cache::UpstreamAttempt::ClientDisconnect {
+                error: error.clone(),
+            },
+        };
         let session = self.completion.session.take();
         let mut upstream = std::mem::take(&mut self.completion.upstream);
         let log = self.completion.log.clone();
@@ -565,13 +578,12 @@ impl<S> CompletionStream<S> {
                 warn!(error = %err, "failed to cache gateway session route");
             }
             if let Err(err) =
-                route_cache::set_upstream_last_error(&db, &memorydb, &mut upstream, upstream_error)
-                    .await
+                route_cache::record_upstream_attempt(&db, &memorydb, &mut upstream, attempt).await
             {
                 warn!(
                     upstream = %upstream.name,
                     error = %err,
-                    "failed to record upstream error"
+                    "failed to record upstream attempt"
                 );
             }
             let output_ms = log.output_ms();
@@ -640,6 +652,7 @@ where
                 }
                 Poll::Ready(Some(Err(err))) => {
                     this.error = Some(error_chain(&err));
+                    this.count_failure = true;
                     this.upstream_done = true;
                     if this.sse {
                         // Turn the broken stream into a protocol error event

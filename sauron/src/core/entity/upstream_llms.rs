@@ -96,6 +96,10 @@ pub struct Model {
     pub idle_timeout: i32,
     /// Total timeout of a request to the upstream, in seconds.
     pub timeout: i32,
+    /// Consecutive failed upstream requests allowed before cooldown.
+    pub max_retry: i32,
+    /// Maximum exponential cooldown, in seconds.
+    pub max_cooldown: i32,
     pub enable: bool,
     pub last_error: Option<String>,
     /// Model schemas supported by the upstream.

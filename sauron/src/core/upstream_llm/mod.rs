@@ -3,9 +3,12 @@ use actix_cloud_extra::HyUuid;
 use serde::{Deserialize, Serialize};
 use validator::Validate;
 
-use crate::core::entity::{
-    ModelSchemas,
-    upstream_llms::{self, Endpoint, Endpoints},
+use crate::core::{
+    entity::{
+        ModelSchemas,
+        upstream_llms::{self, Endpoint, Endpoints},
+    },
+    upstream_health::UpstreamHealth,
 };
 
 pub mod api;
@@ -35,30 +38,57 @@ pub struct UpstreamLlmListRespData {
     pub endpoints: Endpoints,
     /// Model ids supported by the upstream.
     pub models: Vec<String>,
+    /// Consecutive failed upstream requests allowed before cooldown.
+    pub max_retry: i32,
+    /// Maximum exponential cooldown, in seconds.
+    pub max_cooldown: i32,
     pub enable: bool,
-    /// Error of the most recent test, `None` when it succeeded.
+    /// Error of the most recent upstream request or test.
     pub last_error: Option<String>,
+    /// Current cache-only breaker state.
+    #[serde(flatten)]
+    pub health: UpstreamHealth,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
 
-impl From<upstream_llms::Model> for UpstreamLlmListRespData {
-    fn from(val: upstream_llms::Model) -> Self {
+impl UpstreamLlmListRespData {
+    pub fn new(upstream: upstream_llms::Model, health: UpstreamHealth) -> Self {
         Self {
-            id: val.id,
-            name: val.name,
-            endpoints: val.endpoints,
-            models: val
+            id: upstream.id,
+            name: upstream.name,
+            endpoints: upstream.endpoints,
+            models: upstream
                 .model_schema
                 .0
                 .values()
                 .map(|schema| schema.id.clone())
                 .collect(),
-            enable: val.enable,
-            last_error: val.last_error,
-            created_at: val.created_at,
-            updated_at: val.updated_at,
+            max_retry: upstream.max_retry,
+            max_cooldown: upstream.max_cooldown,
+            enable: upstream.enable,
+            last_error: upstream.last_error,
+            health,
+            created_at: upstream.created_at,
+            updated_at: upstream.updated_at,
         }
+    }
+}
+
+/// Upstream LLM detail returned by the detail/create/update endpoints.
+///
+/// Flattens the persisted entity and adds the cache-only breaker state.
+#[derive(Debug, Serialize)]
+pub struct UpstreamLlmRespData {
+    #[serde(flatten)]
+    pub upstream: upstream_llms::Model,
+    #[serde(flatten)]
+    pub health: UpstreamHealth,
+}
+
+impl UpstreamLlmRespData {
+    pub fn new(upstream: upstream_llms::Model, health: UpstreamHealth) -> Self {
+        Self { upstream, health }
     }
 }
 
@@ -122,6 +152,12 @@ pub struct UpstreamLlmCreateReqData {
     /// Total timeout of a request to the upstream, in seconds.
     #[validate(range(min = 1))]
     pub timeout: i32,
+    /// Consecutive failed upstream requests allowed before cooldown.
+    #[validate(range(min = 0))]
+    pub max_retry: i32,
+    /// Maximum exponential cooldown, in seconds.
+    #[validate(range(min = 1))]
+    pub max_cooldown: i32,
 }
 
 /// Upstream LLM fields accepted by `PATCH /upstream-llms/{id}`.
@@ -146,5 +182,18 @@ pub struct UpstreamLlmUpdateReqData {
     /// Total timeout of a request to the upstream, in seconds.
     #[validate(range(min = 1))]
     pub timeout: Option<i32>,
+    /// Consecutive failed upstream requests allowed before cooldown.
+    #[validate(range(min = 0))]
+    pub max_retry: Option<i32>,
+    /// Maximum exponential cooldown, in seconds.
+    #[validate(range(min = 1))]
+    pub max_cooldown: Option<i32>,
     pub enable: Option<bool>,
+}
+
+impl UpstreamLlmUpdateReqData {
+    /// Whether this payload changes nothing.
+    pub fn is_noop(&self) -> bool {
+        self == &Self::default()
+    }
 }
