@@ -79,6 +79,7 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<Request, Error>
             text: instructions,
             cache_control: None,
             citations: Vec::new(),
+            logprobs: Vec::new(),
             source_path: "/instructions".into(),
         });
     }
@@ -86,6 +87,7 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<Request, Error>
     if let Some(input) = map.get("input").filter(|value| !value.is_null()) {
         decode_input(input, &mut request, ctx)?;
     }
+    repair_missing_tool_results(&mut request, ctx);
 
     if let Some(tools) = get_array(map, "tools", "", ctx)? {
         for (index, tool) in tools.iter().enumerate() {
@@ -140,11 +142,19 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<Request, Error>
         "image",
     ] {
         if let Some(value) = map.get(field).filter(|value| !value.is_null()) {
-            ctx.losses.dropped(
-                join_path("", field),
-                format!("field `{field}` has no representation in the target protocol"),
-                Some(value),
-            );
+            let documented_default = match field {
+                "background" => value.as_bool() == Some(false),
+                "truncation" => value.as_str() == Some("disabled"),
+                "include" => value.as_array().is_some_and(|items| items.is_empty()),
+                _ => false,
+            };
+            if !documented_default {
+                ctx.losses.dropped(
+                    join_path("", field),
+                    format!("field `{field}` has no representation in the target protocol"),
+                    Some(value),
+                );
+            }
         }
     }
     request.moderation = map
@@ -188,6 +198,135 @@ fn decode_input(value: &Value, request: &mut Request, ctx: &mut Ctx<'_>) -> Resu
             "/input",
             format!("expected string or array, found {}", type_name(other)),
         )),
+    }
+}
+
+/// Append a tool call to the immediately preceding assistant turn when that turn
+/// already consists of tool calls only. Responses represents parallel calls as
+/// consecutive items; Chat and Anthropic require them in one assistant message.
+fn push_tool_use(messages: &mut Vec<Message>, block: Block, path: &str) {
+    if let Some(last) = messages.last_mut()
+        && last.role == Role::Assistant
+        && !last.content.is_empty()
+        && last
+            .content
+            .iter()
+            .all(|item| matches!(item, Block::ToolUse(_)))
+    {
+        last.content.push(block);
+        return;
+    }
+    messages.push(Message {
+        role: Role::Assistant,
+        content: vec![block],
+        name: None,
+        source_path: path.to_owned(),
+    });
+}
+
+/// Append a tool result to the immediately preceding user turn when that turn
+/// already consists of tool results only, keeping parallel results together.
+fn push_tool_result(messages: &mut Vec<Message>, block: Block, path: &str) {
+    if let Some(last) = messages.last_mut()
+        && last.role == Role::User
+        && !last.content.is_empty()
+        && last
+            .content
+            .iter()
+            .all(|item| matches!(item, Block::ToolResult(_)))
+    {
+        last.content.push(block);
+        return;
+    }
+    messages.push(Message {
+        role: Role::User,
+        content: vec![block],
+        name: None,
+        source_path: path.to_owned(),
+    });
+}
+
+/// Every assistant tool call needs a matching user tool result for the target
+/// protocols. Synthesize an error result for calls that have none and report
+/// the loss instead of emitting an invalid request.
+fn repair_missing_tool_results(request: &mut Request, ctx: &mut Ctx<'_>) {
+    let mut index = 0;
+    while index < request.messages.len() {
+        if request.messages[index].role != Role::Assistant {
+            index += 1;
+            continue;
+        }
+        let calls: Vec<(String, String)> = request.messages[index]
+            .content
+            .iter()
+            .filter_map(|block| match block {
+                Block::ToolUse(tool) => Some((tool.id.clone(), tool.source_path.clone())),
+                _ => None,
+            })
+            .collect();
+        if calls.is_empty() {
+            index += 1;
+            continue;
+        }
+        let mut answered = HashSet::new();
+        let mut scan = index + 1;
+        while scan < request.messages.len() && request.messages[scan].role == Role::User {
+            let mut all_results = true;
+            for block in &request.messages[scan].content {
+                match block {
+                    Block::ToolResult(result) => {
+                        if calls.iter().any(|(id, _)| id == &result.tool_use_id) {
+                            answered.insert(result.tool_use_id.clone());
+                        }
+                    }
+                    _ => all_results = false,
+                }
+            }
+            scan += 1;
+            if !all_results {
+                break;
+            }
+        }
+        let missing: Vec<(String, String)> = calls
+            .into_iter()
+            .filter(|(id, _)| !answered.contains(id))
+            .collect();
+        if missing.is_empty() {
+            index += 1;
+            continue;
+        }
+        let mut content = Vec::new();
+        for (id, path) in &missing {
+            ctx.losses.synthesized(
+                path,
+                format!(
+                    "tool_use `{id}` has no matching tool_result; an error tool_result was synthesized to keep the request valid"
+                ),
+                Some(&Value::String(id.clone())),
+            );
+            content.push(Block::ToolResult(ToolResultBlock {
+                tool_use_id: id.clone(),
+                content: vec![Block::Text(TextBlock {
+                    text: "Tool result missing".into(),
+                    source_path: String::new(),
+                    ..Default::default()
+                })],
+                is_error: Some(true),
+                cache_control: None,
+                toolset_name: None,
+                source_path: String::new(),
+            }));
+        }
+        request.messages.insert(
+            index + 1,
+            Message {
+                role: Role::User,
+                content,
+                name: None,
+                source_path: String::new(),
+            },
+        );
+        index += 2;
     }
 }
 
@@ -278,22 +417,12 @@ fn decode_input_item(
         "function_call" | "custom_tool_call" => {
             *leading_system = false;
             let block = decode_tool_call_item(map, &kind, path, ctx)?;
-            request.messages.push(Message {
-                role: Role::Assistant,
-                content: vec![block],
-                name: None,
-                source_path: path.to_owned(),
-            });
+            push_tool_use(&mut request.messages, block, path);
         }
         "function_call_output" | "custom_tool_call_output" => {
             *leading_system = false;
             let block = decode_tool_output_item(map, path, ctx)?;
-            request.messages.push(Message {
-                role: Role::User,
-                content: vec![block],
-                name: None,
-                source_path: path.to_owned(),
-            });
+            push_tool_result(&mut request.messages, block, path);
         }
         "reasoning" => {
             *leading_system = false;
@@ -384,6 +513,15 @@ pub(crate) fn decode_tool_output_item(
             "tool results have no tool name in the target protocol",
             map.get("name"),
         );
+    }
+    for field in ["caller", "namespace"] {
+        if let Some(value) = map.get(field).filter(|value| !value.is_null()) {
+            ctx.losses.dropped(
+                join_path(path, field),
+                format!("tool output field `{field}` has no representation in the target protocol"),
+                Some(value),
+            );
+        }
     }
     let output = map
         .get("output")

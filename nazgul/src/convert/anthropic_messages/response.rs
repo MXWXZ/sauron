@@ -242,7 +242,7 @@ pub(crate) fn parse_service_tier(
 pub(crate) fn encode(response: &Response, ctx: &mut Ctx<'_>) -> Result<Value, Error> {
     if response.created_at.is_some() {
         ctx.losses.dropped(
-            "/created",
+            crate::util::source_path(ctx.from, "created", "created", "created_at"),
             "Anthropic response messages have no creation timestamp",
             None,
         );
@@ -366,8 +366,14 @@ fn encode_usage(usage: &Usage, response: &Response, path: &str, ctx: &mut Ctx<'_
     }
 
     if usage.cache_write_30m_tokens.is_some() || usage.cache_write_12h_tokens.is_some() {
+        let cache_path = match ctx.from {
+            crate::Format::OpenAiResponses => {
+                join_path(path, "input_tokens_details/cache_write_tokens_details")
+            }
+            _ => join_path(path, "cache_creation"),
+        };
         ctx.losses.dropped(
-            join_path(path, "cache_creation"),
+            cache_path,
             "Anthropic cache-write TTL breakdown only supports 5m and 1h retention",
             None,
         );

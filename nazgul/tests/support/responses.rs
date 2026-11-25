@@ -595,7 +595,17 @@ pub fn validate_responses_response(value: &Value) {
     assert_eq!(map["object"], "response");
     integer(&map["created_at"], "response/created_at");
     one_of(&map["status"], RESPONSE_STATUSES, "response/status");
-    assert!(map["error"].is_null(), "response/error must be null");
+    if map["status"] == "failed" {
+        let error = object(&map["error"], "response/error");
+        string(&error["message"], "response/error/message");
+        for field in ["code", "type", "param"] {
+            if let Some(value) = error.get(field).filter(|value| !value.is_null()) {
+                string(value, &format!("response/error/{field}"));
+            }
+        }
+    } else {
+        assert!(map["error"].is_null(), "response/error must be null");
+    }
     if let Some(details) = map
         .get("incomplete_details")
         .filter(|value| !value.is_null())

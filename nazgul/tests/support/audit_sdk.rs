@@ -1,7 +1,7 @@
-//! Shared helpers for the independent SDK-oracle / property audit.
+//! Shared helpers for the independent SDK-model property tests.
 //!
 //! These helpers intentionally re-implement the structural requirements that the
-//! official `openai` and `anthropic` Python SDK models enforce, so that the audit
+//! official `openai` and `anthropic` Python SDK models enforce, so that the
 //! tests can check generated payloads without depending on Python at test time.
 
 #![allow(dead_code)]

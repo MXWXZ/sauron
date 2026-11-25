@@ -1343,6 +1343,15 @@ fn encode_message(message: &Message, index: usize, messages: &mut Vec<Value>, ct
         }
         Role::Assistant => {
             let payload = encode_assistant_blocks(&message.content, path, ctx);
+            for text in &payload.text_blocks {
+                if !text.logprobs.is_empty() {
+                    ctx.losses.dropped(
+                        join_path(text.source_path_or(path), "logprobs"),
+                        "OpenAI assistant request messages have no logprobs field",
+                        None,
+                    );
+                }
+            }
             let mut map = Map::new();
             map.insert("role".into(), Value::String("assistant".into()));
             let has_tool_calls = !payload.tool_calls.is_empty();

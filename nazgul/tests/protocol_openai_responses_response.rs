@@ -127,7 +127,7 @@ fn responses_response_to_anthropic() {
     assert_eq!(body["usage"]["output_tokens"], 5);
     assert_eq!(body["usage"]["output_tokens_details"]["thinking_tokens"], 1);
     assert_eq!(body["usage"]["service_tier"], "priority");
-    expect_losses(&losses, &[("/created", LossKind::Dropped)]);
+    expect_losses(&losses, &[("/created_at", LossKind::Dropped)]);
 }
 
 #[test]
@@ -318,11 +318,14 @@ fn responses_output_losses_are_reported() {
             "total_tokens": 2
         }
     });
-    let (_, losses) = responses_to_chat(&response);
+    let (chat, losses) = responses_to_chat(&response);
+    assert_eq!(
+        chat["choices"][0]["logprobs"]["content"],
+        json!([{"token": "a", "logprob": -0.1}])
+    );
     for path in [
         "/output/0/phase",
         "/output/0/content/0/annotations",
-        "/output/0/content/0/logprobs",
         "/output/1",
     ] {
         assert!(

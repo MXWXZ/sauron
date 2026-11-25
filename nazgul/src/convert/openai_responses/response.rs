@@ -218,7 +218,11 @@ fn report_unrepresented_fields(map: &Map<String, Value>, base: &str, ctx: &mut C
             "content_filters" => true,
             "frequency_penalty" | "presence_penalty" => value.as_f64() != Some(0.0),
             "input_transformations" => value.as_array().is_some_and(|items| !items.is_empty()),
-            "instructions" => value.as_str().is_some_and(|text| !text.is_empty()),
+            "instructions" => match value {
+                Value::String(text) => !text.is_empty(),
+                Value::Array(items) => !items.is_empty(),
+                _ => true,
+            },
             "parallel_tool_calls" => value.as_bool() != Some(true),
             "store" => value.as_bool() != Some(false),
             "temperature" | "top_p" => value.as_f64() != Some(1.0),
@@ -404,20 +408,16 @@ fn decode_message_item(
                 {
                     ctx.losses.dropped(
                         join_path(&part_path, "annotations"),
-                        "Anthropic Messages has no Responses text annotations",
+                        format!("{} has no Responses text annotations", ctx.to),
                         part.get("annotations"),
                     );
                 }
-                if part
-                    .get("logprobs")
-                    .is_some_and(|value| value.as_array().is_some_and(|items| !items.is_empty()))
-                {
-                    ctx.losses.dropped(
-                        join_path(&part_path, "logprobs"),
-                        "Anthropic Messages has no logprobs",
-                        part.get("logprobs"),
-                    );
-                }
+                let logprobs = match part.get("logprobs").filter(|value| !value.is_null()) {
+                    Some(value) => {
+                        as_array(value, &join_path(&part_path, "logprobs"), ctx)?.clone()
+                    }
+                    None => Vec::new(),
+                };
                 ctx.unknown_fields(
                     part,
                     &["type", "text", "annotations", "logprobs"],
@@ -427,6 +427,7 @@ fn decode_message_item(
                     text,
                     cache_control: None,
                     citations: Vec::new(),
+                    logprobs,
                     source_path: part_path,
                 }));
             }
@@ -523,30 +524,41 @@ pub(crate) fn decode_usage(
 }
 
 pub(crate) fn encode_usage(usage: &Usage, path: &str, ctx: &mut Ctx<'_>) -> Value {
+    let (input_details, output_details) = if ctx.from == crate::Format::OpenAiChatCompletions {
+        ("prompt_tokens_details", "completion_tokens_details")
+    } else {
+        ("input_tokens_details", "output_tokens_details")
+    };
     if let Some(tokens) = usage.audio_input_tokens {
         ctx.losses.dropped(
-            join_path(path, "input_tokens_details/audio_tokens"),
+            join_path(path, &format!("{input_details}/audio_tokens")),
             "Responses usage has no audio input token counter",
             Some(&Value::Number(tokens.into())),
         );
     }
     if let Some(tokens) = usage.audio_output_tokens {
         ctx.losses.dropped(
-            join_path(path, "output_tokens_details/audio_tokens"),
+            join_path(path, &format!("{output_details}/audio_tokens")),
             "Responses usage has no audio output token counter",
             Some(&Value::Number(tokens.into())),
         );
     }
     if let Some(tokens) = usage.accepted_prediction_tokens {
         ctx.losses.dropped(
-            join_path(path, "output_tokens_details/accepted_prediction_tokens"),
+            join_path(
+                path,
+                &format!("{output_details}/accepted_prediction_tokens"),
+            ),
             "Responses usage has no prediction token counters",
             Some(&Value::Number(tokens.into())),
         );
     }
     if let Some(tokens) = usage.rejected_prediction_tokens {
         ctx.losses.dropped(
-            join_path(path, "output_tokens_details/rejected_prediction_tokens"),
+            join_path(
+                path,
+                &format!("{output_details}/rejected_prediction_tokens"),
+            ),
             "Responses usage has no prediction token counters",
             Some(&Value::Number(tokens.into())),
         );

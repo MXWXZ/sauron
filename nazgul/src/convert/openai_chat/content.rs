@@ -41,6 +41,7 @@ fn decode_text_fields(
         text: text.to_owned(),
         cache_control: decode_cache_breakpoint(map, path, ctx)?,
         citations: Vec::new(),
+        logprobs: Vec::new(),
         source_path: path.to_owned(),
     })
 }

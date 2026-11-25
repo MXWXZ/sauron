@@ -101,6 +101,7 @@ fn decode_text_fields(
         text,
         cache_control: decode_cache_control(map, path, ctx)?,
         citations,
+        logprobs: Vec::new(),
         source_path: path.to_owned(),
     })
 }
@@ -438,6 +439,13 @@ pub(crate) fn encode_text_block(block: &TextBlock, path: &str, ctx: &mut Ctx<'_>
     let mut map = Map::new();
     map.insert("type".into(), Value::String("text".into()));
     map.insert("text".into(), Value::String(block.text.clone()));
+    if !block.logprobs.is_empty() {
+        ctx.losses.dropped(
+            join_path(path, "logprobs"),
+            "Anthropic Messages has no logprobs",
+            Some(&Value::Array(block.logprobs.clone())),
+        );
+    }
     if !block.citations.is_empty() {
         map.insert("citations".into(), Value::Array(block.citations.clone()));
     }
@@ -513,8 +521,13 @@ pub(crate) fn encode_block(
             map.insert("type".into(), Value::String("image".into()));
             map.insert("source".into(), source);
             if let Some(detail) = &image.detail {
+                let detail_path = if ctx.from == crate::Format::OpenAiChatCompletions {
+                    join_path(path, "image_url/detail")
+                } else {
+                    join_path(path, "detail")
+                };
                 ctx.losses.dropped(
-                    join_path(path, "image_url/detail"),
+                    detail_path,
                     "Anthropic images have no `detail` level",
                     Some(&Value::String(detail.clone())),
                 );

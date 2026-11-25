@@ -145,6 +145,7 @@ fn decode_text_part(
         text,
         cache_control: decode_cache_breakpoint(map, path, ctx)?,
         citations: Vec::new(),
+        logprobs: Vec::new(),
         source_path: path.to_owned(),
     })))
 }
@@ -540,7 +541,7 @@ pub(crate) fn encode_output_content_parts(
                     "type": "output_text",
                     "text": text.text.clone(),
                     "annotations": [],
-                    "logprobs": []
+                    "logprobs": text.logprobs.clone()
                 }));
             }
             Block::Refusal(refusal) => {
@@ -565,6 +566,13 @@ fn encode_text_part(text: &TextBlock, path: &str, ctx: &mut Ctx<'_>) -> Value {
     let mut part = Map::new();
     part.insert("type".into(), Value::String("input_text".into()));
     part.insert("text".into(), Value::String(text.text.clone()));
+    if !text.logprobs.is_empty() {
+        ctx.losses.dropped(
+            join_path(path, "logprobs"),
+            "Responses input_text parts have no logprobs field",
+            Some(&Value::Array(text.logprobs.clone())),
+        );
+    }
     if let Some(cache) = &text.cache_control {
         part.insert(
             "prompt_cache_breakpoint".into(),

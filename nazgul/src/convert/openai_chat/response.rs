@@ -1,14 +1,14 @@
 use std::collections::BTreeMap;
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::{
     Error,
     convert::{read_reasoning, service_tier_to_chat, stop_to_openai},
     ir::{Block, Response, ServiceTier, StopReason, TextBlock, ThinkingBlock, Usage},
     util::{
-        Ctx, as_object, get_array, get_i64, get_object, get_string, get_u64, join_key, join_path,
-        required_string, type_name,
+        Ctx, as_array, as_object, get_array, get_i64, get_object, get_string, get_u64, join_key,
+        join_path, required_string, type_name,
     },
 };
 
@@ -95,16 +95,48 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<Response, Error
 
     let choice_path = format!("/choices/{selected_index}");
     let choice = as_object(selected_choice, &choice_path, ctx)?;
-    if let Some(logprobs) = choice.get("logprobs").filter(|value| !value.is_null()) {
+    let logprobs_path = join_path(&choice_path, "logprobs");
+    let logprobs = choice.get("logprobs").filter(|value| !value.is_null());
+    let mut content_logprobs = match logprobs
+        .and_then(|value| value.as_object())
+        .and_then(|value| value.get("content"))
+        .filter(|value| !value.is_null())
+    {
+        Some(value) => as_array(value, &join_path(&logprobs_path, "content"), ctx)?.clone(),
+        None => Vec::new(),
+    };
+    if ctx.to == crate::Format::AnthropicMessages && !content_logprobs.is_empty() {
         ctx.losses.dropped(
-            join_path(&choice_path, "logprobs"),
+            &logprobs_path,
             "Anthropic Messages has no logprobs",
-            Some(logprobs),
+            logprobs.and_then(|value| value.get("content")),
         );
+        content_logprobs.clear();
+    }
+    if let Some(value) = logprobs.and_then(|value| value.as_object()) {
+        for field in ["refusal", "audio"] {
+            if value
+                .get(field)
+                .is_some_and(|value| value.as_array().is_some_and(|items| !items.is_empty()))
+            {
+                ctx.losses.dropped(
+                    join_path(&logprobs_path, field),
+                    "this logprobs channel has no representation in the target protocol",
+                    value.get(field),
+                );
+            }
+        }
+        ctx.unknown_fields(value, &["content", "refusal", "audio"], &logprobs_path);
     }
     let message = get_object(choice, "message", &choice_path, ctx)?
         .ok_or_else(|| ctx.invalid(&choice_path, "choice is missing `message`"))?;
-    let content = decode_message(message, &join_path(&choice_path, "message"), ctx)?;
+    let content = decode_message(
+        message,
+        &join_path(&choice_path, "message"),
+        &content_logprobs,
+        &logprobs_path,
+        ctx,
+    )?;
     let stop = decode_finish_reason(
         choice.get("finish_reason"),
         &join_path(&choice_path, "finish_reason"),
@@ -161,6 +193,8 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<Response, Error
 fn decode_message(
     message: &Map<String, Value>,
     path: &str,
+    logprobs: &[Value],
+    logprobs_path: &str,
     ctx: &mut Ctx<'_>,
 ) -> Result<Vec<Block>, Error> {
     let mut blocks = Vec::new();
@@ -174,14 +208,29 @@ fn decode_message(
         );
     }
     match message.get("content") {
-        None | Some(Value::Null) => {}
+        None | Some(Value::Null) => {
+            if !logprobs.is_empty() {
+                ctx.losses.dropped(
+                    logprobs_path,
+                    "token logprobs without message content cannot be represented",
+                    None,
+                );
+            }
+        }
         Some(Value::String(text)) => {
             if !text.is_empty() {
                 blocks.push(Block::Text(TextBlock {
                     text: text.clone(),
+                    logprobs: logprobs.to_vec(),
                     source_path: join_path(path, "content"),
                     ..Default::default()
                 }));
+            } else if !logprobs.is_empty() {
+                ctx.losses.dropped(
+                    logprobs_path,
+                    "token logprobs without message content cannot be represented",
+                    None,
+                );
             }
         }
         Some(other) => {
@@ -451,10 +500,23 @@ pub(crate) fn encode(response: &Response, ctx: &mut Ctx<'_>) -> Result<Value, Er
     }
 
     let message = encode_message(response, ctx);
+    let mut logprobs = Vec::new();
+    for block in &response.content {
+        if let Block::Text(text) = block {
+            logprobs.extend(text.logprobs.iter().cloned());
+        }
+    }
     let mut choice = Map::new();
     choice.insert("index".into(), Value::Number(0.into()));
     choice.insert("message".into(), message);
-    choice.insert("logprobs".into(), Value::Null);
+    choice.insert(
+        "logprobs".into(),
+        if logprobs.is_empty() {
+            Value::Null
+        } else {
+            json!({"content": logprobs})
+        },
+    );
     choice.insert("finish_reason".into(), finish_reason);
 
     let mut map = Map::new();
@@ -532,8 +594,16 @@ fn encode_message(response: &Response, ctx: &mut Ctx<'_>) -> Value {
     if let Some(reasoning) = payload.reasoning
         && let Some(field) = crate::convert::thinking_field(ctx.options)
     {
+        let reasoning_path = response
+            .content
+            .iter()
+            .find_map(|block| match block {
+                Block::Thinking(thinking) => Some(thinking.source_path.as_str()),
+                _ => None,
+            })
+            .unwrap_or(&content_path);
         ctx.losses.approximated(
-            &content_path,
+            reasoning_path,
             format!(
                 "Anthropic thinking content was preserved in the non-standard OpenAI `{field}` field"
             ),
@@ -556,11 +626,14 @@ pub(crate) fn encode_usage(usage: &Usage, path: &str, ctx: &mut Ctx<'_>) -> Valu
         || usage.cache_write_30m_tokens.is_some()
         || usage.cache_write_12h_tokens.is_some()
     {
-        ctx.losses.dropped(
-            join_path(path, "cache_creation"),
-            "OpenAI has no cache-write TTL breakdown",
-            None,
-        );
+        let cache_path = match ctx.from {
+            crate::Format::OpenAiResponses => {
+                join_path(path, "input_tokens_details/cache_write_tokens_details")
+            }
+            _ => join_path(path, "cache_creation"),
+        };
+        ctx.losses
+            .dropped(cache_path, "OpenAI has no cache-write TTL breakdown", None);
     }
     if usage.web_search_requests.is_some() || usage.web_fetch_requests.is_some() {
         ctx.losses.dropped(

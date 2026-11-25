@@ -1,13 +1,10 @@
-//! Independent SDK-oracle, metamorphic, property and fuzz audit for nazgul.
+//! Property, metamorphic and fuzz tests for nazgul's protocol conversions.
 //!
-//! Written by Auditor C. It validates nazgul's conversions against the structural
-//! requirements distilled from the official `anthropic` 2.14.0 and `openai` 3.59.0
-//! Python SDK models (see the audit report), then exercises round-trip,
-//! chunking-invariance, loss-invariant and fuzz properties.
+//! The expectations follow the structural requirements of the official
+//! `anthropic` and `openai` Python SDK models, and exercise round-trip,
+//! chunking-invariance, loss-invariant and arbitrary-input properties.
 //!
-//! Tests whose names start with `sdk_` encode SDK-oracle expectations. The
-//! `FINDING` comments record the audit finding ids for traceability; all of
-//! these tests now pass as regression tests for the fixes.
+//! Tests whose names start with `sdk_` encode SDK-model expectations.
 
 #[path = "support/audit_sdk.rs"]
 mod audit_sdk;
@@ -1040,7 +1037,7 @@ fn loss_cases() -> Vec<LossCase> {
             direction: OUT,
             from: O,
             to: A,
-            body: json!({"id": "c", "object": "chat.completion", "created": 1, "model": "m", "choices": [{"index": 0, "message": {"role": "assistant", "content": "x"}, "finish_reason": "stop", "logprobs": {"content": []}}]}),
+            body: json!({"id": "c", "object": "chat.completion", "created": 1, "model": "m", "choices": [{"index": 0, "message": {"role": "assistant", "content": "x"}, "finish_reason": "stop", "logprobs": {"content": [{"token": "x", "logprob": -1.0, "bytes": [120], "top_logprobs": []}]}}]}),
             expected: vec![("/choices/0/logprobs", LossKind::Dropped)],
         },
         LossCase {
@@ -3111,9 +3108,8 @@ fn fuzz_arbitrary_sse_never_panics() {
 
 // ------------------------------------------------------- specific findings
 
-/// FINDING F1: OpenAI `request_too_large` is passed through to an Anthropic
-/// error body unchanged, but the Anthropic SDK's ErrorResponse union has no such
-/// error type. The conversion must map it to a valid Anthropic type instead.
+/// OpenAI `request_too_large` has no Anthropic error type and must map to a
+/// valid Anthropic type.
 #[test]
 fn sdk_request_too_large_is_a_documented_anthropic_error_type() {
     // The official error reference documents 413 `request_too_large` for the
@@ -3125,8 +3121,7 @@ fn sdk_request_too_large_is_a_documented_anthropic_error_type() {
     assert_eq!(target["error"]["type"], "request_too_large");
 }
 
-/// FINDING F2: audio/prediction token losses use invented `/usage/audio_tokens`
-/// and `/usage/prediction_tokens` paths instead of the OpenAI source locations.
+/// Audio/prediction token losses must point at the OpenAI source fields.
 #[test]
 fn sdk_usage_audio_and_prediction_loss_paths_resolve() {
     let source = json!({
@@ -3166,9 +3161,7 @@ fn sdk_usage_audio_and_prediction_loss_paths_resolve() {
     }
 }
 
-/// FINDING F3: the tool_result tool id loss path uses the Anthropic field name
-/// (`tool_use_id`) for an OpenAI source document, where the field is
-/// `tool_call_id`.
+/// Tool result id losses must use the OpenAI source field `tool_call_id`.
 #[test]
 fn sdk_tool_call_id_loss_path_resolves() {
     let source = json!({
@@ -3193,9 +3186,8 @@ fn sdk_tool_call_id_loss_path_resolves() {
     assert_paths_resolve(&output.losses, &source, "F3");
 }
 
-/// FINDING F4: assistant-content reorder losses use `/content/content`, which
-/// does not exist in the Anthropic response source (whose content lives at
-/// `/content`).
+/// Assistant-content reorder losses must point at the Anthropic response
+/// `content`.
 #[test]
 fn sdk_response_reorder_loss_path_resolves() {
     let source = json!({
@@ -3219,9 +3211,8 @@ fn sdk_response_reorder_loss_path_resolves() {
     assert_paths_resolve(&output.losses, &source, "F4");
 }
 
-/// FINDING F5: A->O stream losses for constructs inside `content_block` use
-/// `/content_block/{index}/...`, but `index` is a sibling of `content_block` in
-/// the event, so the path does not point into the source event.
+/// Stream losses for constructs inside `content_block` must resolve in the
+/// source event.
 #[test]
 fn sdk_stream_tool_input_loss_path_resolves() {
     let start = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"m\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"m\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":1,\"output_tokens\":0}}}\n\n";
@@ -3275,10 +3266,8 @@ fn sdk_stream_tool_input_loss_path_resolves() {
     );
 }
 
-/// FINDING F6: O->A stream losses emitted when tool calls are flushed use the
-/// OpenAI tool-call `index` as an array position in a synthetic
-/// `/choices/0/delta/tool_calls/{index}` path, which does not exist when the
-/// tool index differs from its delta array position.
+/// Stream tool-call argument losses must use a source-relative path rather than
+/// a synthetic delta array position.
 #[test]
 fn sdk_stream_tool_call_loss_path_resolves() {
     let stream = concat!(
@@ -3308,8 +3297,8 @@ fn sdk_stream_tool_call_loss_path_resolves() {
     );
 }
 
-/// FINDING F9: an inconsistent OpenAI `usage.total_tokens` is silently discarded
-/// when converting to Anthropic (the reverse direction reports recomputation).
+/// An inconsistent OpenAI `usage.total_tokens` must be reported when converting
+/// to Anthropic, matching the reverse direction.
 #[test]
 fn sdk_usage_total_tokens_inconsistency_is_reported() {
     let source = json!({
@@ -3329,8 +3318,7 @@ fn sdk_usage_total_tokens_inconsistency_is_reported() {
     );
 }
 
-/// FINDING F10: unchecked u64 additions panic in debug builds when token
-/// counters are large. Release builds wrap and emit bogus totals.
+/// Large token counters must not overflow or panic.
 #[test]
 fn sdk_token_counter_overflow_does_not_panic() {
     let mut failures = Vec::new();
@@ -3424,9 +3412,8 @@ fn sdk_token_counter_overflow_does_not_panic() {
     );
 }
 
-/// FINDING F11: streamed OpenAI tool arguments are validated but forwarded
-/// verbatim, so an Anthropic client receives unparseable `partial_json`. The
-/// non-streaming path replaces invalid arguments with `{}`.
+/// Streamed OpenAI tool arguments must stay parseable for Anthropic clients,
+/// matching the non-streaming path.
 #[test]
 fn sdk_stream_invalid_tool_arguments_are_sanitized() {
     let nonstream = json!({
@@ -3471,8 +3458,8 @@ fn sdk_stream_invalid_tool_arguments_are_sanitized() {
     }
 }
 
-/// FINDING F12: the Anthropic->OpenAI stream transcoder misses reorder losses
-/// that the non-streaming encoder reports when thinking follows text/tool_use.
+/// Thinking after text or tool_use must report a reorder loss in streams, like
+/// the non-streaming encoder.
 #[test]
 fn sdk_stream_reports_thinking_after_text_as_reordered() {
     let stream = concat!(
@@ -3493,9 +3480,8 @@ fn sdk_stream_reports_thinking_after_text_as_reordered() {
     );
 }
 
-/// FINDING F14: an OpenAI stream that finishes without any content produces an
-/// Anthropic stream with zero content blocks and no content-synthesis loss,
-/// whereas the non-streaming conversion synthesizes an empty text block.
+/// An OpenAI stream that finishes without any content must produce an Anthropic
+/// stream with a synthesized text block and an explicit loss.
 #[test]
 fn sdk_stream_empty_completion_matches_nonstream() {
     let stream = concat!(
@@ -3516,9 +3502,7 @@ fn sdk_stream_empty_completion_matches_nonstream() {
     );
 }
 
-/// FINDING F13: loss paths do not escape `/` (or `~`) in source object keys, so
-/// an unknown field such as `"a/b"` produces `/a/b`, which addresses a nested
-/// value rather than the key itself.
+/// Loss paths must escape `/` and `~` in source object keys.
 #[test]
 fn sdk_loss_paths_escape_json_pointer_keys() {
     let source = json!({
@@ -3539,9 +3523,7 @@ fn sdk_loss_paths_escape_json_pointer_keys() {
     assert_paths_resolve(&output.losses, &source, "F13");
 }
 
-/// FINDING F12 (second facet): multiple streamed thinking blocks are merged into
-/// one reasoning field without the concatenation loss that the non-streaming
-/// path reports.
+/// Multiple streamed thinking blocks must report the concatenation loss.
 #[test]
 fn sdk_stream_reports_thinking_block_merge() {
     let stream = concat!(

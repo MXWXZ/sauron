@@ -1,4 +1,4 @@
-//! Independent validators used by the spec-conformance audit.
+//! Independent validators used by the spec-conformance tests.
 //!
 //! These helpers encode the *official* OpenAI Chat Completions and Anthropic
 //! Messages wire shapes. They deliberately do not reuse the shared support

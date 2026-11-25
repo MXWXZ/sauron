@@ -1,10 +1,9 @@
-//! Audit A: official-spec conformance tests for `nazgul`.
+//! OpenAI Chat Completions and Anthropic Messages conformance tests for `nazgul`.
 //!
 //! Every expectation below is derived from the official OpenAI Chat
 //! Completions OpenAPI document and the official Anthropic Messages API
-//! reference (see the audit report for URLs and quotes). The helpers in
-//! `support/audit_spec.rs` are independent validators of the *target* wire
-//! protocol.
+//! reference. The helpers in `support/audit_spec.rs` are independent validators
+//! of the *target* wire protocol.
 
 #[path = "support/audit_spec.rs"]
 mod audit_spec;
@@ -1216,7 +1215,7 @@ fn o2a_response_multiple_choices_and_logprobs() {
     let payload = json!({
         "id":"c","object":"chat.completion","created":1,"model":"m",
         "choices":[
-            {"index":0,"message":{"role":"assistant","content":"a"},"finish_reason":"stop","logprobs":{"content":[],"refusal":null}},
+            {"index":0,"message":{"role":"assistant","content":"a"},"finish_reason":"stop","logprobs":{"content":[{"token":"a","logprob":-1.0,"bytes":[97],"top_logprobs":[]}],"refusal":null}},
             {"index":1,"message":{"role":"assistant","content":"b"},"finish_reason":"stop","logprobs":null}
         ],
         "usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}

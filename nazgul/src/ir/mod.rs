@@ -157,6 +157,8 @@ pub(crate) struct TextBlock {
     pub cache_control: Option<CacheControl>,
     /// Opaque citation objects from an Anthropic request/response.
     pub citations: Vec<Value>,
+    /// Per-token log probabilities from an OpenAI source, kept for OpenAI targets.
+    pub logprobs: Vec<Value>,
     /// JSON pointer of this block in the source document.
     pub source_path: String,
 }

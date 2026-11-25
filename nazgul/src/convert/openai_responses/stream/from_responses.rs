@@ -740,7 +740,7 @@ impl ResponsesToOpenAi {
             return Ok(String::new());
         }
         if let Some(error) = failed_error(map) {
-            let value = Value::Object(error.clone());
+            let value = json!({"error": Value::Object(error.clone())});
             let error = super::super::error::decode(&value, ctx)?;
             let rendered = crate::convert::openai_chat::error::encode(&error, ctx)?;
             self.stopped = true;
@@ -1917,7 +1917,7 @@ impl ResponsesToAnthropic {
             return Ok(String::new());
         }
         if let Some(error) = failed_error(map) {
-            let value = Value::Object(error.clone());
+            let value = json!({"error": Value::Object(error.clone())});
             let error = super::super::error::decode(&value, ctx)?;
             let rendered = crate::convert::anthropic_messages::error::encode(&error, ctx)?;
             self.stopped = true;

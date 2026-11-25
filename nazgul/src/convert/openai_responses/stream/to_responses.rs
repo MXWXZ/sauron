@@ -749,6 +749,31 @@ impl ResponsesEmission {
         output.push_str(&event_frame(event, &data.to_string()));
         output
     }
+
+    /// Terminate a stream that ended without a stop reason. Reporting
+    /// `response.completed` would tell the client the response was fully
+    /// generated when the upstream actually stopped early.
+    fn failed(&mut self, message: &str, ctx: &mut Ctx<'_>) -> String {
+        self.incomplete = true;
+        let mut output = self.close_open_items();
+        output.push_str(&self.flush_deferred_item_done());
+        let mut response = self.final_response("failed", None, ctx);
+        if let Some(map) = response.as_object_mut() {
+            map.insert(
+                "error".into(),
+                json!({
+                    "code": "stream_error",
+                    "message": message,
+                    "param": null,
+                    "type": "api_error"
+                }),
+            );
+        }
+        let mut data = json!({"type": "response.failed", "response": response});
+        next_sequence(&mut self.sequence, &mut data);
+        output.push_str(&event_frame("response.failed", &data.to_string()));
+        output
+    }
 }
 
 pub(crate) struct OpenAiToResponses {
@@ -1082,14 +1107,16 @@ impl OpenAiToResponses {
                 "OpenAI stream ended before a response could be created".into(),
             ));
         }
-        let stop = self.stop.clone().unwrap_or_else(|| {
+        let Some(stop) = self.stop.clone() else {
             ctx.losses.synthesized(
                 "/finish_reason",
-                "OpenAI stream ended without a finish reason; `end_turn` was synthesized",
+                "OpenAI stream ended without a finish reason; the response was marked failed",
                 None,
             );
-            StopReason::EndTurn
-        });
+            return Ok(self
+                .emission
+                .failed("OpenAI stream ended without a finish reason", ctx));
+        };
         Ok(self.emission.completed(&Some(stop), ctx))
     }
 }
@@ -1649,17 +1676,17 @@ impl AnthropicToResponses {
             "Anthropic stream ended without message_stop; the response was terminated",
             None,
         );
-        let stop = if self.stop.is_none() {
+        let Some(stop) = self.stop.clone() else {
             ctx.losses.synthesized(
                 "/delta/stop_reason",
-                "Anthropic stream ended without a stop reason; `end_turn` was synthesized",
+                "Anthropic stream ended without a stop reason; the response was marked failed",
                 None,
             );
-            Some(StopReason::EndTurn)
-        } else {
-            self.stop.clone()
+            return Ok(self
+                .emission
+                .failed("Anthropic stream ended without a stop reason", ctx));
         };
-        Ok(self.emission.completed(&stop, ctx))
+        Ok(self.emission.completed(&Some(stop), ctx))
     }
 }
 
