@@ -6,10 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Sauron is an LLM gateway (an API gateway/proxy in front of LLM providers) written in Rust. It exposes an admin API for managing virtual keys, upstream LLMs and CEL router policies, plus OpenAI/Anthropic-compatible gateway endpoints with routing, retry, request logging and body capture. The React frontend lives in `frontend/` and is served statically from `bin/assets` in production.
 
-Workspace (edition 2024, resolver 2) with two crates:
+Workspace (edition 2024, resolver 2) with three crates:
 
 - `sauron/` — the main service binary, built on the `actix-cloud` framework (actix-web 4)
 - `migration/` — SeaORM migrations for PostgreSQL
+- `nazgul/` — library crate implementing lossless-as-possible conversion between the OpenAI Chat Completions and Anthropic Messages wire protocols (requests, responses, SSE streams, error bodies), reporting every unavoidable loss
 
 ## Project Conventions
 

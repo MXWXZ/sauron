@@ -1,0 +1,49 @@
+FROM ghcr.io/pnpm/pnpm:12.23.0 AS frontend
+
+WORKDIR /build
+
+COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+
+COPY frontend/ ./
+RUN pnpm build
+
+FROM rust:1.100.0-bookworm AS builder
+
+# aws-lc-sys (the rustls crypto provider) builds its C sources with CMake.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends cmake \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+
+COPY Cargo.toml Cargo.lock ./
+COPY sauron sauron
+COPY migration migration
+COPY nazgul nazgul
+
+# Build only the service binary; cargo, the registry and the target directory
+# are kept in BuildKit cache mounts so dependency artifacts survive rebuilds.
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/build/target \
+    cargo build --locked --release -p sauron \
+    && cp target/release/sauron /tmp/sauron
+
+FROM debian:bookworm-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl tzdata \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --uid 10001 --user-group --no-create-home --home-dir /app --shell /usr/sbin/nologin sauron
+
+WORKDIR /app
+
+COPY --from=builder /tmp/sauron /app/sauron
+COPY --from=frontend /build/dist /app/assets
+
+EXPOSE 8080
+
+USER sauron
+
+ENTRYPOINT ["/app/sauron"]
+CMD ["run"]

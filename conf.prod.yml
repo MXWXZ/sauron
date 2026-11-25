@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=conf.schema.json
+database:
+  dsn: "postgres://sauron:changeme@postgres:5432/sauron"
+
+cache:
+  type: "redis"
+  dsn: "redis://:changeme@redis:6379/0"
+
+listen:
+  address: "0.0.0.0:8080"
+  worker: 0
+  ssl: false
+
+proxy:
+  enable: true
+  ip_header: "X-Real-IP"
+
+lang: "en-US"
