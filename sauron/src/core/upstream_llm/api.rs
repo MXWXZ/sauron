@@ -21,8 +21,23 @@ use crate::{
             service::{UpstreamLlmService, UpstreamLlmServiceError},
         },
     },
-    finish, finish_created, finish_data, finish_err, finish_ok,
+    finish, finish_created, finish_data,
 };
+
+/// Map an upstream LLM service error to its response. Unexpected errors are
+/// propagated as-is.
+fn error_response(err: UpstreamLlmServiceError) -> RspResult<JsonResponse> {
+    match err {
+        UpstreamLlmServiceError::NotFound => Ok(JsonResponse::not_found()),
+        UpstreamLlmServiceError::NameExists => {
+            Ok(JsonResponse::new(SauronResponse::UpstreamLlmNameExists))
+        }
+        UpstreamLlmServiceError::InvalidEndpoints(reason) => {
+            Ok(JsonResponse::new(SauronResponse::UpstreamLlmInvalidEndpoints).json(reason))
+        }
+        UpstreamLlmServiceError::Other(err) => Err(err.into()),
+    }
+}
 
 pub async fn get_upstream_llms(
     pagination: Query<PaginationParam>,
@@ -43,8 +58,7 @@ pub async fn get_upstream_llms(
 pub async fn get_upstream_llm(path: Path<HyUuid>, sauron: Data<Sauron>) -> RspResult<JsonResponse> {
     let upstream = match UpstreamLlmService::new(&sauron.db.conn).get(*path).await {
         Ok(upstream) => upstream,
-        Err(UpstreamLlmServiceError::NotFound) => finish!(JsonResponse::not_found()),
-        Err(e) => return Err(e.into()),
+        Err(e) => return error_response(e),
     };
     finish_data!(upstream);
 }
@@ -57,17 +71,14 @@ pub async fn create_upstream_llm(
     let data = data.into_inner();
     let upstream = match UpstreamLlmService::new(&sauron.db.conn).create(data).await {
         Ok(upstream) => upstream,
-        Err(UpstreamLlmServiceError::NameExists) => {
-            finish_err!(SauronResponse::UpstreamLlmNameExists)
-        }
-        Err(e) => return Err(e.into()),
+        Err(e) => return error_response(e),
     };
     route_cache::invalidate_llm_names(&global.memorydb, std::slice::from_ref(&upstream.name))
         .await?;
     info!(
         id = %upstream.id,
         name = %upstream.name,
-        provider = ?upstream.provider,
+        endpoints = ?upstream.endpoints,
         "create upstream LLM"
     );
     let location = format!("/api/upstream-llms/{}", upstream.id);
@@ -85,19 +96,14 @@ pub async fn update_upstream_llm(
     let old_name = if data.name.is_some() {
         match service.get(*path).await {
             Ok(upstream) => Some(upstream.name),
-            Err(UpstreamLlmServiceError::NotFound) => finish!(JsonResponse::not_found()),
-            Err(e) => return Err(e.into()),
+            Err(e) => return error_response(e),
         }
     } else {
         None
     };
     let upstream = match service.update(*path, data).await {
         Ok(upstream) => upstream,
-        Err(UpstreamLlmServiceError::NotFound) => finish!(JsonResponse::not_found()),
-        Err(UpstreamLlmServiceError::NameExists) => {
-            finish_err!(SauronResponse::UpstreamLlmNameExists)
-        }
-        Err(e) => return Err(e.into()),
+        Err(e) => return error_response(e),
     };
     let names = match old_name {
         Some(old_name) => vec![old_name, upstream.name.clone()],
@@ -119,13 +125,12 @@ pub async fn test_upstream_llm(
     sauron: Data<Sauron>,
     global: Data<GlobalState>,
 ) -> RspResult<JsonResponse> {
-    let upstream = match UpstreamLlmService::new(&sauron.db.conn)
+    let (upstream, results) = match UpstreamLlmService::new(&sauron.db.conn)
         .test(*path, data.into_inner().model)
         .await
     {
-        Ok(upstream) => upstream,
-        Err(UpstreamLlmServiceError::NotFound) => finish!(JsonResponse::not_found()),
-        Err(e) => return Err(e.into()),
+        Ok(outcome) => outcome,
+        Err(e) => return error_response(e),
     };
     route_cache::invalidate_llms(
         &global.memorydb,
@@ -136,14 +141,14 @@ pub async fn test_upstream_llm(
     info!(
         id = %upstream.id,
         name = %upstream.name,
+        endpoints = ?upstream.endpoints,
         last_error = ?upstream.last_error,
         "test upstream LLM"
     );
-    match upstream.last_error {
-        Some(last_error) => {
-            finish!(JsonResponse::new(SauronResponse::UpstreamLlmTestFailed).json(last_error))
-        }
-        None => finish_ok!(),
+    if upstream.last_error.is_some() {
+        finish!(JsonResponse::new(SauronResponse::UpstreamLlmTestFailed).json(results))
+    } else {
+        finish_data!(results)
     }
 }
 
@@ -172,8 +177,7 @@ pub async fn delete_upstream_llm(
 ) -> RspResult<JsonResponse> {
     let upstream = match UpstreamLlmService::new(&sauron.db.conn).delete(*path).await {
         Ok(upstream) => upstream,
-        Err(UpstreamLlmServiceError::NotFound) => finish!(JsonResponse::not_found()),
-        Err(e) => return Err(e.into()),
+        Err(e) => return error_response(e),
     };
     route_cache::invalidate_llms(
         &global.memorydb,

@@ -4,16 +4,22 @@ use actix_cloud_extra::{
     api::{Condition, PaginationParam},
 };
 use anyhow::Result;
+use futures_util::future::join_all;
 use rig::{AgentBuilder, providers::openai::OpenAIConfig};
-use sea_orm::{ConnectionTrait, DbErr, Order, SqlErr, prelude::*, sea_query::ExprTrait};
+use sea_orm::{
+    ConnectionTrait, DbErr, Order, SqlErr,
+    prelude::*,
+    sea_query::{Expr, ExprTrait},
+};
 
 use crate::core::{
-    entity::upstream_llms,
+    entity::upstream_llms::{self, Endpoint},
     gateway::{error_chain, upstream_client},
     ilike_query, ilike_term, json_key_term_expr,
     upstream_llm::{
         TEST_ANTHROPIC_VERSION, TEST_EXPECTED, TEST_MAX_TOKENS, UpstreamLlmCreateReqData,
-        UpstreamLlmListQuery, UpstreamLlmUpdateReqData, repo::UpstreamLlmRepo,
+        UpstreamLlmListQuery, UpstreamLlmTestResult, UpstreamLlmUpdateReqData,
+        repo::UpstreamLlmRepo,
     },
 };
 
@@ -23,6 +29,8 @@ pub enum UpstreamLlmServiceError {
     NotFound,
     #[error("upstream LLM name already exists")]
     NameExists,
+    #[error("invalid upstream LLM endpoints: {0}")]
+    InvalidEndpoints(String),
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -56,11 +64,11 @@ where
     /// List upstream LLMs, newest first by default, one page at a time.
     ///
     /// When `q` is set, only upstreams whose name or one of whose model ids
-    /// matches it case-insensitively are kept. When `provider` is set, only
-    /// upstreams with a matching provider are kept. When `enable` is set, only
-    /// whose enable state is in the list are kept. `sort` accepts
-    /// `created_at`/`+created_at` (ascending) or `-created_at` (descending);
-    /// unknown values are ignored.
+    /// matches it case-insensitively are kept. When `endpoint` is set, only
+    /// upstreams declaring at least one of the endpoints are kept. When
+    /// `enable` is set, only whose enable state is in the list are kept.
+    /// `sort` accepts `created_at`/`+created_at` (ascending) or `-created_at`
+    /// (descending); unknown values are ignored.
     pub async fn list(
         &self,
         filter: UpstreamLlmListQuery,
@@ -68,10 +76,11 @@ where
     ) -> Result<(Vec<upstream_llms::Model>, u64), UpstreamLlmServiceError> {
         let UpstreamLlmListQuery {
             q,
-            provider,
+            endpoint,
             enable,
             sort,
         } = filter;
+        let endpoint = endpoint.filter(|endpoints| !endpoints.is_empty());
         let cond = Condition::new_all()
             .add_option(q.as_ref().and_then(|q| {
                 ilike_query(q, |term| {
@@ -81,7 +90,7 @@ where
                     ))
                 })
             }))
-            .add_option(provider.map(|provider| upstream_llms::Column::Provider.is_in(provider)))
+            .add_option(endpoint.as_deref().map(endpoint_condition))
             .add_option(enable.map(|enable| upstream_llms::Column::Enable.is_in(enable)))
             .parse_sort_option(&sort, vec![upstream_llms::Column::CreatedAt.into()]);
         // Keep the default order when no valid sort was requested.
@@ -117,6 +126,9 @@ where
         &self,
         data: UpstreamLlmCreateReqData,
     ) -> Result<upstream_llms::Model, UpstreamLlmServiceError> {
+        data.endpoints
+            .validate()
+            .map_err(UpstreamLlmServiceError::InvalidEndpoints)?;
         match UpstreamLlmRepo::create(self.db, data).await {
             Ok(upstream) => Ok(upstream),
             // `name` is the only unique column.
@@ -137,6 +149,11 @@ where
         if is_default(&data) {
             return self.get(id).await;
         }
+        if let Some(endpoints) = &data.endpoints {
+            endpoints
+                .validate()
+                .map_err(UpstreamLlmServiceError::InvalidEndpoints)?;
+        }
         match UpstreamLlmRepo::update(self.db, id, data).await {
             Ok(upstream) => Ok(upstream),
             // The only unique column PATCH can change is `name`.
@@ -147,19 +164,24 @@ where
         }
     }
 
-    /// Test upstream LLM `id` with `model` by sending the test prompt, store
-    /// the outcome in `last_error` (`None` on success), and return the updated
-    /// model.
+    /// Test every declared endpoint of upstream LLM `id` with `model`, store a
+    /// failure summary in `last_error` (`None` when all endpoints pass), and
+    /// return the updated model together with the per-endpoint results.
     pub async fn test(
         &self,
         id: HyUuid,
         model: String,
-    ) -> Result<upstream_llms::Model, UpstreamLlmServiceError> {
+    ) -> Result<(upstream_llms::Model, Vec<UpstreamLlmTestResult>), UpstreamLlmServiceError> {
         let upstream = self.get(id).await?;
-        let last_error = test_upstream(upstream, model).await;
-        UpstreamLlmRepo::update_last_error(self.db, id, last_error)
+        upstream
+            .endpoints
+            .validate()
+            .map_err(UpstreamLlmServiceError::InvalidEndpoints)?;
+        let (last_error, results) = test_upstream(&upstream, &model).await;
+        let upstream = UpstreamLlmRepo::update_last_error(self.db, id, last_error)
             .await
-            .map_err(UpstreamLlmServiceError::from_update_err)
+            .map_err(UpstreamLlmServiceError::from_update_err)?;
+        Ok((upstream, results))
     }
 
     /// Store `last_error` of upstream LLM `id` without touching the route
@@ -197,31 +219,92 @@ where
     }
 }
 
-/// Send the test prompt to `upstream` using `model`. Return `None` when it
-/// answers exactly [`TEST_EXPECTED`], or the failure reason otherwise.
-async fn test_upstream(upstream: upstream_llms::Model, model: String) -> Option<String> {
-    let upstream_llms::Model {
-        provider,
-        base_url,
-        api_key,
-        idle_timeout,
-        timeout,
-        ..
-    } = upstream;
+/// SQL condition matching upstreams that declare any of `endpoints`.
+fn endpoint_condition(endpoints: &[Endpoint]) -> sea_orm::Condition {
+    endpoints
+        .iter()
+        .fold(Condition::any(), |condition, endpoint| {
+            condition.add(Expr::cust_with_values(
+                "jsonb_exists(endpoints, $1)",
+                [endpoint.as_str()],
+            ))
+        })
+}
+
+/// Send the test prompt to every endpoint declared by `upstream` using `model`.
+///
+/// Return the failure summary stored in `last_error` (only failed endpoints,
+/// `None` when all pass) and one result per endpoint. A failure on one endpoint
+/// does not stop the remaining endpoints from being tested.
+async fn test_upstream(
+    upstream: &upstream_llms::Model,
+    model: &str,
+) -> (Option<String>, Vec<UpstreamLlmTestResult>) {
     let prompt = format!("Please answer {TEST_EXPECTED} directly.");
-    let output = match provider {
-        upstream_llms::Provider::OpenAI => test_openai(&base_url, &api_key, &model, &prompt).await,
-        upstream_llms::Provider::Anthropic => {
-            test_anthropic(&base_url, &api_key, &model, idle_timeout, timeout, &prompt).await
+    let outcomes = join_all(
+        upstream
+            .endpoints
+            .0
+            .iter()
+            .map(|endpoint| test_endpoint(upstream, *endpoint, model, &prompt)),
+    )
+    .await;
+    let results: Vec<UpstreamLlmTestResult> = upstream
+        .endpoints
+        .0
+        .iter()
+        .copied()
+        .zip(outcomes)
+        .map(|(endpoint, error)| UpstreamLlmTestResult { endpoint, error })
+        .collect();
+    let last_error = summarize_failures(&results);
+    (last_error, results)
+}
+
+/// Probe one declared endpoint with the test prompt.
+async fn test_endpoint(
+    upstream: &upstream_llms::Model,
+    endpoint: Endpoint,
+    model: &str,
+    prompt: &str,
+) -> Option<String> {
+    let outcome = match endpoint {
+        Endpoint::OpenAiChatCompletions => {
+            test_openai(&upstream.base_url, &upstream.api_key, model, prompt).await
+        }
+        Endpoint::AnthropicMessages => {
+            test_anthropic(
+                &upstream.base_url,
+                &upstream.api_key,
+                model,
+                upstream.idle_timeout,
+                upstream.timeout,
+                prompt,
+            )
+            .await
         }
     };
-    match output {
+    match outcome {
         Ok(output) => {
             let output = output.trim();
             (output != TEST_EXPECTED).then(|| format!("Expect {TEST_EXPECTED}, got {output}"))
         }
         Err(err) => Some(err),
     }
+}
+
+/// Summarize failed endpoints for the upstream `last_error` field.
+fn summarize_failures(results: &[UpstreamLlmTestResult]) -> Option<String> {
+    let failures: Vec<String> = results
+        .iter()
+        .filter_map(|result| {
+            result
+                .error
+                .as_ref()
+                .map(|error| format!("{}: {error}", result.endpoint.as_str()))
+        })
+        .collect();
+    (!failures.is_empty()).then(|| failures.join("; "))
 }
 
 /// Test an OpenAI-compatible upstream through rig.
@@ -295,7 +378,59 @@ fn message_text(value: &serde_json::Value) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::message_text;
+    use sea_orm::sea_query::{Alias, PostgresQueryBuilder, Query};
+
+    use super::{UpstreamLlmTestResult, endpoint_condition, message_text, summarize_failures};
+    use crate::core::entity::upstream_llms::Endpoint;
+
+    #[test]
+    fn endpoint_condition_uses_postgres_placeholders() {
+        let condition =
+            endpoint_condition(&[Endpoint::OpenAiChatCompletions, Endpoint::AnthropicMessages]);
+        let (sql, values) = Query::select()
+            .column(Alias::new("name"))
+            .from(Alias::new("t"))
+            .cond_where(condition)
+            .build(PostgresQueryBuilder);
+        assert!(sql.contains("jsonb_exists(endpoints, $1)"), "{sql}");
+        assert!(sql.contains("jsonb_exists(endpoints, $2)"), "{sql}");
+        assert!(!sql.contains('?'), "{sql}");
+        assert_eq!(values.0.len(), 2);
+    }
+
+    #[test]
+    fn summarize_failures_lists_only_failed_endpoints() {
+        let results = vec![
+            UpstreamLlmTestResult {
+                endpoint: Endpoint::OpenAiChatCompletions,
+                error: None,
+            },
+            UpstreamLlmTestResult {
+                endpoint: Endpoint::AnthropicMessages,
+                error: Some("boom".to_owned()),
+            },
+        ];
+        assert_eq!(
+            summarize_failures(&results).as_deref(),
+            Some("anthropic.messages: boom")
+        );
+        assert_eq!(summarize_failures(&results[..1]), None);
+
+        let results = vec![
+            UpstreamLlmTestResult {
+                endpoint: Endpoint::OpenAiChatCompletions,
+                error: Some("a".to_owned()),
+            },
+            UpstreamLlmTestResult {
+                endpoint: Endpoint::AnthropicMessages,
+                error: Some("b".to_owned()),
+            },
+        ];
+        assert_eq!(
+            summarize_failures(&results).as_deref(),
+            Some("openai.chat_completions: a; anthropic.messages: b")
+        );
+    }
 
     #[test]
     fn joins_text_blocks_after_thinking() {

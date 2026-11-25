@@ -1,6 +1,4 @@
 import type { BadgeVariant } from "@/components/ui/badge"
-import type { UpstreamLlmProvider } from "../upstream-llm/api.ts"
-import { PROVIDER_BADGE_VARIANTS } from "../upstream-llm/provider-badge.tsx"
 import type { RequestLogStatus } from "./api.ts"
 
 /** Badge color of each lifecycle state. */
@@ -23,11 +21,6 @@ const STATUS_CODE_TONES: Record<number, BadgeVariant> = {
 
 export function statusCodeVariant(code: number): BadgeVariant {
   return STATUS_CODE_TONES[Math.floor(code / 100)] ?? "gray"
-}
-
-/** Provider color derived from a path segment, falling back to gray. */
-export function providerTone(provider: string): BadgeVariant {
-  return PROVIDER_BADGE_VARIANTS[provider as UpstreamLlmProvider] ?? "gray"
 }
 
 /** HTTP method tag colors. */

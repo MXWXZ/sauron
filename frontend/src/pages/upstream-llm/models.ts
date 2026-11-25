@@ -2,7 +2,6 @@ import { msg } from "@lingui/core/macro"
 
 import type { ModelSchema } from "@/components/model-schema/types.ts"
 import { i18n } from "@/lib/i18n"
-import type { UpstreamLlmProvider } from "./api.ts"
 
 /** Body of a provider's model-list response. */
 type ProviderModelsResponse = {
@@ -21,19 +20,8 @@ function isProviderModel(value: unknown): value is ModelSchema {
 }
 
 /** Join a provider base URL and an endpoint path. */
-export function providerUrl(baseUrl: string, path: string) {
+function providerUrl(baseUrl: string, path: string) {
   return `${baseUrl.trim().replace(/\/+$/, "")}${path}`
-}
-
-/** Chat endpoint of the given provider, shown by the form's URL preview. */
-export function chatEndpointUrl(
-  provider: UpstreamLlmProvider,
-  baseUrl: string
-) {
-  return providerUrl(
-    baseUrl,
-    provider === "anthropic" ? "/messages" : "/chat/completions"
-  )
 }
 
 /** Default Model URL; empty while the base URL is still empty. */
@@ -58,16 +46,13 @@ function providerErrorMessage(body: unknown): string | null {
  * Fetch the model entries listed by `modelsUrl` (the form's Model URL,
  * `<baseUrl>/models` unless edited), directly from the provider rather than
  * through the Sauron backend. Each entry keeps every field of the response so
- * it can be stored as the model's schema. Both providers authenticate with a
- * bearer token; Anthropic additionally expects a version header and refuses
- * browser requests unless the direct-browser-access opt-in is sent. The key may
- * be empty, in which case an empty credential is sent and the provider decides
- * whether to accept it. Throws on network/CORS errors, non-2xx responses, or a
- * body without model entries, with a localized reason in the error message
+ * it can be stored as the model's schema. The key may be empty, in which case
+ * an empty bearer credential is sent and the provider decides whether to
+ * accept it. Throws on network/CORS errors, non-2xx responses, or a body
+ * without model entries, with a localized reason in the error message
  * (including the provider's own message when it sent one).
  */
 export async function fetchProviderModels(
-  provider: UpstreamLlmProvider,
   modelsUrl: string,
   apiKey: string,
   signal?: AbortSignal
@@ -76,11 +61,6 @@ export async function fetchProviderModels(
   const headers: Record<string, string> = {
     Accept: "application/json",
     Authorization: `Bearer ${key}`,
-  }
-  if (provider === "anthropic") {
-    headers["anthropic-version"] = "2023-06-01"
-    // Anthropic rejects browser requests without this opt-in header.
-    headers["anthropic-dangerous-direct-browser-access"] = "true"
   }
   const url = modelsUrl.trim()
   let response: Response

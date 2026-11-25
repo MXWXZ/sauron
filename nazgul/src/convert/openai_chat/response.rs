@@ -1,11 +1,13 @@
+use std::collections::BTreeMap;
+
 use serde_json::{Map, Value};
 
 use crate::{
     Error,
-    convert::{read_reasoning, service_tier_to_openai_response, stop_to_openai},
+    convert::{read_reasoning, service_tier_to_chat, stop_to_openai},
     ir::{Block, Response, ServiceTier, StopReason, TextBlock, ThinkingBlock, Usage},
     util::{
-        Ctx, as_object, get_array, get_i64, get_object, get_string, get_u64, join_path,
+        Ctx, as_object, get_array, get_i64, get_object, get_string, get_u64, join_key, join_path,
         required_string, type_name,
     },
 };
@@ -115,12 +117,19 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<Response, Error
         None => Usage::default(),
     };
 
-    if map.get("metadata").is_some_and(|value| !value.is_null()) {
-        ctx.losses.dropped(
-            "/metadata",
-            "Anthropic responses have no metadata object",
-            map.get("metadata"),
-        );
+    let mut metadata = BTreeMap::new();
+    if let Some(value) = get_object(map, "metadata", "", ctx)? {
+        for (key, value) in value {
+            if let Some(value) = value.as_str() {
+                metadata.insert(key.clone(), value.to_owned());
+            } else if !value.is_null() {
+                ctx.losses.invalid(
+                    join_key("/metadata", key),
+                    "OpenAI metadata values must be strings",
+                    Some(value),
+                );
+            }
+        }
     }
     if map.get("moderation").is_some_and(|value| !value.is_null()) {
         ctx.losses.dropped(
@@ -145,6 +154,7 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<Response, Error
         source_message_path: join_path(&choice_path, "message"),
         source_stop_path: join_path(&choice_path, "finish_reason"),
         source_usage_path: "/usage".into(),
+        metadata,
     })
 }
 
@@ -400,6 +410,7 @@ pub(crate) fn parse_service_tier(
         "scale" => Some(ServiceTier::Scale),
         "priority" => Some(ServiceTier::Priority),
         "fast" => Some(ServiceTier::Fast),
+        "ultrafast" => Some(ServiceTier::Ultrafast),
         other => {
             ctx.losses
                 .dropped(path, format!("unknown OpenAI service tier `{other}`"), None);
@@ -462,9 +473,14 @@ pub(crate) fn encode(response: &Response, ctx: &mut Ctx<'_>) -> Result<Value, Er
         map.insert(
             "service_tier".into(),
             Value::String(
-                service_tier_to_openai_response(
+                service_tier_to_chat(
                     tier,
-                    &crate::util::source_path(ctx.from, "usage/service_tier", "service_tier"),
+                    &crate::util::source_path(
+                        ctx.from,
+                        "usage/service_tier",
+                        "service_tier",
+                        "service_tier",
+                    ),
                     ctx,
                 )
                 .into(),
@@ -476,6 +492,13 @@ pub(crate) fn encode(response: &Response, ctx: &mut Ctx<'_>) -> Result<Value, Er
             "system_fingerprint".into(),
             Value::String(fingerprint.clone()),
         );
+    }
+    if !response.metadata.is_empty() {
+        let mut metadata = Map::new();
+        for (key, value) in &response.metadata {
+            metadata.insert(key.clone(), Value::String(value.clone()));
+        }
+        map.insert("metadata".into(), Value::Object(metadata));
     }
     Ok(Value::Object(map))
 }
@@ -528,7 +551,11 @@ fn encode_message(response: &Response, ctx: &mut Ctx<'_>) -> Value {
 }
 
 pub(crate) fn encode_usage(usage: &Usage, path: &str, ctx: &mut Ctx<'_>) -> Value {
-    if usage.cache_write_5m_tokens.is_some() || usage.cache_write_1h_tokens.is_some() {
+    if usage.cache_write_5m_tokens.is_some()
+        || usage.cache_write_1h_tokens.is_some()
+        || usage.cache_write_30m_tokens.is_some()
+        || usage.cache_write_12h_tokens.is_some()
+    {
         ctx.losses.dropped(
             join_path(path, "cache_creation"),
             "OpenAI has no cache-write TTL breakdown",

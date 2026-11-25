@@ -4,7 +4,7 @@ use serde_json::{Map, Value, json};
 
 use crate::{
     ConversionOptions, Direction, Error, Format, Loss, StreamUsage,
-    convert::{SseTranscoder, service_tier_to_openai_response, stop_to_openai, thinking_field},
+    convert::{SseTranscoder, service_tier_to_chat, stop_to_openai, thinking_field},
     ir::{ErrorBody, StopReason, Usage},
     loss::LossCollector,
     sse::{SseEvent, data_frame},
@@ -255,9 +255,8 @@ impl AnthropicToOpenAi {
         ctx.unknown_fields(map, &["type", "message"], "");
 
         if let Some(tier) = self.usage.service_tier {
-            self.openai_service_tier = Some(
-                service_tier_to_openai_response(tier, "/message/usage/service_tier", ctx).into(),
-            );
+            self.openai_service_tier =
+                Some(service_tier_to_chat(tier, "/message/usage/service_tier", ctx).into());
         }
         self.started = true;
         Ok(self.data_chunk(json!({"role": "assistant", "content": ""}), Value::Null))
@@ -361,17 +360,11 @@ impl AnthropicToOpenAi {
                 self.seen_text_or_tool = true;
                 let id = required_string(block, "id", "/content_block", ctx)?;
                 let name = required_string(block, "name", "/content_block", ctx)?;
-                let name = match crate::util::sanitized_openai_function_name(&name) {
-                    Some(sanitized) => {
-                        ctx.losses.approximated(
-                            join_path(path,"name"),
-                            "Anthropic tool name exceeds the OpenAI 64-character function-name limit; a deterministic shortened name was synthesized",
-                            Some(&Value::String(name.clone())),
-                        );
-                        sanitized
-                    }
-                    None => name,
-                };
+                let name = crate::util::sanitize_openai_chat_function_name(
+                    &name,
+                    &join_path(path, "name"),
+                    ctx,
+                );
                 let input = block.get("input").cloned().unwrap_or_else(|| json!({}));
                 let input_path = join_path(path, "input");
                 let arguments = match &input {
@@ -638,7 +631,7 @@ impl AnthropicToOpenAi {
                 super::response::parse_service_tier(&tier, &join_path(path, "service_tier"), ctx);
             if let Some(tier) = self.usage.service_tier {
                 self.openai_service_tier =
-                    Some(service_tier_to_openai_response(tier, "/usage/service_tier", ctx).into());
+                    Some(service_tier_to_chat(tier, "/usage/service_tier", ctx).into());
             }
         }
         if let Some(details) = get_object(usage, "output_tokens_details", path, ctx)? {

@@ -37,11 +37,6 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
-import {
   formatDateTimeSeconds,
   formatInteger,
   formatLatency,
@@ -75,23 +70,20 @@ import {
 } from "./filters.tsx"
 import { RequestLogDetailDialog } from "./detail-dialog.tsx"
 import {
-  ENDPOINT_MAX_CHARS,
-  endpointLabel,
-  stripProviderPrefix,
-  truncateText,
-} from "./path.ts"
-import {
   getRouterPolicies,
   routerPoliciesQueryKey,
   type RouterPolicyListItem,
 } from "../router-policy/api.ts"
 import {
-  PROVIDERS,
   getUpstreamLlms,
   upstreamLlmsQueryKey,
   type UpstreamLlmListItem,
-  type UpstreamLlmProvider,
 } from "../upstream-llm/api.ts"
+import {
+  ENDPOINT_FILTER_OPTIONS,
+  EndpointBadge,
+  ProviderBadges,
+} from "../upstream-llm/provider-badge.tsx"
 import {
   getVirtualKeys,
   virtualKeysQueryKey,
@@ -101,7 +93,6 @@ import {
   STATUS_TONES,
   TOKEN_BARS,
   TOKEN_TEXTS,
-  providerTone,
   statusCodeVariant,
 } from "./tones.ts"
 
@@ -149,14 +140,6 @@ const STATUS_OPTIONS: MultiSelectFilterOption<RequestLogStatus>[] =
     badgeVariant: STATUS_TONES[status],
   }))
 
-/** Provider filter options; labels stay the raw lowercase values. */
-const PROVIDER_OPTIONS: MultiSelectFilterOption<UpstreamLlmProvider>[] =
-  PROVIDERS.map((provider) => ({
-    value: provider,
-    label: provider,
-    badgeVariant: providerTone(provider),
-  }))
-
 /** Every status before `completed` is still in flight. */
 function logTone(log: RequestLogData): LogTone {
   if (log.status !== "completed") {
@@ -169,33 +152,6 @@ function logTone(log: RequestLogData): LogTone {
     return "error"
   }
   return "success"
-}
-
-/**
- * Provider and endpoint badges derived from the gateway path, e.g.
- * `/anthropic/v1/messages` → anthropic + messages. The endpoint drops the
- * provider prefix, shortens known paths (`chat/completions` → `chat`), is
- * capped at `ENDPOINT_MAX_CHARS`, and shows the full remainder in a tooltip.
- */
-function PathTags({ path }: { path: string }) {
-  const segments = path.split("/").filter(Boolean)
-  const provider = segments[0]
-  const endpoint = stripProviderPrefix(path)
-  return (
-    <span className="flex flex-col items-center gap-1">
-      {provider && <Badge variant={providerTone(provider)}>{provider}</Badge>}
-      {endpoint && (
-        <Tooltip>
-          <TooltipTrigger render={<Badge variant="secondary" />}>
-            {truncateText(endpointLabel(endpoint), ENDPOINT_MAX_CHARS)}
-          </TooltipTrigger>
-          <TooltipContent className="max-w-md break-all">
-            {endpoint}
-          </TooltipContent>
-        </Tooltip>
-      )}
-    </span>
-  )
 }
 
 /** Status code tag colored by class: 2xx green, 3xx blue, 4xx orange, 5xx red. */
@@ -351,7 +307,7 @@ const RequestLogTableRow = memo(function RequestLogTableRow({
         <Badge variant={STATUS_TONES[log.status]}>{log.status}</Badge>
       </TableCell>
       <TableCell className="w-32">
-        <PathTags path={log.path} />
+        <EndpointBadge endpoint={log.request_endpoint} />
       </TableCell>
       <TableCell>
         <span className="flex w-full flex-col">
@@ -505,10 +461,16 @@ export function RequestLogsPage() {
             }
           />
           <MultiSelectFilter
-            label={i18n._(msg`Provider`)}
-            options={PROVIDER_OPTIONS}
-            selected={filters.provider}
-            onChange={(values) => updateFilters({ provider: values })}
+            label={i18n._(msg`Request Endpoint`)}
+            options={ENDPOINT_FILTER_OPTIONS}
+            selected={filters.requestEndpoint}
+            onChange={(values) => updateFilters({ requestEndpoint: values })}
+          />
+          <MultiSelectFilter
+            label={i18n._(msg`Upstream Endpoint`)}
+            options={ENDPOINT_FILTER_OPTIONS}
+            selected={filters.upstreamEndpoint}
+            onChange={(values) => updateFilters({ upstreamEndpoint: values })}
           />
           <CreatableMultiSelect
             label={i18n._(msg`Status Code`)}
@@ -718,7 +680,9 @@ export function RequestLogsPage() {
           searchPlaceholder={i18n._(msg`Search upstream LLMs`)}
           selectedId={filters.upstream?.id ?? null}
           metaLabel={i18n._(msg`Provider`)}
-          metaValue={(row) => row.provider}
+          metaValue={(row) => (
+            <ProviderBadges endpoints={row.endpoints} className="justify-end" />
+          )}
           onClose={() => setPicker(null)}
           onSelect={(row) => {
             updateFilters({ upstream: { id: row.id, name: row.name } })

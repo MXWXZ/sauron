@@ -2,9 +2,9 @@
 //!
 //! Nazgul converts request bodies, non-streaming response bodies, SSE streams and
 //! error bodies between supported endpoint formats. The currently implemented
-//! formats are OpenAI Chat Completions and Anthropic Messages. The core is a
-//! protocol-neutral IR plus one codec module per format, so further endpoints (for
-//! example the OpenAI Responses API) can be added without changing the façade.
+//! formats are OpenAI Chat Completions, the OpenAI Responses API and Anthropic
+//! Messages. The core is a protocol-neutral IR plus one codec module per format,
+//! so further endpoints can be added without changing the façade.
 //!
 //! Every conversion returns a list of [`Loss`] values describing information that
 //! the target format cannot represent exactly. In [`ConversionOptions::strict`]
@@ -72,6 +72,8 @@ impl fmt::Display for Direction {
 pub enum Format {
     /// OpenAI `POST /chat/completions`, including streaming chunks and `[DONE]`.
     OpenAiChatCompletions,
+    /// OpenAI `POST /responses`, including streaming events.
+    OpenAiResponses,
     /// Anthropic `POST /messages`, including streaming events.
     AnthropicMessages,
 }
@@ -80,6 +82,7 @@ impl fmt::Display for Format {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Format::OpenAiChatCompletions => f.write_str("OpenAI Chat Completions"),
+            Format::OpenAiResponses => f.write_str("OpenAI Responses"),
             Format::AnthropicMessages => f.write_str("Anthropic Messages"),
         }
     }
@@ -180,9 +183,9 @@ pub struct ConversionOptions {
     /// How OpenAI reasoning content is replayed into Anthropic requests.
     pub reasoning_replay: ReasoningReplay,
     /// Whether converted OpenAI streams carry token usage. Set this to
-    /// [`StreamUsage::Include`] when the original OpenAI request had
-    /// `stream_options.include_usage: true`. Only affects Anthropic → OpenAI
-    /// response streams.
+    /// [`StreamUsage::Include`] when the original OpenAI Chat Completions
+    /// request had `stream_options.include_usage: true`. Only affects streams
+    /// that target OpenAI Chat Completions.
     pub stream_usage: StreamUsage,
     /// Reject any conversion that produces at least one [`Loss`].
     pub strict: bool,

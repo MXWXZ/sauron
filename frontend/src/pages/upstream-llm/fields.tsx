@@ -5,6 +5,12 @@ import { useId, useState, type ReactNode } from "react"
 import { HintIcon } from "@/components/hint-icon.tsx"
 import type { ModelSchemas } from "@/components/model-schema/types.ts"
 import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
   Field,
   FieldDescription,
   FieldGroup,
@@ -18,31 +24,24 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { parsePositiveInt } from "@/lib/parse-int.ts"
 import {
+  ENDPOINTS,
   MAX_BASE_URL_LENGTH,
   MAX_NAME_LENGTH,
-  PROVIDERS,
-  PROVIDER_LABELS,
   type UpstreamLlmCreateInput,
   type UpstreamLlmData,
-  type UpstreamLlmProvider,
+  type UpstreamLlmEndpoint,
   type UpstreamLlmUpdateInput,
 } from "./api.ts"
 import { ModelField } from "./model-field.tsx"
-import { chatEndpointUrl, modelsEndpointUrl } from "./models.ts"
+import { modelsEndpointUrl } from "./models.ts"
+import { EndpointBadge } from "./provider-badge.tsx"
 
 /** Form draft shared by the create and edit dialogs (all values as strings). */
 export type UpstreamLlmDraft = {
   name: string
-  provider: UpstreamLlmProvider
+  endpoints: UpstreamLlmEndpoint[]
   modelSchema: ModelSchemas
   /** Set when the user edits the badge box; a background detail refetch
    *  replaces the schema object and must not count as a user change. */
@@ -73,6 +72,7 @@ function parseDraft(draft: UpstreamLlmDraft) {
   const timeout = parseTimeout(draft.timeout)
   if (
     draft.name === "" ||
+    draft.endpoints.length === 0 ||
     Object.keys(draft.modelSchema).length === 0 ||
     draft.baseUrl === "" ||
     idleTimeout === null ||
@@ -87,7 +87,7 @@ function parseDraft(draft: UpstreamLlmDraft) {
 export function cloneDraft(llm: UpstreamLlmData): UpstreamLlmDraft {
   return {
     name: "",
-    provider: llm.provider,
+    endpoints: [...llm.endpoints],
     modelSchema: llm.model_schema,
     modelSchemaDirty: false,
     baseUrl: llm.base_url,
@@ -99,7 +99,8 @@ export function cloneDraft(llm: UpstreamLlmData): UpstreamLlmDraft {
 
 /**
  * Build the create payload from the draft, or `null` while required fields are
- * missing. At least one model is required; the API key may be empty.
+ * missing. At least one endpoint and one model are required; the API key may
+ * be empty.
  */
 export function draftToCreateInput(
   draft: UpstreamLlmDraft
@@ -110,13 +111,24 @@ export function draftToCreateInput(
   }
   return {
     name: draft.name,
-    provider: draft.provider,
+    endpoints: draft.endpoints,
     model_schema: draft.modelSchema,
     base_url: draft.baseUrl,
     api_key: draft.apiKey,
     idle_timeout: parsed.idleTimeout,
     timeout: parsed.timeout,
   }
+}
+
+/** Whether two endpoint selections contain the same set (order-insensitive). */
+function sameEndpoints(
+  left: UpstreamLlmEndpoint[],
+  right: UpstreamLlmEndpoint[]
+) {
+  return (
+    left.length === right.length &&
+    left.every((endpoint) => right.includes(endpoint))
+  )
 }
 
 /**
@@ -136,8 +148,8 @@ export function draftToUpdateInput(
   if (draft.name !== llm.name) {
     input.name = draft.name
   }
-  if (draft.provider !== llm.provider) {
-    input.provider = draft.provider
+  if (!sameEndpoints(draft.endpoints, llm.endpoints)) {
+    input.endpoints = draft.endpoints
   }
   if (draft.modelSchemaDirty) {
     input.model_schema = draft.modelSchema
@@ -201,6 +213,74 @@ function TimeoutField({
   )
 }
 
+/**
+ * Endpoint multi-select: the dropdown lists the gateway endpoint ids, and the
+ * selected ones render as protocol-colored badges with a remove button.
+ */
+function EndpointsField({
+  value,
+  onChange,
+}: {
+  value: UpstreamLlmEndpoint[]
+  onChange: (endpoints: UpstreamLlmEndpoint[]) => void
+}) {
+  const { t } = useLingui()
+  const selected = new Set(value)
+
+  function toggle(endpoint: UpstreamLlmEndpoint, checked: boolean) {
+    const next = new Set(value)
+    if (checked) {
+      next.add(endpoint)
+    } else {
+      next.delete(endpoint)
+    }
+    onChange(ENDPOINTS.filter((item) => next.has(item)))
+  }
+
+  return (
+    <Field>
+      <FieldLabel required>
+        <Trans>Endpoints</Trans>
+      </FieldLabel>
+      <DropdownMenu>
+        {/* Non-native trigger so the badges can carry their own buttons. */}
+        <DropdownMenuTrigger
+          nativeButton={false}
+          render={<div />}
+          aria-label={t`Endpoints`}
+          aria-required
+          className="flex min-h-9 w-full cursor-pointer flex-wrap items-center gap-1 rounded-md border border-input bg-transparent px-2.5 py-1 text-sm shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
+        >
+          {value.length === 0 ? (
+            <span className="px-1 text-muted-foreground">
+              <Trans>Select endpoints</Trans>
+            </span>
+          ) : (
+            value.map((endpoint) => (
+              <EndpointBadge
+                key={endpoint}
+                endpoint={endpoint}
+                onRemove={() => toggle(endpoint, false)}
+              />
+            ))
+          )}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="min-w-52">
+          {ENDPOINTS.map((endpoint) => (
+            <DropdownMenuCheckboxItem
+              key={endpoint}
+              checked={selected.has(endpoint)}
+              onCheckedChange={(checked) => toggle(endpoint, checked)}
+            >
+              {endpoint}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </Field>
+  )
+}
+
 /** The shared field set of the create and edit dialogs. */
 export function UpstreamLlmFields({
   draft,
@@ -217,7 +297,6 @@ export function UpstreamLlmFields({
   const [modelsUrlOverride, setModelsUrlOverride] = useState<string | null>(
     null
   )
-  const finalUrl = chatEndpointUrl(draft.provider, draft.baseUrl)
   const modelsUrl = modelsUrlOverride ?? modelsEndpointUrl(draft.baseUrl)
 
   return (
@@ -234,32 +313,10 @@ export function UpstreamLlmFields({
           onChange={(e) => onChange({ name: e.target.value })}
         />
       </Field>
-      <Field>
-        <FieldLabel htmlFor={`${id}-provider`} required>
-          <Trans>Provider</Trans>
-        </FieldLabel>
-        <Select
-          value={draft.provider}
-          // Without `items`, Select.Value renders the raw lowercase value.
-          items={PROVIDER_LABELS}
-          onValueChange={(value) => {
-            if (value !== null) {
-              onChange({ provider: value })
-            }
-          }}
-        >
-          <SelectTrigger id={`${id}-provider`} className="w-full" aria-required>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {PROVIDERS.map((p) => (
-              <SelectItem key={p} value={p}>
-                {PROVIDER_LABELS[p]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
+      <EndpointsField
+        value={draft.endpoints}
+        onChange={(endpoints) => onChange({ endpoints })}
+      />
       <Field>
         <FieldLabel htmlFor={`${id}-base-url`} required>
           <Trans>Base URL</Trans>
@@ -274,9 +331,6 @@ export function UpstreamLlmFields({
             setModelsUrlOverride(null)
           }}
         />
-        <FieldDescription className="break-all">
-          <Trans>Final URL: {finalUrl}</Trans>
-        </FieldDescription>
         <FieldDescription className="flex flex-wrap items-center gap-1.5">
           <label htmlFor={`${id}-models-url`} className="shrink-0">
             <Trans>Model URL:</Trans>
@@ -338,15 +392,14 @@ export function UpstreamLlmFields({
         />
       </div>
       <ModelField
-        // Fetched schemas belong to one provider + Model URL; remount to abort
-        // an in-flight fetch and reset its state when either changes.
-        key={`${draft.provider}|${modelsUrl}`}
+        // The fetched schemas belong to one Model URL; remount to abort an
+        // in-flight fetch and reset its state when the URL changes.
+        key={modelsUrl}
         id={`${id}-model`}
         schema={draft.modelSchema}
         onChange={(modelSchema) =>
           onChange({ modelSchema, modelSchemaDirty: true })
         }
-        provider={draft.provider}
         modelsUrl={modelsUrl}
         apiKey={draft.apiKey}
       />

@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde_json::{Map, Value, json};
 
 use crate::{
@@ -111,6 +113,7 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<Response, Error
         usage,
         service_tier,
         system_fingerprint: None,
+        metadata: BTreeMap::new(),
         audio: None,
         source_message_path: String::new(),
         source_stop_path: "/stop_reason".into(),
@@ -251,6 +254,18 @@ pub(crate) fn encode(response: &Response, ctx: &mut Ctx<'_>) -> Result<Value, Er
             None,
         );
     }
+    if !response.metadata.is_empty() {
+        let metadata = response
+            .metadata
+            .iter()
+            .map(|(key, value)| (key.clone(), Value::String(value.clone())))
+            .collect::<Map<String, Value>>();
+        ctx.losses.dropped(
+            "/metadata",
+            "Anthropic responses have no metadata object",
+            Some(&Value::Object(metadata)),
+        );
+    }
     if response.audio.is_some() {
         ctx.losses.dropped(
             join_path(&response.source_message_path, "audio"),
@@ -350,6 +365,14 @@ fn encode_usage(usage: &Usage, response: &Response, path: &str, ctx: &mut Ctx<'_
         );
     }
 
+    if usage.cache_write_30m_tokens.is_some() || usage.cache_write_12h_tokens.is_some() {
+        ctx.losses.dropped(
+            join_path(path, "cache_creation"),
+            "Anthropic cache-write TTL breakdown only supports 5m and 1h retention",
+            None,
+        );
+    }
+
     let input_tokens = match usage.input_tokens {
         Some(input) => input,
         None => {
@@ -438,7 +461,12 @@ fn encode_usage(usage: &Usage, response: &Response, path: &str, ctx: &mut Ctx<'_
             Value::String(
                 service_tier_to_anthropic_response(
                     tier,
-                    &crate::util::source_path(ctx.from, "usage/service_tier", "service_tier"),
+                    &crate::util::source_path(
+                        ctx.from,
+                        "usage/service_tier",
+                        "service_tier",
+                        "service_tier",
+                    ),
                     ctx,
                 )
                 .into(),

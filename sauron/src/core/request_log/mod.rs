@@ -13,8 +13,8 @@ use serde::{Deserialize, Serialize};
 use validator::Validate;
 
 use crate::core::entity::{
-    request_logs::{self, RequestParams, Status},
-    upstream_llms::Provider,
+    request_logs::{self, ConversionLosses, RequestParams, Status},
+    upstream_llms::Endpoint,
 };
 
 /// Fallback cache TTL used before the routed upstream timeout is known.
@@ -40,7 +40,8 @@ pub struct CreatedLog {
 pub struct QueuedLog {
     pub model: Option<String>,
     pub upstream_model: Option<String>,
-    pub provider: Option<String>,
+    pub request_endpoint: Option<String>,
+    pub upstream_endpoint: Option<String>,
     pub router_policy_id: Option<HyUuid>,
     pub router_policy_name: Option<String>,
     pub upstream_llm_id: Option<HyUuid>,
@@ -74,6 +75,7 @@ pub struct OutputtingLog {
 pub struct CompletedLog {
     pub status_code: Option<i32>,
     pub error: Option<String>,
+    pub losses: Option<ConversionLosses>,
     pub stop_reason: Option<String>,
     pub input_tokens: Option<i32>,
     pub output_tokens: Option<i32>,
@@ -122,8 +124,10 @@ pub struct RequestLogListQuery {
     pub virtual_key_id: Option<HyUuid>,
     pub upstream_llm_id: Option<HyUuid>,
     pub router_policy_id: Option<HyUuid>,
-    /// Keep only roots from the given upstream providers.
-    pub provider: Option<Vec<Provider>>,
+    /// Keep only roots whose client-requested endpoint is in the list.
+    pub request_endpoint: Option<Vec<Endpoint>>,
+    /// Keep only roots whose forwarded upstream endpoint is in the list.
+    pub upstream_endpoint: Option<Vec<Endpoint>>,
     /// Keep only roots whose HTTP status code is in the list.
     pub status_code: Option<Vec<i32>>,
     /// Case-insensitive substring match on the session id.
@@ -140,7 +144,8 @@ impl RequestLogListQuery {
     pub fn normalized(mut self) -> Self {
         self.status = self.status.filter(|values| !values.is_empty());
         self.model = self.model.filter(|values| !values.is_empty());
-        self.provider = self.provider.filter(|values| !values.is_empty());
+        self.request_endpoint = self.request_endpoint.filter(|values| !values.is_empty());
+        self.upstream_endpoint = self.upstream_endpoint.filter(|values| !values.is_empty());
         self.status_code = self.status_code.filter(|values| !values.is_empty());
         self
     }
@@ -198,11 +203,13 @@ impl RequestLogListQuery {
         {
             return false;
         }
-        if let Some(providers) = &self.provider
-            && !log
-                .provider
-                .as_deref()
-                .is_some_and(|provider| providers.iter().any(|p| p.as_str() == provider))
+        if let Some(endpoints) = &self.request_endpoint
+            && !endpoint_matches(log.request_endpoint.as_deref(), endpoints)
+        {
+            return false;
+        }
+        if let Some(endpoints) = &self.upstream_endpoint
+            && !endpoint_matches(log.upstream_endpoint.as_deref(), endpoints)
         {
             return false;
         }
@@ -223,6 +230,11 @@ impl RequestLogListQuery {
         }
         true
     }
+}
+
+/// Whether `value` is one of the exact `endpoints`.
+fn endpoint_matches(value: Option<&str>, endpoints: &[Endpoint]) -> bool {
+    value.is_some_and(|value| endpoints.iter().any(|endpoint| endpoint.as_str() == value))
 }
 
 /// Case-insensitive substring match mirroring the SQL `ILIKE '%term%'`
@@ -247,7 +259,8 @@ mod tests {
             model: Some("m".into()),
             upstream_llm_id: Some(HyUuid::new()),
             router_policy_id: Some(HyUuid::new()),
-            provider: Some("anthropic".into()),
+            request_endpoint: Some("anthropic.messages".into()),
+            upstream_endpoint: Some("anthropic.messages".into()),
             status_code: Some(200),
             session_id: Some("session".into()),
             client_ip: Some("1.2.3.4".into()),
@@ -268,14 +281,16 @@ mod tests {
         let empty = RequestLogListQuery {
             status: Some(Vec::new()),
             model: Some(Vec::new()),
-            provider: Some(Vec::new()),
+            request_endpoint: Some(Vec::new()),
+            upstream_endpoint: Some(Vec::new()),
             status_code: Some(Vec::new()),
             ..Default::default()
         }
         .normalized();
         assert!(empty.status.is_none());
         assert!(empty.model.is_none());
-        assert!(empty.provider.is_none());
+        assert!(empty.request_endpoint.is_none());
+        assert!(empty.upstream_endpoint.is_none());
         assert!(empty.status_code.is_none());
         assert!(empty.matches(&log));
     }
@@ -344,7 +359,8 @@ mod tests {
                 virtual_key_id: Some(log.virtual_key_id),
                 upstream_llm_id: log.upstream_llm_id,
                 router_policy_id: log.router_policy_id,
-                provider: Some(vec![Provider::Anthropic]),
+                request_endpoint: Some(vec![Endpoint::AnthropicMessages]),
+                upstream_endpoint: Some(vec![Endpoint::AnthropicMessages]),
                 status_code: Some(vec![200]),
                 session_id: Some("session".into()),
                 client_ip: Some("1.2.3.4".into()),
@@ -382,7 +398,14 @@ mod tests {
         );
         assert!(
             !RequestLogListQuery {
-                provider: Some(vec![Provider::OpenAI]),
+                request_endpoint: Some(vec![Endpoint::OpenAiChatCompletions]),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+        assert!(
+            !RequestLogListQuery {
+                upstream_endpoint: Some(vec![Endpoint::OpenAiChatCompletions]),
                 ..Default::default()
             }
             .matches(&log)
@@ -468,7 +491,9 @@ mod tests {
         let query: RequestLogListQuery = serde_qs::Config::new(5, false)
             .deserialize_str(
                 "status[]=completed&status[]=queued&model[]=m&model[]=n\
-                 &provider[]=anthropic&status_code[]=500&error=true\
+                 &request_endpoint[]=anthropic.messages\
+                 &upstream_endpoint[]=openai.chat_completions\
+                 &status_code[]=500&error=true\
                  &from=2026-11-24T00:00:00Z&to=2026-11-25T00:00:00Z\
                  &sort=created_at&session_id=sid&client_ip=1.2.3.4\
                  &virtual_key_id=00000000-0000-4000-8000-000000000001",
@@ -476,7 +501,14 @@ mod tests {
             .unwrap();
         assert_eq!(query.status, Some(vec![Status::Completed, Status::Queued]));
         assert_eq!(query.model, Some(vec!["m".to_owned(), "n".to_owned()]));
-        assert_eq!(query.provider, Some(vec![Provider::Anthropic]));
+        assert_eq!(
+            query.request_endpoint,
+            Some(vec![Endpoint::AnthropicMessages])
+        );
+        assert_eq!(
+            query.upstream_endpoint,
+            Some(vec![Endpoint::OpenAiChatCompletions])
+        );
         assert_eq!(query.status_code, Some(vec![500]));
         assert_eq!(query.error, Some(true));
         assert!(query.from.is_some());

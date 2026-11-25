@@ -38,6 +38,9 @@ use serde_json::{Map, Value, json};
 
 pub const OPENAI: Format = Format::OpenAiChatCompletions;
 pub const ANTHROPIC: Format = Format::AnthropicMessages;
+pub const RESPONSES: Format = Format::OpenAiResponses;
+
+pub mod responses;
 
 // ---------------------------------------------------------------------------
 // Conversion helpers
@@ -1653,24 +1656,41 @@ fn validate_openai_message(value: &Value, path: &str) {
                         let call = object(call, &call_path);
                         keys(
                             call,
-                            &["id", "type", "function"],
-                            &["id", "type", "function"],
+                            &["id", "type", "function", "custom"],
+                            &["id", "type"],
                             &call_path,
                         );
-                        one_of(&call["type"], &["function"], &format!("{call_path}/type"));
                         string(&call["id"], &format!("{call_path}/id"));
-                        let function = object(&call["function"], &format!("{call_path}/function"));
-                        keys(
-                            function,
-                            &["name", "arguments"],
-                            &["name", "arguments"],
-                            &format!("{call_path}/function"),
+                        let kind = one_of(
+                            &call["type"],
+                            &["function", "custom"],
+                            &format!("{call_path}/type"),
                         );
-                        string(&function["name"], &format!("{call_path}/function/name"));
-                        string(
-                            &function["arguments"],
-                            &format!("{call_path}/function/arguments"),
-                        );
+                        if kind == "function" {
+                            let function =
+                                object(&call["function"], &format!("{call_path}/function"));
+                            keys(
+                                function,
+                                &["name", "arguments"],
+                                &["name", "arguments"],
+                                &format!("{call_path}/function"),
+                            );
+                            string(&function["name"], &format!("{call_path}/function/name"));
+                            string(
+                                &function["arguments"],
+                                &format!("{call_path}/function/arguments"),
+                            );
+                        } else {
+                            let custom = object(&call["custom"], &format!("{call_path}/custom"));
+                            keys(
+                                custom,
+                                &["name", "input"],
+                                &["name", "input"],
+                                &format!("{call_path}/custom"),
+                            );
+                            string(&custom["name"], &format!("{call_path}/custom/name"));
+                            string(&custom["input"], &format!("{call_path}/custom/input"));
+                        }
                     }
                 }
             }

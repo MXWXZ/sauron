@@ -1,6 +1,6 @@
 import { apiRequest } from "@/lib/api"
 import { getRouterPolicies } from "../router-policy/api.ts"
-import type { UpstreamLlmProvider } from "../upstream-llm/api.ts"
+import type { UpstreamLlmEndpoint } from "../upstream-llm/api.ts"
 
 /** Backend request log lifecycle states, in pipeline order. */
 export const REQUEST_LOG_STATUSES = [
@@ -14,6 +14,23 @@ export const REQUEST_LOG_STATUSES = [
 
 export type RequestLogStatus = (typeof REQUEST_LOG_STATUSES)[number]
 
+/** Why a piece of source information could not be preserved exactly. */
+export type ConversionLossKind =
+  "dropped" | "approximated" | "synthesized" | "invalid" | "reordered"
+
+/**
+ * One information loss reported by a protocol conversion, shaped like
+ * nazgul's `Loss`: a JSON Pointer into the source, the category and a
+ * human-readable description.
+ */
+export type ConversionLoss = {
+  path: string
+  kind: ConversionLossKind
+  description: string
+  /** Original value, omitted when it was too large to keep. */
+  value?: unknown
+}
+
 /** Request log fields rendered by the list. */
 export type RequestLogData = {
   id: string
@@ -24,6 +41,10 @@ export type RequestLogData = {
   model: string | null
   /** Name of the upstream that served the attempt, when routed. */
   upstream_llm_name: string | null
+  /** Endpoint requested by the client; null until the route is resolved. */
+  request_endpoint: UpstreamLlmEndpoint | null
+  /** Endpoint actually forwarded to the upstream; null until routed. */
+  upstream_endpoint: UpstreamLlmEndpoint | null
   error: string | null
   status_code: number | null
   /** Total latency in milliseconds; null until the request completes. */
@@ -57,7 +78,6 @@ export type RequestLogDetail = RequestLogData & {
   user_agent: string | null
   request_params: Record<string, string> | null
   upstream_model: string | null
-  provider: string | null
   router_policy_id: string | null
   router_policy_name: string | null
   upstream_llm_id: string | null
@@ -66,6 +86,8 @@ export type RequestLogDetail = RequestLogData & {
   queue_ms: number | null
   send_ms: number | null
   stop_reason: string | null
+  /** Information lost while converting between endpoints; null when none. */
+  losses: ConversionLoss[] | null
   updated_at: string
   /** Captured client request body; null when body logging was disabled. */
   request_body: string | null
@@ -89,7 +111,10 @@ export type RequestLogFilters = {
   status: RequestLogStatus[]
   /** Empty = both; a single value sends `error=true|false`. */
   error: boolean[]
-  provider: UpstreamLlmProvider[]
+  /** Client-requested endpoints; empty = all. */
+  requestEndpoint: UpstreamLlmEndpoint[]
+  /** Endpoints forwarded to the upstream; empty = all. */
+  upstreamEndpoint: UpstreamLlmEndpoint[]
   model: string[]
   statusCode: number[]
   virtualKey: RequestLogEntity | null
@@ -111,7 +136,8 @@ export function emptyRequestLogFilters(): RequestLogFilters {
   return {
     status: [],
     error: [],
-    provider: [],
+    requestEndpoint: [],
+    upstreamEndpoint: [],
     model: [],
     statusCode: [],
     virtualKey: null,
@@ -161,7 +187,8 @@ export function getRequestLogs(
       // The backend expects repeated `xxx[]` parameters; an empty array
       // simply adds none.
       "status[]": filters.status,
-      "provider[]": filters.provider,
+      "request_endpoint[]": filters.requestEndpoint,
+      "upstream_endpoint[]": filters.upstreamEndpoint,
       "model[]": filters.model,
       "status_code[]": filters.statusCode,
     },

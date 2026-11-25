@@ -17,7 +17,7 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { formatDateTime, formatSeconds } from "@/lib/format.ts"
 import { upstreamLlmDetailQuery, type UpstreamLlmListItem } from "./api.ts"
-import { ProviderBadge } from "./provider-badge.tsx"
+import { EndpointBadge } from "./provider-badge.tsx"
 
 /** Placeholder for detail-only fields while the full entry is loading. */
 function LoadingValue() {
@@ -83,8 +83,12 @@ export function ViewUpstreamLlmDialog({
               </span>
             </DetailField>
             <DetailField label={t`Name`}>{summary.name}</DetailField>
-            <DetailField label={t`Provider`}>
-              <ProviderBadge provider={summary.provider} />
+            <DetailField label={t`Endpoints`}>
+              <span className="inline-flex flex-wrap gap-1">
+                {summary.endpoints.map((endpoint) => (
+                  <EndpointBadge key={endpoint} endpoint={endpoint} />
+                ))}
+              </span>
             </DetailField>
             <DetailField label={t`Base URL`}>
               {detail ? (

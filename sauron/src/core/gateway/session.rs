@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 
 use crate::core::{
     cache,
-    entity::{router_policies, upstream_llms::Provider},
+    entity::{router_policies, upstream_llms::Endpoint},
 };
 
 /// Header names carrying a session id, in precedence order.
@@ -30,6 +30,11 @@ pub(super) struct SessionRoute {
     /// client model through unchanged.
     #[serde(default)]
     pub upstream_model: Option<String>,
+    /// Endpoint actually called on the upstream when the session was routed.
+    /// Sessions without it predate endpoint conversion and are treated as
+    /// identity.
+    #[serde(default)]
+    pub upstream_endpoint: Option<Endpoint>,
     /// Router policy that produced the route, when there is one.
     #[serde(default)]
     pub router_policy_id: Option<HyUuid>,
@@ -78,10 +83,10 @@ pub(super) fn extract_session_id(headers: &HeaderMap) -> Option<String> {
     (!session_id.is_empty()).then(|| session_id.to_owned())
 }
 
-fn cache_key(provider: Provider, vkid: HyUuid, session_id: &str) -> String {
+fn cache_key(request_endpoint: Endpoint, vkid: HyUuid, session_id: &str) -> String {
     format!(
         "route:session:{}:{}:{}",
-        provider.as_str(),
+        request_endpoint.as_str(),
         vkid,
         hex::encode(Sha256::digest(session_id.as_bytes()))
     )
@@ -90,12 +95,12 @@ fn cache_key(provider: Provider, vkid: HyUuid, session_id: &str) -> String {
 /// Read a session route and refresh its TTL.
 pub(super) async fn get(
     memorydb: &Arc<dyn MemoryDB>,
-    provider: Provider,
+    request_endpoint: Endpoint,
     vkid: HyUuid,
     session_id: &str,
     ttl: Duration,
 ) -> Result<Option<SessionRoute>> {
-    let key = cache_key(provider, vkid, session_id);
+    let key = cache_key(request_endpoint, vkid, session_id);
     let Some(value) = memorydb.get_ex(&key, &ttl).await? else {
         return Ok(None);
     };
@@ -111,7 +116,7 @@ pub(super) async fn get(
 /// Store a session route with `ttl`.
 pub(super) async fn set(
     memorydb: &Arc<dyn MemoryDB>,
-    provider: Provider,
+    request_endpoint: Endpoint,
     vkid: HyUuid,
     session_id: &str,
     route: &SessionRoute,
@@ -119,7 +124,7 @@ pub(super) async fn set(
 ) -> Result<()> {
     cache::set_json_ex(
         memorydb,
-        &cache_key(provider, vkid, session_id),
+        &cache_key(request_endpoint, vkid, session_id),
         route,
         &ttl,
     )
@@ -129,11 +134,11 @@ pub(super) async fn set(
 /// Drop a stale session route.
 pub(super) async fn delete(
     memorydb: &Arc<dyn MemoryDB>,
-    provider: Provider,
+    request_endpoint: Endpoint,
     vkid: HyUuid,
     session_id: &str,
 ) -> Result<()> {
-    cache::delete(memorydb, &cache_key(provider, vkid, session_id)).await
+    cache::delete(memorydb, &cache_key(request_endpoint, vkid, session_id)).await
 }
 
 #[cfg(test)]
@@ -183,8 +188,8 @@ mod tests {
     fn cache_key_is_scoped() {
         let a = HyUuid::new();
         let b = HyUuid::new();
-        let anthropic = Provider::Anthropic;
-        let openai = Provider::OpenAI;
+        let anthropic = Endpoint::AnthropicMessages;
+        let openai = Endpoint::OpenAiChatCompletions;
         assert_ne!(
             cache_key(anthropic, a, "session"),
             cache_key(anthropic, b, "session")
@@ -210,6 +215,7 @@ mod tests {
         .unwrap();
         assert_eq!(route.upstream_llm_id, id);
         assert_eq!(route.upstream_model.as_deref(), Some("model"));
+        assert_eq!(route.upstream_endpoint, None);
         assert_eq!(route.router_policy_id, None);
         assert_eq!(route.router_policy_name, None);
         assert_eq!(route.router_policy_version, None);

@@ -4,6 +4,8 @@
 //! value that a source protocol can express but the target cannot is represented
 //! here (when possible) and reported as a [`crate::Loss`] when rendered.
 
+use std::collections::BTreeMap;
+
 use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -11,6 +13,7 @@ pub(crate) enum Role {
     User,
     Assistant,
     System,
+    Developer,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -26,13 +29,33 @@ pub(crate) struct Request {
     pub top_k: Option<u64>,
     pub stop_sequences: Vec<String>,
     pub stream: bool,
+    /// Stable user identifier (`user` in the OpenAI protocols,
+    /// `metadata.user_id` in Anthropic Messages).
     pub metadata_user_id: Option<String>,
+    /// Additional OpenAI `metadata` entries, keyed by name. `user_id` is
+    /// represented by [`Request::metadata_user_id`] instead.
+    pub metadata: BTreeMap<String, String>,
     pub reasoning: ReasoningConfig,
     pub output_format: Option<OutputFormat>,
     pub service_tier: Option<ServiceTier>,
     pub speed: Option<Speed>,
+    /// Anthropic top-level `cache_control`.
     pub cache: Option<CacheControl>,
+    /// OpenAI `prompt_cache_options`.
+    pub prompt_cache_options: Option<PromptCacheOptions>,
+    /// OpenAI `prompt_cache_retention` (an independent maximum-retention policy).
+    pub prompt_cache_retention: Option<PromptCacheRetention>,
+    /// OpenAI `moderation` configuration.
+    pub moderation: Option<Value>,
     pub parallel_tool_calls: Option<bool>,
+    pub store: Option<bool>,
+    pub logprobs: Option<bool>,
+    pub top_logprobs: Option<u64>,
+    pub verbosity: Option<Verbosity>,
+    pub safety_identifier: Option<String>,
+    pub prompt_cache_key: Option<String>,
+    /// OpenAI `stream_options.include_obfuscation`.
+    pub include_obfuscation: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -197,6 +220,10 @@ pub(crate) struct ToolUseBlock {
     pub id: String,
     pub name: String,
     pub input: Value,
+    /// Raw input of a custom tool call. `Some` marks the call as a call to a
+    /// custom (free-form input) tool; [`ToolUseBlock::input`] then holds the
+    /// wrapped `{"input": ...}` object used by protocols without custom tools.
+    pub custom_input: Option<String>,
     pub cache_control: Option<CacheControl>,
     pub caller: Option<Value>,
     pub toolset_name: Option<String>,
@@ -253,6 +280,8 @@ pub(crate) struct Tool {
     pub strict: Option<bool>,
     pub cache_control: Option<CacheControl>,
     pub kind: ToolKind,
+    /// Input format of an OpenAI custom tool (`text` or `grammar`).
+    pub custom_format: Option<Value>,
     /// JSON pointer of this tool in the source document.
     pub source_path: String,
     /// Source protocol marker of a client tool (Anthropic `type: "custom"`).
@@ -283,7 +312,30 @@ pub(crate) enum ToolChoice {
     None,
     Auto,
     Required,
-    Specific { name: String },
+    Specific {
+        name: String,
+    },
+    /// OpenAI `allowed_tools`; entries are normalized to the Responses flat
+    /// shape (`{"type": "function", "name": ...}`).
+    AllowedTools {
+        mode: AllowedToolsMode,
+        tools: Vec<Value>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AllowedToolsMode {
+    Auto,
+    Required,
+}
+
+impl AllowedToolsMode {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Required => "required",
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -330,9 +382,18 @@ pub(crate) enum ServiceTier {
     Scale,
     Priority,
     Fast,
+    Ultrafast,
     Standard,
     Batch,
     StandardOnly,
+}
+
+/// OpenAI `verbosity` / `text.verbosity` request field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Verbosity {
+    Low,
+    Medium,
+    High,
 }
 
 /// Anthropic `speed` request field.
@@ -358,6 +419,26 @@ pub(crate) enum CacheTtl {
     TwelveHours,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PromptCacheMode {
+    Implicit,
+    Explicit,
+}
+
+/// OpenAI `prompt_cache_options`, shared by Chat Completions and Responses.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct PromptCacheOptions {
+    pub mode: Option<PromptCacheMode>,
+    pub ttl: Option<CacheTtl>,
+}
+
+/// OpenAI `prompt_cache_retention`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PromptCacheRetention {
+    InMemory,
+    TwentyFourHours,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Usage {
     /// Non-cached input tokens (Anthropic `input_tokens`).
@@ -366,6 +447,9 @@ pub(crate) struct Usage {
     pub cache_write_tokens: Option<u64>,
     pub cache_write_5m_tokens: Option<u64>,
     pub cache_write_1h_tokens: Option<u64>,
+    /// Responses cache-write breakdown by minimum retention.
+    pub cache_write_30m_tokens: Option<u64>,
+    pub cache_write_12h_tokens: Option<u64>,
     pub output_tokens: Option<u64>,
     pub reasoning_tokens: Option<u64>,
     pub audio_input_tokens: Option<u64>,
@@ -385,6 +469,8 @@ impl Usage {
             && self.cache_write_tokens.is_none()
             && self.cache_write_5m_tokens.is_none()
             && self.cache_write_1h_tokens.is_none()
+            && self.cache_write_30m_tokens.is_none()
+            && self.cache_write_12h_tokens.is_none()
             && self.output_tokens.is_none()
             && self.reasoning_tokens.is_none()
             && self.audio_input_tokens.is_none()
@@ -398,17 +484,19 @@ impl Usage {
     }
 
     pub(crate) fn cache_write_total(&self) -> Option<u64> {
-        match (
-            self.cache_write_tokens,
+        if let Some(total) = self.cache_write_tokens {
+            return Some(total);
+        }
+        let parts = [
             self.cache_write_5m_tokens,
             self.cache_write_1h_tokens,
-        ) {
-            (Some(total), _, _) => Some(total),
-            (None, Some(a), Some(b)) => Some(a.saturating_add(b)),
-            (None, Some(a), None) => Some(a),
-            (None, None, Some(b)) => Some(b),
-            (None, None, None) => None,
+            self.cache_write_30m_tokens,
+            self.cache_write_12h_tokens,
+        ];
+        if parts.iter().all(Option::is_none) {
+            return None;
         }
+        Some(parts.into_iter().flatten().fold(0u64, u64::saturating_add))
     }
 }
 
@@ -423,6 +511,8 @@ pub(crate) struct Response {
     pub usage: Usage,
     pub service_tier: Option<ServiceTier>,
     pub system_fingerprint: Option<String>,
+    /// OpenAI response metadata; shared by Chat Completions and Responses.
+    pub metadata: BTreeMap<String, String>,
     /// Non-standard OpenAI audio response object.
     pub audio: Option<Value>,
     /// JSON pointer of the message object in the source document.

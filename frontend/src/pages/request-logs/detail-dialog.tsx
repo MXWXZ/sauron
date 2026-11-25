@@ -39,6 +39,7 @@ import {
 import { cn } from "@/lib/utils"
 import { ViewRouterPolicyDialog } from "../router-policy/view-dialog.tsx"
 import { ViewUpstreamLlmDialog } from "../upstream-llm/view-dialog.tsx"
+import { EndpointBadge } from "../upstream-llm/provider-badge.tsx"
 import { ViewVirtualKeyDialog } from "../virtual-keys/view-dialog.tsx"
 import {
   getRequestLog,
@@ -439,8 +440,11 @@ export const RequestLogDetailDialog = memo(function RequestLogDetailDialog({
                     <DetailField label={t`Upstream Model`}>
                       {text(log.upstream_model)}
                     </DetailField>
-                    <DetailField label={t`Provider`}>
-                      {text(log.provider)}
+                    <DetailField label={t`Request Endpoint`}>
+                      <EndpointBadge endpoint={log.request_endpoint} />
+                    </DetailField>
+                    <DetailField label={t`Upstream Endpoint`}>
+                      <EndpointBadge endpoint={log.upstream_endpoint} />
                     </DetailField>
                     <DetailField label={t`Upstream LLM`}>
                       <EntityNameLink
@@ -465,6 +469,27 @@ export const RequestLogDetailDialog = memo(function RequestLogDetailDialog({
                 <Section title={t`Usage`}>
                   <UsageBar log={log} />
                 </Section>
+
+                {log.losses !== null && log.losses.length > 0 && (
+                  <Section title={t`Losses`}>
+                    <ul className="flex flex-col gap-2 text-sm">
+                      {log.losses.map((loss, index) => (
+                        <li
+                          key={`${loss.kind}:${loss.path}:${index}`}
+                          className="flex flex-wrap items-center gap-2"
+                        >
+                          <Badge variant="secondary">{loss.kind}</Badge>
+                          <span className="font-mono text-xs break-all">
+                            {loss.path}
+                          </span>
+                          <span className="text-muted-foreground">
+                            {loss.description}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </Section>
+                )}
 
                 {log.error !== null && (
                   <Section title={t`Error`}>

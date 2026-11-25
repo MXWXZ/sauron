@@ -28,16 +28,6 @@ const REQUEST_LOG_STATUSES: [RequestLogStatus; 6] = [
 ];
 
 #[derive(DeriveIden)]
-enum LlmProvider {
-    #[sea_orm(iden = "llm_provider")]
-    Type,
-    #[sea_orm(iden = "openai")]
-    OpenAi,
-    #[sea_orm(iden = "anthropic")]
-    Anthropic,
-}
-
-#[derive(DeriveIden)]
 enum Settings {
     Table,
     ID,
@@ -64,7 +54,7 @@ enum UpstreamLlms {
     Table,
     ID,
     Name,
-    Provider,
+    Endpoints,
     BaseUrl,
     ApiKey,
     IdleTimeout,
@@ -113,7 +103,8 @@ enum RequestLogs {
     Path,
     Model,
     UpstreamModel,
-    Provider,
+    RequestEndpoint,
+    UpstreamEndpoint,
     RouterPolicyId,
     RouterPolicyName,
     UpstreamLlmId,
@@ -121,6 +112,7 @@ enum RequestLogs {
     Status,
     StatusCode,
     Error,
+    Losses,
     StopReason,
     Stream,
     InputTokens,
@@ -162,11 +154,6 @@ impl MigrationTrait for Migration {
             .as_enum(RequestLogStatus::Type)
             .values(REQUEST_LOG_STATUSES);
         manager.create_type(status_type).await?;
-        let mut provider_type = Type::create();
-        provider_type
-            .as_enum(LlmProvider::Type)
-            .values([LlmProvider::OpenAi, LlmProvider::Anthropic]);
-        manager.create_type(provider_type).await?;
         manager
             .create_table(
                 Table::create()
@@ -202,11 +189,7 @@ impl MigrationTrait for Migration {
                     .if_not_exists()
                     .col(pk_uuid(UpstreamLlms::ID))
                     .col(string_len_uniq(UpstreamLlms::Name, 256))
-                    .col(enumeration(
-                        UpstreamLlms::Provider,
-                        LlmProvider::Type,
-                        [LlmProvider::OpenAi, LlmProvider::Anthropic],
-                    ))
+                    .col(json_binary(UpstreamLlms::Endpoints).default(Expr::cust("'[]'::jsonb")))
                     .col(string_len(UpstreamLlms::BaseUrl, 2048))
                     .col(string(UpstreamLlms::ApiKey))
                     .col(integer(UpstreamLlms::IdleTimeout))
@@ -219,6 +202,10 @@ impl MigrationTrait for Migration {
                     .check(Check::named(
                         "ck_upstream_llms_model_schema_object",
                         Expr::cust("jsonb_typeof(model_schema) = 'object'"),
+                    ))
+                    .check(Check::named(
+                        "ck_upstream_llms_endpoints_array",
+                        Expr::cust("jsonb_typeof(endpoints) = 'array'"),
                     ))
                     .to_owned(),
             )
@@ -308,7 +295,8 @@ impl MigrationTrait for Migration {
                     .col(string_len(RequestLogs::Path, 2048))
                     .col(string_len_null(RequestLogs::Model, 256))
                     .col(string_len_null(RequestLogs::UpstreamModel, 256))
-                    .col(string_len_null(RequestLogs::Provider, 64))
+                    .col(string_len_null(RequestLogs::RequestEndpoint, 64))
+                    .col(string_len_null(RequestLogs::UpstreamEndpoint, 64))
                     .col(uuid_null(RequestLogs::RouterPolicyId))
                     .col(string_len_null(RequestLogs::RouterPolicyName, 256))
                     .col(uuid_null(RequestLogs::UpstreamLlmId))
@@ -323,6 +311,7 @@ impl MigrationTrait for Migration {
                     )
                     .col(integer_null(RequestLogs::StatusCode))
                     .col(text_null(RequestLogs::Error))
+                    .col(json_binary_null(RequestLogs::Losses))
                     .col(string_len_null(RequestLogs::StopReason, 64))
                     .col(boolean(RequestLogs::Stream).default(false))
                     .col(integer_null(RequestLogs::InputTokens))
@@ -376,6 +365,10 @@ impl MigrationTrait for Migration {
                     .col(json_binary_null(RequestLogs::RequestParams))
                     .col(timestamp_with_time_zone(RequestLogs::CreatedAt))
                     .col(timestamp_with_time_zone(RequestLogs::UpdatedAt))
+                    .check(Check::named(
+                        "ck_request_logs_losses_array",
+                        Expr::cust("losses IS NULL OR jsonb_typeof(losses) = 'array'"),
+                    ))
                     .foreign_key(
                         ForeignKey::create()
                             .name("fk_request_logs_parent")
@@ -524,9 +517,6 @@ impl MigrationTrait for Migration {
         let mut status_type = Type::drop();
         status_type.if_exists().name(RequestLogStatus::Type);
         manager.drop_type(status_type).await?;
-        let mut provider_type = Type::drop();
-        provider_type.if_exists().name(LlmProvider::Type);
-        manager.drop_type(provider_type).await?;
         Ok(())
     }
 }

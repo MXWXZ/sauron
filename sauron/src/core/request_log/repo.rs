@@ -8,7 +8,12 @@ use sea_orm::{
     QuerySelect, prelude::*, sea_query::OnConflict,
 };
 
-use crate::core::{cache, entity::request_logs, ilike_term, request_log::RequestLogListQuery};
+use crate::core::{
+    cache,
+    entity::{request_logs, upstream_llms::Endpoint},
+    ilike_term,
+    request_log::RequestLogListQuery,
+};
 
 /// Prefix of cached request log keys.
 const CACHE_PREFIX: &str = "request-log:";
@@ -207,6 +212,15 @@ impl RequestLogRepo {
     }
 }
 
+/// Condition matching `column` against the string ids of `endpoints`.
+fn endpoint_condition(column: request_logs::Column, endpoints: &[Endpoint]) -> Condition {
+    let endpoints: Vec<String> = endpoints
+        .iter()
+        .map(|endpoint| endpoint.as_str().to_owned())
+        .collect();
+    Condition::all().add(column.is_in(endpoints))
+}
+
 /// Build the filter condition shared by root counting and listing.
 fn root_condition(filter: &RequestLogListQuery) -> Condition {
     let mut cond = Condition::all().add(request_logs::Column::ParentId.is_null());
@@ -238,12 +252,17 @@ fn root_condition(filter: &RequestLogListQuery) -> Condition {
     if let Some(id) = filter.router_policy_id {
         cond = cond.add(request_logs::Column::RouterPolicyId.eq(id));
     }
-    if let Some(providers) = &filter.provider {
-        let providers: Vec<String> = providers
-            .iter()
-            .map(|provider| provider.as_str().to_owned())
-            .collect();
-        cond = cond.add(request_logs::Column::Provider.is_in(providers));
+    if let Some(endpoints) = &filter.request_endpoint {
+        cond = cond.add(endpoint_condition(
+            request_logs::Column::RequestEndpoint,
+            endpoints,
+        ));
+    }
+    if let Some(endpoints) = &filter.upstream_endpoint {
+        cond = cond.add(endpoint_condition(
+            request_logs::Column::UpstreamEndpoint,
+            endpoints,
+        ));
     }
     if let Some(codes) = &filter.status_code {
         cond = cond.add(request_logs::Column::StatusCode.is_in(codes.iter().copied()));
@@ -605,8 +624,11 @@ mod tests {
             virtual_key_id: Some(uid(2)),
             upstream_llm_id: Some(uid(3)),
             router_policy_id: Some(uid(4)),
-            provider: Some(vec![
-                crate::core::entity::upstream_llms::Provider::Anthropic,
+            request_endpoint: Some(vec![
+                crate::core::entity::upstream_llms::Endpoint::AnthropicMessages,
+            ]),
+            upstream_endpoint: Some(vec![
+                crate::core::entity::upstream_llms::Endpoint::OpenAiChatCompletions,
             ]),
             status_code: Some(vec![500]),
             session_id: Some("sid".into()),
@@ -629,7 +651,8 @@ mod tests {
         assert!(sql.contains(r#""virtual_key_id" = "#), "{sql}");
         assert!(sql.contains(r#""upstream_llm_id" = "#), "{sql}");
         assert!(sql.contains(r#""router_policy_id" = "#), "{sql}");
-        assert!(sql.contains(r#""provider" IN"#), "{sql}");
+        assert!(sql.contains(r#""request_endpoint" IN"#), "{sql}");
+        assert!(sql.contains(r#""upstream_endpoint" IN"#), "{sql}");
         assert!(sql.contains(r#""status_code" IN"#), "{sql}");
         assert!(sql.contains(r#""session_id" ILIKE"#), "{sql}");
         assert!(sql.contains(r#""client_ip" ILIKE"#), "{sql}");

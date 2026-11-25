@@ -78,7 +78,12 @@ pub(crate) fn encode_cache_control(cache: &CacheControl, path: &str, ctx: &mut C
 fn cache_source_path(ctx: &Ctx<'_>, path: &str) -> String {
     join_path(
         path,
-        crate::util::source_field(ctx.from, "cache_control", "prompt_cache_breakpoint"),
+        crate::util::source_field(
+            ctx.from,
+            "cache_control",
+            "prompt_cache_breakpoint",
+            "prompt_cache_breakpoint",
+        ),
     )
 }
 
@@ -237,6 +242,7 @@ pub(crate) fn decode_block(value: &Value, path: &str, ctx: &mut Ctx<'_>) -> Resu
                 id,
                 name,
                 input: input.clone(),
+                custom_input: None,
                 cache_control,
                 caller,
                 toolset_name,
@@ -560,7 +566,7 @@ pub(crate) fn encode_block(
             ctx.losses.dropped(
                 join_path(
                     path,
-                    crate::util::source_field(ctx.from, "audio", "input_audio"),
+                    crate::util::source_field(ctx.from, "audio", "input_audio", "input_audio"),
                 ),
                 "Anthropic Messages has no audio content block",
                 None,
@@ -587,6 +593,13 @@ pub(crate) fn encode_block(
                 }
                 None => tool.id.clone(),
             };
+            if tool.custom_input.is_some() {
+                ctx.losses.approximated(
+                    path,
+                    "custom tool call mapped to an Anthropic tool_use with the raw input wrapped in an `input` object",
+                    Some(&tool.input),
+                );
+            }
             let mut map = Map::new();
             map.insert("type".into(), Value::String("tool_use".into()));
             map.insert("id".into(), Value::String(id));
@@ -628,7 +641,12 @@ pub(crate) fn encode_block(
                     ctx.losses.invalid(
                         join_path(
                             path,
-                            crate::util::source_field(ctx.from, "tool_use_id", "tool_call_id"),
+                            crate::util::source_field(
+                                ctx.from,
+                                "tool_use_id",
+                                "tool_call_id",
+                                "call_id",
+                            ),
                         ),
                         "tool_use_id does not match the Anthropic `^[a-zA-Z0-9_-]+$` pattern; a deterministic sanitized id was synthesized",
                         Some(&Value::String(result.tool_use_id.clone())),

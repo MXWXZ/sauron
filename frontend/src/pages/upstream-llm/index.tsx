@@ -51,8 +51,6 @@ import { isInteractiveTarget } from "@/lib/dom.ts"
 import { formatDateTime } from "@/lib/format.ts"
 import {
   MAX_PAGE_SIZE,
-  PROVIDER_LABELS,
-  PROVIDERS,
   getUpstreamLlms,
   toUpstreamLlmListItem,
   updateUpstreamLlm,
@@ -61,9 +59,9 @@ import {
   upstreamLlmsQueryKey,
   upstreamLlmsQueryRoot,
   type UpstreamLlmData,
+  type UpstreamLlmEndpoint,
   type UpstreamLlmListItem,
   type UpstreamLlmPageData,
-  type UpstreamLlmProvider,
   type UpstreamLlmSort,
 } from "./api.ts"
 import { BatchDeleteUpstreamLlmsDialog } from "./batch-delete-dialog.tsx"
@@ -71,18 +69,11 @@ import { CreateUpstreamLlmDialog } from "./create-dialog.tsx"
 import { DeleteUpstreamLlmDialog } from "./delete-dialog.tsx"
 import { EditUpstreamLlmDialog } from "./edit-dialog.tsx"
 import { cloneDraft } from "./fields.tsx"
-import { PROVIDER_BADGE_VARIANTS, ProviderBadge } from "./provider-badge.tsx"
+import { ENDPOINT_FILTER_OPTIONS, ProviderBadges } from "./provider-badge.tsx"
 import { TestUpstreamLlmDialog } from "./test-dialog.tsx"
 import { ViewUpstreamLlmDialog } from "./view-dialog.tsx"
 
 const COLS = 8
-
-/** Provider filter options; brand labels are not localized. */
-const PROVIDER_FILTER_OPTIONS = PROVIDERS.map((provider) => ({
-  value: provider,
-  label: PROVIDER_LABELS[provider],
-  badgeVariant: PROVIDER_BADGE_VARIANTS[provider],
-}))
 
 export function UpstreamLlmsPage() {
   const { i18n } = useLingui()
@@ -92,8 +83,8 @@ export function UpstreamLlmsPage() {
   // Debounced search term actually sent to the backend.
   const [q, setQ] = useState("")
   const [sort, setSort] = useState<UpstreamLlmSort | null>(null)
-  // Selected providers and enable states; empty means all (no filter).
-  const [providerFilter, setProviderFilter] = useState<UpstreamLlmProvider[]>(
+  // Selected endpoints and enable states; empty means all (no filter).
+  const [endpointFilter, setEndpointFilter] = useState<UpstreamLlmEndpoint[]>(
     []
   )
   const [enableFilter, setEnableFilter] = useState<boolean[]>([])
@@ -147,13 +138,13 @@ export function UpstreamLlmsPage() {
     size,
     q,
     sort,
-    providerFilter,
+    endpointFilter,
     enableFilter
   )
   const query = useQuery({
     queryKey,
     queryFn: async () =>
-      (await getUpstreamLlms(page, size, q, sort, providerFilter, enableFilter))
+      (await getUpstreamLlms(page, size, q, sort, endpointFilter, enableFilter))
         .data,
     placeholderData: keepPreviousData,
   })
@@ -203,13 +194,12 @@ export function UpstreamLlmsPage() {
     )
   }
 
-  /** The backend stores each test outcome in `last_error`; mirror it into the
-   *  cached row so the Status column updates without refetching the page. */
-  function updateLastError(id: string, lastError: string | null) {
-    patchListRow(id, (row) => ({ ...row, last_error: lastError }))
-    queryClient.setQueryData<UpstreamLlmData>(upstreamLlmQueryKey(id), (old) =>
-      old ? { ...old, last_error: lastError } : old
-    )
+  /** A test rewrites the stored `last_error` summary of one upstream; refetch
+   *  only the visible page and that upstream's detail, leaving unrelated
+   *  cached details and pickers intact. */
+  function handleTested(id: string) {
+    queryClient.invalidateQueries({ queryKey })
+    queryClient.invalidateQueries({ queryKey: upstreamLlmQueryKey(id) })
   }
 
   function handleCreated() {
@@ -324,8 +314,8 @@ export function UpstreamLlmsPage() {
 
   /** Any filter change restarts from page 1 and drops the page-scoped
    *  selection. */
-  function changeProviderFilter(values: UpstreamLlmProvider[]) {
-    setProviderFilter(values)
+  function changeEndpointFilter(values: UpstreamLlmEndpoint[]) {
+    setEndpointFilter(values)
     setPage(1)
     clearSelection()
   }
@@ -372,10 +362,10 @@ export function UpstreamLlmsPage() {
             />
           </InputGroup>
           <MultiSelectFilter
-            label={i18n._(msg`Provider`)}
-            options={PROVIDER_FILTER_OPTIONS}
-            selected={providerFilter}
-            onChange={changeProviderFilter}
+            label={i18n._(msg`Endpoint`)}
+            options={ENDPOINT_FILTER_OPTIONS}
+            selected={endpointFilter}
+            onChange={changeEndpointFilter}
           />
           <EnabledFilter
             selected={enableFilter}
@@ -433,7 +423,7 @@ export function UpstreamLlmsPage() {
               <TableHead className="w-40">
                 <Trans>Name</Trans>
               </TableHead>
-              <TableHead className="w-28">
+              <TableHead className="w-40">
                 <Trans>Provider</Trans>
               </TableHead>
               <TableHead>
@@ -502,7 +492,9 @@ export function UpstreamLlmsPage() {
                     <TruncatedTooltip text={llm.name} />
                   </TableCell>
                   <TableCell>
-                    <ProviderBadge provider={llm.provider} />
+                    <span className="flex justify-center">
+                      <ProviderBadges endpoints={llm.endpoints} />
+                    </span>
                   </TableCell>
                   <TableCell>
                     <ModelBadgeCell models={llm.models} />
@@ -620,7 +612,7 @@ export function UpstreamLlmsPage() {
           open={testOpen}
           onOpenChange={setTestOpen}
           llm={testTarget}
-          onTested={(lastError) => updateLastError(testTarget.id, lastError)}
+          onTested={handleTested}
         />
       )}
 

@@ -623,7 +623,8 @@ impl LogUpdate for QueuedLog {
     fn apply(&self, log: &mut request_logs::Model) {
         log.model.clone_from(&self.model);
         log.upstream_model.clone_from(&self.upstream_model);
-        log.provider.clone_from(&self.provider);
+        log.request_endpoint.clone_from(&self.request_endpoint);
+        log.upstream_endpoint.clone_from(&self.upstream_endpoint);
         log.router_policy_id = self.router_policy_id;
         log.router_policy_name.clone_from(&self.router_policy_name);
         log.upstream_llm_id = self.upstream_llm_id;
@@ -638,7 +639,8 @@ impl LogUpdate for QueuedLog {
             status: Set(request_logs::Status::Queued),
             model: Set(self.model.clone()),
             upstream_model: Set(self.upstream_model.clone()),
-            provider: Set(self.provider.clone()),
+            request_endpoint: Set(self.request_endpoint.clone()),
+            upstream_endpoint: Set(self.upstream_endpoint.clone()),
             router_policy_id: Set(self.router_policy_id),
             router_policy_name: Set(self.router_policy_name.clone()),
             upstream_llm_id: Set(self.upstream_llm_id),
@@ -655,7 +657,8 @@ impl LogUpdate for QueuedLog {
             request_logs::Column::UpdatedAt,
             request_logs::Column::Model,
             request_logs::Column::UpstreamModel,
-            request_logs::Column::Provider,
+            request_logs::Column::RequestEndpoint,
+            request_logs::Column::UpstreamEndpoint,
             request_logs::Column::RouterPolicyId,
             request_logs::Column::RouterPolicyName,
             request_logs::Column::UpstreamLlmId,
@@ -674,6 +677,7 @@ impl LogUpdate for CompletedLog {
     fn apply(&self, log: &mut request_logs::Model) {
         log.status_code = self.status_code;
         log.error.clone_from(&self.error);
+        log.losses.clone_from(&self.losses);
         log.stop_reason.clone_from(&self.stop_reason);
         log.input_tokens = self.input_tokens;
         log.output_tokens = self.output_tokens;
@@ -687,6 +691,7 @@ impl LogUpdate for CompletedLog {
             status: Set(request_logs::Status::Completed),
             status_code: Set(self.status_code),
             error: Set(self.error.clone()),
+            losses: Set(self.losses.clone()),
             stop_reason: Set(self.stop_reason.clone()),
             input_tokens: Set(self.input_tokens),
             output_tokens: Set(self.output_tokens),
@@ -702,6 +707,7 @@ impl LogUpdate for CompletedLog {
             request_logs::Column::UpdatedAt,
             request_logs::Column::StatusCode,
             request_logs::Column::Error,
+            request_logs::Column::Losses,
             request_logs::Column::StopReason,
             request_logs::Column::InputTokens,
             request_logs::Column::OutputTokens,
@@ -716,8 +722,8 @@ impl LogUpdate for CompletedLog {
 /// Only values that are not already constrained by validation or routing are
 /// truncated: the session id, User-Agent and model user input, the unvalidated
 /// policy target model id, and the upstream stop reason. The method and path
-/// are fixed by the matched gateway route, validated names and the provider
-/// enum fit their columns by construction.
+/// are fixed by the matched gateway route, validated names and the endpoint
+/// ids fit their columns by construction.
 const SESSION_ID_MAX_LEN: usize = 256;
 const MODEL_MAX_LEN: usize = 256;
 const STOP_REASON_MAX_LEN: usize = 64;
@@ -1004,7 +1010,8 @@ mod tests {
         QueuedLog {
             model: Some("claude-sonnet-4-5".into()),
             upstream_model: Some("claude-sonnet-4-5-20250929".into()),
-            provider: Some("anthropic".into()),
+            request_endpoint: Some("anthropic.messages".into()),
+            upstream_endpoint: Some("anthropic.messages".into()),
             router_policy_id: Some(uid(20)),
             router_policy_name: Some("policy".into()),
             upstream_llm_id: Some(uid(21)),
@@ -1030,6 +1037,7 @@ mod tests {
         CompletedLog {
             status_code: Some(200),
             error: None,
+            losses: None,
             stop_reason: Some("end_turn".into()),
             input_tokens: Some(10),
             output_tokens: Some(20),
@@ -1274,7 +1282,14 @@ mod tests {
             queued.upstream_model.as_deref(),
             Some("claude-sonnet-4-5-20250929")
         );
-        assert_eq!(queued.provider.as_deref(), Some("anthropic"));
+        assert_eq!(
+            queued.request_endpoint.as_deref(),
+            Some("anthropic.messages")
+        );
+        assert_eq!(
+            queued.upstream_endpoint.as_deref(),
+            Some("anthropic.messages")
+        );
         assert_eq!(queued.router_policy_id, Some(uid(20)));
         assert_eq!(queued.router_policy_name.as_deref(), Some("policy"));
         assert_eq!(queued.upstream_llm_id, Some(uid(21)));
@@ -1376,7 +1391,8 @@ mod tests {
         for column in [
             r#""model""#,
             r#""upstream_model""#,
-            r#""provider""#,
+            r#""request_endpoint""#,
+            r#""upstream_endpoint""#,
             r#""router_policy_id""#,
             r#""router_policy_name""#,
             r#""upstream_llm_id""#,
@@ -1411,7 +1427,8 @@ mod tests {
         for column in [
             "model",
             "upstream_model",
-            "provider",
+            "request_endpoint",
+            "upstream_endpoint",
             "router_policy_id",
             "router_policy_name",
             "upstream_llm_id",

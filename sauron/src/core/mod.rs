@@ -141,6 +141,7 @@ where
 pub mod auth;
 mod cache;
 pub mod cel;
+pub mod conversion;
 pub mod entity;
 pub mod gateway;
 pub mod request_log;

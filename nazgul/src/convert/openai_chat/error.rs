@@ -20,13 +20,26 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<ErrorBody, Erro
         ctx,
     )?;
     let kind = required_string(error, "type", "/error", ctx)?;
+    let body = decode_error_body(error, kind, "Chat Completions", ctx)?;
+    ctx.unknown_fields(map, &["error"], "");
+    Ok(body)
+}
+
+/// Decode the fields shared by the OpenAI error envelopes. Callers parse the
+/// envelope and `type` field first because Responses allows a missing type.
+pub(crate) fn decode_error_body(
+    error: &Map<String, Value>,
+    kind: String,
+    target: &str,
+    ctx: &mut Ctx<'_>,
+) -> Result<ErrorBody, Error> {
     let message = required_string(error, "message", "/error", ctx)?;
     let param = get_string(error, "param", "/error", ctx)?;
     let code = get_string(error, "code", "/error", ctx)?;
     if let Some(value) = error.get("misalignment").filter(|value| !value.is_null()) {
         ctx.losses.dropped(
             "/error/misalignment",
-            "Anthropic error bodies have no misalignment details",
+            format!("Anthropic error bodies have no {target} misalignment details"),
             Some(value),
         );
     }
@@ -35,7 +48,6 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<ErrorBody, Erro
         &["type", "message", "param", "code", "misalignment"],
         "/error",
     );
-    ctx.unknown_fields(map, &["error"], "");
     Ok(ErrorBody {
         kind,
         message,
@@ -46,10 +58,19 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<ErrorBody, Erro
 }
 
 pub(crate) fn encode(error: &ErrorBody, ctx: &mut Ctx<'_>) -> Result<Value, Error> {
+    encode_error_body(error, "OpenAI", ctx)
+}
+
+/// Encode the OpenAI error envelope shared by Chat Completions and Responses.
+pub(crate) fn encode_error_body(
+    error: &ErrorBody,
+    target: &str,
+    ctx: &mut Ctx<'_>,
+) -> Result<Value, Error> {
     if error.request_id.is_some() {
         ctx.losses.dropped(
             "/request_id",
-            "Anthropic `request_id` has no OpenAI error body field",
+            format!("Anthropic `request_id` has no {target} error body field"),
             None,
         );
     }

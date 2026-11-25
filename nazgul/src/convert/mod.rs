@@ -9,6 +9,7 @@ use crate::{
 
 pub(crate) mod anthropic_messages;
 pub(crate) mod openai_chat;
+pub(crate) mod openai_responses;
 
 /// Stateful transcoder for one SSE stream direction.
 pub(crate) trait SseTranscoder: Send {
@@ -25,6 +26,7 @@ pub(crate) fn decode_request(
 ) -> Result<ir::Request, Error> {
     match format {
         crate::Format::OpenAiChatCompletions => openai_chat::request::decode(value, ctx),
+        crate::Format::OpenAiResponses => openai_responses::request::decode(value, ctx),
         crate::Format::AnthropicMessages => anthropic_messages::request::decode(value, ctx),
     }
 }
@@ -36,6 +38,7 @@ pub(crate) fn encode_request(
 ) -> Result<Value, Error> {
     match format {
         crate::Format::OpenAiChatCompletions => openai_chat::request::encode(request, ctx),
+        crate::Format::OpenAiResponses => openai_responses::request::encode(request, ctx),
         crate::Format::AnthropicMessages => anthropic_messages::request::encode(request, ctx),
     }
 }
@@ -47,6 +50,7 @@ pub(crate) fn decode_response(
 ) -> Result<ir::Response, Error> {
     match format {
         crate::Format::OpenAiChatCompletions => openai_chat::response::decode(value, ctx),
+        crate::Format::OpenAiResponses => openai_responses::response::decode(value, ctx),
         crate::Format::AnthropicMessages => anthropic_messages::response::decode(value, ctx),
     }
 }
@@ -58,6 +62,7 @@ pub(crate) fn encode_response(
 ) -> Result<Value, Error> {
     match format {
         crate::Format::OpenAiChatCompletions => openai_chat::response::encode(response, ctx),
+        crate::Format::OpenAiResponses => openai_responses::response::encode(response, ctx),
         crate::Format::AnthropicMessages => anthropic_messages::response::encode(response, ctx),
     }
 }
@@ -65,6 +70,7 @@ pub(crate) fn encode_response(
 pub(crate) fn is_error_body(format: crate::Format, value: &Value) -> bool {
     match format {
         crate::Format::OpenAiChatCompletions => openai_chat::error::is_error(value),
+        crate::Format::OpenAiResponses => openai_responses::error::is_error(value),
         crate::Format::AnthropicMessages => anthropic_messages::error::is_error(value),
     }
 }
@@ -76,6 +82,7 @@ pub(crate) fn decode_error(
 ) -> Result<ir::ErrorBody, Error> {
     match format {
         crate::Format::OpenAiChatCompletions => openai_chat::error::decode(value, ctx),
+        crate::Format::OpenAiResponses => openai_responses::error::decode(value, ctx),
         crate::Format::AnthropicMessages => anthropic_messages::error::decode(value, ctx),
     }
 }
@@ -87,6 +94,7 @@ pub(crate) fn encode_error(
 ) -> Result<Value, Error> {
     match format {
         crate::Format::OpenAiChatCompletions => openai_chat::error::encode(error, ctx),
+        crate::Format::OpenAiResponses => openai_responses::error::encode(error, ctx),
         crate::Format::AnthropicMessages => anthropic_messages::error::encode(error, ctx),
     }
 }
@@ -101,6 +109,18 @@ pub(crate) fn new_stream_transcoder(
         }
         (crate::Format::AnthropicMessages, crate::Format::OpenAiChatCompletions) => {
             Box::new(anthropic_messages::stream::AnthropicToOpenAi::new())
+        }
+        (crate::Format::OpenAiResponses, crate::Format::OpenAiChatCompletions) => {
+            Box::new(openai_responses::stream::ResponsesToOpenAi::new())
+        }
+        (crate::Format::OpenAiResponses, crate::Format::AnthropicMessages) => {
+            Box::new(openai_responses::stream::ResponsesToAnthropic::new())
+        }
+        (crate::Format::OpenAiChatCompletions, crate::Format::OpenAiResponses) => {
+            Box::new(openai_responses::stream::OpenAiToResponses::new())
+        }
+        (crate::Format::AnthropicMessages, crate::Format::OpenAiResponses) => {
+            Box::new(openai_responses::stream::AnthropicToResponses::new())
         }
         _ => unreachable!("identity and same-format conversions are handled by the facade"),
     }
@@ -253,6 +273,7 @@ fn service_tier_to_openai(
         ServiceTier::Scale => "scale",
         ServiceTier::Priority => "priority",
         ServiceTier::Fast => "fast",
+        ServiceTier::Ultrafast => "ultrafast",
         ServiceTier::Standard => "default",
         ServiceTier::Batch => {
             ctx.losses.approximated(path, batch_loss, None);
@@ -287,6 +308,24 @@ pub(crate) fn service_tier_to_openai_request(
     }
 }
 
+pub(crate) fn service_tier_to_chat(
+    tier: ServiceTier,
+    path: &str,
+    ctx: &mut Ctx<'_>,
+) -> &'static str {
+    match tier {
+        ServiceTier::Ultrafast => {
+            ctx.losses.approximated(
+                path,
+                "OpenAI Responses `ultrafast` service tier has no Chat Completions equivalent; mapped to `fast`",
+                None,
+            );
+            "fast"
+        }
+        _ => service_tier_to_openai_request(tier, path, ctx),
+    }
+}
+
 pub(crate) fn service_tier_to_anthropic_request(
     tier: ServiceTier,
     path: &str,
@@ -298,6 +337,14 @@ pub(crate) fn service_tier_to_anthropic_request(
         ServiceTier::Default => "standard_only",
         ServiceTier::Priority => "auto",
         ServiceTier::Fast => "auto",
+        ServiceTier::Ultrafast => {
+            ctx.losses.approximated(
+                path,
+                "OpenAI ultrafast tier has no Anthropic request equivalent; mapped to `auto`",
+                None,
+            );
+            "auto"
+        }
         ServiceTier::Flex | ServiceTier::Scale => {
             ctx.losses.approximated(
                 path,
@@ -342,6 +389,14 @@ pub(crate) fn service_tier_to_anthropic_response(
             ctx.losses.approximated(
                 path,
                 "OpenAI fast mode mapped to the Anthropic priority service tier",
+                None,
+            );
+            "priority"
+        }
+        ServiceTier::Ultrafast => {
+            ctx.losses.approximated(
+                path,
+                "OpenAI ultrafast tier mapped to the Anthropic priority service tier",
                 None,
             );
             "priority"
@@ -396,7 +451,7 @@ pub(crate) fn cache_control_to_anthropic(
             }
         };
         map.insert("ttl".into(), Value::String(value.into()));
-    } else {
+    } else if ctx.from != crate::Format::AnthropicMessages {
         ctx.losses.approximated(
             path,
             "OpenAI cache breakpoint has no explicit TTL; Anthropic defaults to 5m",
@@ -435,7 +490,7 @@ pub(crate) fn cache_control_to_openai(
             }
         };
         map.insert("ttl".into(), Value::String(value.into()));
-    } else {
+    } else if ctx.from == crate::Format::AnthropicMessages {
         ctx.losses.approximated(
             path,
             "Anthropic cache breakpoint has no explicit TTL (defaults to 5m); OpenAI inherits the request TTL",
@@ -597,6 +652,14 @@ pub(crate) fn error_type_to_anthropic(kind: &str, path: &str, ctx: &mut Ctx<'_>)
             );
             "billing_error".into()
         }
+        "rate_limit_exceeded" => {
+            ctx.losses.approximated(
+                path,
+                "OpenAI `rate_limit_exceeded` mapped to Anthropic `rate_limit_error`",
+                None,
+            );
+            "rate_limit_error".into()
+        }
         "server_error" => {
             ctx.losses.approximated(
                 path,
@@ -632,6 +695,14 @@ pub(crate) fn error_type_to_openai(kind: &str, path: &str, ctx: &mut Ctx<'_>) ->
                 None,
             );
             "insufficient_quota".into()
+        }
+        "rate_limit_exceeded" => {
+            ctx.losses.approximated(
+                path,
+                "OpenAI `rate_limit_exceeded` mapped to `rate_limit_error`",
+                None,
+            );
+            "rate_limit_error".into()
         }
         "request_too_large" | "conflict_error" => {
             ctx.losses.approximated(

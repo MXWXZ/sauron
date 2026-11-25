@@ -657,7 +657,7 @@ fn loss_cases() -> Vec<LossCase> {
             from: O,
             to: A,
             body: o_user(json!({"prompt_cache_options": {"mode": "explicit", "ttl": "30m"}})),
-            expected: vec![("/prompt_cache_options/ttl", LossKind::Dropped)],
+            expected: vec![("/prompt_cache_options/ttl", LossKind::Approximated)],
         },
         LossCase {
             label: "stream obfuscation",

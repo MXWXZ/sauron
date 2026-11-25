@@ -30,7 +30,8 @@ use serde_json::Value;
 use crate::{
     api::Sauron,
     core::{
-        entity::upstream_llms::{self, Provider},
+        conversion::Conversion,
+        entity::upstream_llms::{self, Endpoint, Provider},
         gateway::{
             error::{GatewayError, error_protocol},
             logging::RequestLogContext,
@@ -48,8 +49,8 @@ pub(super) struct ForwardRequest<'a> {
     pub model: &'a str,
     /// Parsed request body; the model is rewritten before sending.
     pub payload: Value,
-    /// Endpoint appended to the upstream base URL.
-    pub endpoint: &'a str,
+    /// Request endpoint to upstream endpoint mapping for this attempt.
+    pub conversion: Conversion,
     pub headers: &'a HashMap<String, String>,
     pub stream: bool,
     pub log: &'a RequestLogContext,
@@ -60,7 +61,7 @@ pub(super) struct ForwardRequest<'a> {
 
 /// A session route to cache after a successful streaming response.
 pub(super) struct SessionCache {
-    pub provider: Provider,
+    pub request_endpoint: Endpoint,
     pub vkid: HyUuid,
     pub session_id: String,
     pub route: SessionRoute,
@@ -318,8 +319,8 @@ fn event_boundary(buffer: &[u8]) -> Option<(usize, usize)> {
 
 /// Forward `request` to its upstream and return the upstream outcome.
 ///
-/// The endpoint protocol must match the upstream provider; routing filters the
-/// candidates.
+/// Routing chooses the upstream endpoint through [`crate::core::conversion`];
+/// identity conversion is used until nazgul is wired in.
 pub(super) async fn forward(
     sauron: &Sauron,
     global: &GlobalState,
@@ -330,7 +331,7 @@ pub(super) async fn forward(
 
 /// Forward `request` to its upstream.
 ///
-/// The request is sent to `{base_url}/{request.endpoint}` with the upstream API
+/// The request is sent to `{base_url}/{endpoint path}` with the upstream API
 /// key as a bearer token, and the request model is replaced by the routed one.
 /// The idle time between chunks and the total request time are bounded by the
 /// upstream `idle_timeout` and `timeout` settings.
@@ -343,15 +344,16 @@ async fn forward_http(
         upstream,
         model,
         mut payload,
-        endpoint,
+        conversion,
         headers,
         stream,
         log,
         session,
     } = request;
+    let upstream_endpoint = conversion.upstream;
     let client = upstream_client(upstream.idle_timeout, upstream.timeout)
         .map_err(|err| GatewayError::Upstream(error_chain(&err)))?;
-    let hide_usage = prepare_payload(upstream.provider, endpoint, &mut payload, stream);
+    let hide_usage = prepare_payload(upstream_endpoint, &mut payload, stream);
     let payload = payload_bytes(payload, model);
     let payload_len = payload.len();
     let (sent_tx, sent_rx) = oneshot::channel();
@@ -370,7 +372,7 @@ async fn forward_http(
         }
     }));
     let mut request = client
-        .post(endpoint_url(&upstream.base_url, endpoint))
+        .post(endpoint_url(&upstream.base_url, upstream_endpoint.path()))
         .header(reqwest::header::CONTENT_TYPE, "application/json")
         .header(reqwest::header::CONTENT_LENGTH, payload_len.to_string())
         .header(
@@ -378,7 +380,7 @@ async fn forward_http(
             format!("Bearer {}", upstream.api_key),
         )
         .body(body);
-    for name in forward_headers(upstream.provider) {
+    for name in forward_headers(upstream_endpoint.provider()) {
         if let Some(value) = headers.get(*name) {
             request = request.header(*name, value);
         }
@@ -432,7 +434,7 @@ async fn forward_http(
             stream,
             i32::from(status.as_u16()),
             sse,
-            upstream.provider,
+            conversion,
             hide_usage,
             StreamCompletion {
                 session,
@@ -469,7 +471,7 @@ async fn forward_http(
         Bytes::from(body)
     };
     let usage = serde_json::from_slice::<Value>(&body)
-        .map(|value| MessageUsage::from_message(upstream.provider, &value))
+        .map(|value| MessageUsage::from_message(upstream_endpoint.provider(), &value))
         .unwrap_or_default();
     log.body_response(&body).await;
     Ok(ForwardOutcome::Success {
@@ -490,7 +492,7 @@ struct CompletionStream<S> {
     upstream_done: bool,
     status_code: i32,
     sse: bool,
-    provider: Provider,
+    conversion: Conversion,
     error: Option<String>,
     usage: UsageParser,
     filter: Option<UsageEventFilter>,
@@ -512,7 +514,7 @@ impl<S> CompletionStream<S> {
         inner: S,
         status_code: i32,
         sse: bool,
-        provider: Provider,
+        conversion: Conversion,
         hide_usage: bool,
         completion: StreamCompletion,
     ) -> Self {
@@ -523,9 +525,9 @@ impl<S> CompletionStream<S> {
             upstream_done: false,
             status_code,
             sse,
-            provider,
+            conversion,
             error: None,
-            usage: UsageParser::new(provider),
+            usage: UsageParser::new(conversion.upstream.provider()),
             filter: (sse && hide_usage).then(UsageEventFilter::new),
             pending: VecDeque::new(),
             completion,
@@ -552,7 +554,7 @@ impl<S> CompletionStream<S> {
                 && let Some(session) = session
                 && let Err(err) = session::set(
                     &memorydb,
-                    session.provider,
+                    session.request_endpoint,
                     session.vkid,
                     &session.session_id,
                     &session.route,
@@ -580,6 +582,8 @@ impl<S> CompletionStream<S> {
                     CompletedLog {
                         status_code: Some(status_code),
                         error,
+                        // Populated once nazgul conversion is wired in.
+                        losses: None,
                         stop_reason: usage.stop_reason,
                         input_tokens: usage.input_tokens,
                         output_tokens: usage.output_tokens,
@@ -641,7 +645,7 @@ where
                         // Turn the broken stream into a protocol error event
                         // so the client can tell the reply failed.
                         let message = this.error.clone().unwrap_or_default();
-                        let event = sse_error_event(this.provider, &message);
+                        let event = sse_error_event(this.conversion.upstream.provider(), &message);
                         return Poll::Ready(Some(Ok(event)));
                     } else {
                         return Poll::Ready(Some(Err(err)));
@@ -784,7 +788,7 @@ fn forward_headers(provider: Provider) -> &'static [&'static str] {
     }
 }
 
-/// Adjust a client payload before forwarding it to `provider`'s `endpoint`.
+/// Adjust a client payload before forwarding it to `endpoint`.
 ///
 /// OpenAI Chat Completions streaming usage is only returned when the request
 /// asks for it, so force `stream_options.include_usage` to keep request-log
@@ -793,8 +797,8 @@ fn forward_headers(provider: Provider) -> &'static [&'static str] {
 ///
 /// Returns whether the gateway added the option on the client's behalf; the
 /// streaming response then hides the extra usage again.
-fn prepare_payload(provider: Provider, endpoint: &str, payload: &mut Value, stream: bool) -> bool {
-    if provider != Provider::OpenAI || endpoint != "chat/completions" || !stream {
+fn prepare_payload(endpoint: Endpoint, payload: &mut Value, stream: bool) -> bool {
+    if endpoint != Endpoint::OpenAiChatCompletions || !stream {
         return false;
     }
     let Some(object) = payload.as_object_mut() else {
@@ -835,7 +839,7 @@ fn sse_error_event(provider: Provider, message: &str) -> Bytes {
 
 /// URL of the Messages endpoint of `base_url`.
 pub(crate) fn messages_url(base_url: &str) -> String {
-    endpoint_url(base_url, "messages")
+    endpoint_url(base_url, Endpoint::AnthropicMessages.path())
 }
 
 /// URL of `endpoint` under `base_url`.
@@ -974,7 +978,7 @@ mod tests {
         error_chain, forward_headers, messages_url, payload_bytes, prepare_payload,
         response_builder, sse_error_event,
     };
-    use crate::core::entity::upstream_llms::Provider;
+    use crate::core::entity::upstream_llms::{Endpoint, Provider};
 
     #[test]
     fn forwards_to_the_messages_endpoint() {
@@ -1047,8 +1051,7 @@ mod tests {
     fn openai_chat_streams_force_include_usage() {
         let mut payload = serde_json::json!({"model": "m", "stream": true});
         assert!(prepare_payload(
-            Provider::OpenAI,
-            "chat/completions",
+            Endpoint::OpenAiChatCompletions,
             &mut payload,
             true
         ));
@@ -1063,8 +1066,7 @@ mod tests {
             "stream_options": {"include_usage": false, "include_obfuscation": true}
         });
         assert!(prepare_payload(
-            Provider::OpenAI,
-            "chat/completions",
+            Endpoint::OpenAiChatCompletions,
             &mut payload,
             true
         ));
@@ -1075,8 +1077,7 @@ mod tests {
 
         let mut payload = serde_json::json!({"model": "m", "stream": true, "stream_options": null});
         assert!(prepare_payload(
-            Provider::OpenAI,
-            "chat/completions",
+            Endpoint::OpenAiChatCompletions,
             &mut payload,
             true
         ));
@@ -1094,8 +1095,7 @@ mod tests {
             "stream_options": {"include_usage": true}
         });
         assert!(!prepare_payload(
-            Provider::OpenAI,
-            "chat/completions",
+            Endpoint::OpenAiChatCompletions,
             &mut payload,
             true
         ));
@@ -1109,8 +1109,7 @@ mod tests {
     fn payload_preparation_leaves_other_cases_untouched() {
         let mut payload = serde_json::json!({"model": "m", "stream": true});
         assert!(!prepare_payload(
-            Provider::OpenAI,
-            "chat/completions",
+            Endpoint::OpenAiChatCompletions,
             &mut payload,
             false
         ));
@@ -1118,17 +1117,7 @@ mod tests {
 
         let mut payload = serde_json::json!({"model": "m", "stream": true});
         assert!(!prepare_payload(
-            Provider::Anthropic,
-            "messages",
-            &mut payload,
-            true
-        ));
-        assert!(payload.get("stream_options").is_none());
-
-        let mut payload = serde_json::json!({"model": "m", "stream": true});
-        assert!(!prepare_payload(
-            Provider::OpenAI,
-            "responses",
+            Endpoint::AnthropicMessages,
             &mut payload,
             true
         ));
@@ -1137,8 +1126,7 @@ mod tests {
         let mut payload =
             serde_json::json!({"model": "m", "stream": true, "stream_options": "bad"});
         assert!(!prepare_payload(
-            Provider::OpenAI,
-            "chat/completions",
+            Endpoint::OpenAiChatCompletions,
             &mut payload,
             true
         ));

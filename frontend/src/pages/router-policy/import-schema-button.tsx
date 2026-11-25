@@ -36,7 +36,7 @@ import {
   upstreamLlmDetailQuery,
   upstreamLlmsQueryKey,
 } from "../upstream-llm/api.ts"
-import { ProviderBadge } from "../upstream-llm/provider-badge.tsx"
+import { ProviderBadges } from "../upstream-llm/provider-badge.tsx"
 
 /**
  * Model-field action that imports the model schema of an existing upstream
@@ -305,7 +305,7 @@ function ImportSchemaDialog({
                           <span className="min-w-0 flex-1">
                             <TruncatedTooltip text={llm.name} />
                           </span>
-                          <ProviderBadge provider={llm.provider} />
+                          <ProviderBadges endpoints={llm.endpoints} />
                           <span className="w-20 text-right text-xs text-muted-foreground">
                             <Plural
                               value={llm.models.length}

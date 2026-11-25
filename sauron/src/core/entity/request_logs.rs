@@ -5,6 +5,7 @@ use actix_cloud_extra::{
     HyUuid,
     macros::{entity_behavior, entity_id, entity_timestamp},
 };
+use nazgul::Loss;
 use sea_orm::entity::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -13,6 +14,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, FromJsonQueryResult)]
 #[serde(transparent)]
 pub struct RequestParams(pub BTreeMap<String, String>);
+
+/// Conversion losses recorded in a request log, using nazgul's loss shape.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, FromJsonQueryResult)]
+#[serde(transparent)]
+pub struct ConversionLosses(pub Vec<Loss>);
 
 /// Lifecycle state of a logged request:
 /// `created -> queued -> awaked -> sent -> outputting -> completed`.
@@ -61,7 +67,8 @@ pub struct Model {
     // queued
     pub model: Option<String>,
     pub upstream_model: Option<String>,
-    pub provider: Option<String>,
+    pub request_endpoint: Option<String>,
+    pub upstream_endpoint: Option<String>,
     pub router_policy_id: Option<HyUuid>,
     pub router_policy_name: Option<String>,
     pub upstream_llm_id: Option<HyUuid>,
@@ -81,6 +88,8 @@ pub struct Model {
     // complete
     pub status_code: Option<i32>,
     pub error: Option<String>,
+    #[sea_orm(column_type = "JsonBinary")]
+    pub losses: Option<ConversionLosses>,
     pub stop_reason: Option<String>,
     pub input_tokens: Option<i32>,
     pub output_tokens: Option<i32>,
@@ -103,3 +112,24 @@ impl ActiveModel {}
 
 #[entity_behavior]
 impl ActiveModelBehavior for ActiveModel {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn conversion_losses_round_trip_through_json() {
+        let losses = ConversionLosses(vec![Loss {
+            path: "/messages/0/content".to_owned(),
+            kind: nazgul::LossKind::Dropped,
+            description: "thinking block dropped".to_owned(),
+            value: Some(serde_json::json!({"type": "thinking"})),
+        }]);
+        let value = serde_json::to_value(&losses).unwrap();
+        assert!(value.is_array());
+        assert_eq!(
+            serde_json::from_value::<ConversionLosses>(value).unwrap(),
+            losses
+        );
+    }
+}

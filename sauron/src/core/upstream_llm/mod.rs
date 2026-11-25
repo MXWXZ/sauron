@@ -5,7 +5,7 @@ use validator::Validate;
 
 use crate::core::entity::{
     ModelSchemas,
-    upstream_llms::{self, Provider},
+    upstream_llms::{self, Endpoint, Endpoints},
 };
 
 pub mod api;
@@ -31,7 +31,8 @@ const TEST_ANTHROPIC_VERSION: &str = "2023-06-01";
 pub struct UpstreamLlmListRespData {
     pub id: HyUuid,
     pub name: String,
-    pub provider: Provider,
+    /// Gateway endpoints supported by the upstream.
+    pub endpoints: Endpoints,
     /// Model ids supported by the upstream.
     pub models: Vec<String>,
     pub enable: bool,
@@ -46,7 +47,7 @@ impl From<upstream_llms::Model> for UpstreamLlmListRespData {
         Self {
             id: val.id,
             name: val.name,
-            provider: val.provider,
+            endpoints: val.endpoints,
             models: val
                 .model_schema
                 .0
@@ -67,10 +68,9 @@ pub struct UpstreamLlmListQuery {
     /// Case-insensitive substring matched against the upstream LLM name or
     /// its model ids.
     pub q: Option<String>,
-    /// Keep only upstream LLMs whose provider matches any of the given
-    /// `provider[]` parameters, e.g.
-    /// `?provider[]=openai&provider[]=anthropic`.
-    pub provider: Option<Vec<Provider>>,
+    /// Keep only upstream LLMs declaring any of the given `endpoint[]`
+    /// parameters, e.g. `?endpoint[]=openai.chat_completions`.
+    pub endpoint: Option<Vec<Endpoint>>,
     /// Keep only upstream LLMs whose enable state matches any of the given
     /// `enable[]` parameters, e.g. `?enable[]=true&enable[]=false`.
     pub enable: Option<Vec<bool>>,
@@ -94,12 +94,21 @@ pub struct UpstreamLlmTestReqData {
     pub model: String,
 }
 
+/// Outcome of testing one declared endpoint.
+#[derive(Debug, Serialize)]
+pub struct UpstreamLlmTestResult {
+    pub endpoint: Endpoint,
+    /// Failure reason, `None` when the endpoint answered as expected.
+    pub error: Option<String>,
+}
+
 /// Upstream LLM accepted by `POST /upstream-llms`.
 #[derive(Debug, Validate, Deserialize)]
 pub struct UpstreamLlmCreateReqData {
     #[validate(length(min = 1, max = MAX_LEN))]
     pub name: String,
-    pub provider: Provider,
+    /// Gateway endpoints supported by the upstream.
+    pub endpoints: Endpoints,
     /// Model schemas supported by the upstream.
     #[validate(custom(function = "crate::core::validate_model_schema"))]
     pub model_schema: ModelSchemas,
@@ -122,7 +131,8 @@ pub struct UpstreamLlmCreateReqData {
 pub struct UpstreamLlmUpdateReqData {
     #[validate(length(min = 1, max = MAX_LEN))]
     pub name: Option<String>,
-    pub provider: Option<Provider>,
+    /// Gateway endpoints supported by the upstream.
+    pub endpoints: Option<Endpoints>,
     /// Model schemas supported by the upstream.
     #[validate(custom(function = "crate::core::validate_model_schema"))]
     pub model_schema: Option<ModelSchemas>,

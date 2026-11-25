@@ -9,28 +9,73 @@ use serde::{Deserialize, Serialize};
 use super::ModelSchemas;
 
 /// Upstream LLM provider API flavor.
-#[derive(
-    Clone, Copy, Debug, Default, PartialEq, Eq, EnumIter, DeriveActiveEnum, Serialize, Deserialize,
-)]
-#[serde(rename_all = "lowercase")]
-#[sea_orm(rs_type = "String", db_type = "Enum", enum_name = "llm_provider")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Provider {
     /// OpenAI-compatible API.
-    #[default]
-    #[sea_orm(string_value = "openai")]
     OpenAI,
     /// Anthropic API.
-    #[sea_orm(string_value = "anthropic")]
     Anthropic,
 }
 
-impl Provider {
-    /// Lowercase provider name as stored in the database.
+/// Gateway API endpoint supported by an upstream LLM.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Endpoint {
+    /// OpenAI `POST /chat/completions`.
+    #[serde(rename = "openai.chat_completions")]
+    OpenAiChatCompletions,
+    /// Anthropic `POST /messages`.
+    #[serde(rename = "anthropic.messages")]
+    AnthropicMessages,
+}
+
+impl Endpoint {
+    /// Provider that serves this endpoint.
+    pub const fn provider(self) -> Provider {
+        match self {
+            Self::OpenAiChatCompletions => Provider::OpenAI,
+            Self::AnthropicMessages => Provider::Anthropic,
+        }
+    }
+
+    /// Path appended to the upstream base URL.
+    pub const fn path(self) -> &'static str {
+        match self {
+            Self::OpenAiChatCompletions => "chat/completions",
+            Self::AnthropicMessages => "messages",
+        }
+    }
+
+    /// Stable wire id stored in the database and exposed by the API.
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::OpenAI => "openai",
-            Self::Anthropic => "anthropic",
+            Self::OpenAiChatCompletions => "openai.chat_completions",
+            Self::AnthropicMessages => "anthropic.messages",
         }
+    }
+}
+
+/// Gateway endpoints supported by an upstream, stored as a JSONB array.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, FromJsonQueryResult)]
+#[serde(transparent)]
+pub struct Endpoints(pub Vec<Endpoint>);
+
+impl Endpoints {
+    /// Whether `endpoint` is declared.
+    pub fn contains(&self, endpoint: Endpoint) -> bool {
+        self.0.contains(&endpoint)
+    }
+
+    /// Validate that the list is non-empty and has no duplicates.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.0.is_empty() {
+            return Err("at least one endpoint is required".to_owned());
+        }
+        for (index, endpoint) in self.0.iter().enumerate() {
+            if self.0[..index].contains(endpoint) {
+                return Err(format!("duplicate endpoint: {}", endpoint.as_str()));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -41,8 +86,9 @@ pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub id: HyUuid,
     pub name: String,
-    /// Adapter type.
-    pub provider: Provider,
+    /// Gateway endpoints supported by the upstream.
+    #[sea_orm(column_type = "JsonBinary")]
+    pub endpoints: Endpoints,
     /// Upstream endpoint base URL.
     pub base_url: String,
     pub api_key: String,
@@ -65,3 +111,68 @@ impl ActiveModel {}
 
 #[entity_behavior]
 impl ActiveModelBehavior for ActiveModel {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn endpoint_wire_ids_match_serde() {
+        for endpoint in [Endpoint::OpenAiChatCompletions, Endpoint::AnthropicMessages] {
+            let value = serde_json::to_value(endpoint).unwrap();
+            assert_eq!(value, serde_json::json!(endpoint.as_str()));
+            assert_eq!(serde_json::from_value::<Endpoint>(value).unwrap(), endpoint);
+        }
+    }
+
+    #[test]
+    fn endpoints_serialize_as_an_array() {
+        let endpoints = Endpoints(vec![Endpoint::OpenAiChatCompletions]);
+        assert_eq!(
+            serde_json::to_value(&endpoints).unwrap(),
+            serde_json::json!(["openai.chat_completions"])
+        );
+        assert_eq!(
+            serde_json::from_value::<Endpoints>(serde_json::json!(["anthropic.messages"])).unwrap(),
+            Endpoints(vec![Endpoint::AnthropicMessages])
+        );
+    }
+
+    #[test]
+    fn unknown_endpoints_are_rejected() {
+        assert!(serde_json::from_value::<Endpoint>(serde_json::json!("openai.responses")).is_err());
+    }
+
+    #[test]
+    fn contains_matches_declared_endpoints() {
+        let endpoints = Endpoints(vec![Endpoint::AnthropicMessages]);
+        assert!(endpoints.contains(Endpoint::AnthropicMessages));
+        assert!(!endpoints.contains(Endpoint::OpenAiChatCompletions));
+    }
+
+    #[test]
+    fn validates_endpoints() {
+        assert!(Endpoints::default().validate().is_err());
+        assert!(
+            Endpoints(vec![Endpoint::OpenAiChatCompletions])
+                .validate()
+                .is_ok()
+        );
+        assert!(
+            Endpoints(vec![
+                Endpoint::OpenAiChatCompletions,
+                Endpoint::AnthropicMessages,
+            ])
+            .validate()
+            .is_ok()
+        );
+        assert!(
+            Endpoints(vec![
+                Endpoint::AnthropicMessages,
+                Endpoint::AnthropicMessages,
+            ])
+            .validate()
+            .is_err()
+        );
+    }
+}

@@ -97,17 +97,24 @@ pub(crate) fn join_key(base: &str, key: &str) -> String {
 
 /// Source key of a top-level request field in the source protocol. Loss paths
 /// must point at the source document, so encoders use this to name fields that
-/// differ between the two protocols (for example `stop`/`stop_sequences`).
-pub(crate) fn source_field<'a>(from: Format, anthropic: &'a str, openai: &'a str) -> &'a str {
+/// differ between the protocols (for example `stop`/`stop_sequences`, or the
+/// Responses API's nested `text.verbosity`).
+pub(crate) fn source_field<'a>(
+    from: Format,
+    anthropic: &'a str,
+    chat: &'a str,
+    responses: &'a str,
+) -> &'a str {
     match from {
         Format::AnthropicMessages => anthropic,
-        Format::OpenAiChatCompletions => openai,
+        Format::OpenAiChatCompletions => chat,
+        Format::OpenAiResponses => responses,
     }
 }
 
 /// Like [`source_field`], as an absolute JSON pointer.
-pub(crate) fn source_path(from: Format, anthropic: &str, openai: &str) -> String {
-    format!("/{}", source_field(from, anthropic, openai))
+pub(crate) fn source_path(from: Format, anthropic: &str, chat: &str, responses: &str) -> String {
+    format!("/{}", source_field(from, anthropic, chat, responses))
 }
 
 pub(crate) fn json_number(value: f64) -> Value {
@@ -174,6 +181,43 @@ pub(crate) fn type_name(value: &Value) -> &'static str {
         Value::String(_) => "string",
         Value::Array(_) => "array",
         Value::Object(_) => "object",
+    }
+}
+
+/// Parse the JSON-encoded arguments of a function tool call. Invalid or
+/// non-object arguments are replaced with an empty object so the tool call
+/// keeps its id and name (and its `tool_result` stays paired); the replacement
+/// is reported at `path`.
+pub(crate) fn parse_tool_arguments(arguments: &str, path: &str, ctx: &mut Ctx<'_>) -> Value {
+    if arguments.trim().is_empty() {
+        ctx.losses.synthesized(
+            path,
+            "empty tool arguments were replaced with an empty object",
+            None,
+        );
+        return Value::Object(Map::new());
+    }
+    match serde_json::from_str::<Value>(arguments) {
+        Ok(value @ Value::Object(_)) => value,
+        Ok(other) => {
+            ctx.losses.invalid(
+                path,
+                format!(
+                    "tool arguments must decode to a JSON object, found {}",
+                    type_name(&other)
+                ),
+                Some(&other),
+            );
+            Value::Object(Map::new())
+        }
+        Err(error) => {
+            ctx.losses.invalid(
+                path,
+                format!("tool arguments are not valid JSON: {error}"),
+                Some(&Value::String(arguments.to_owned())),
+            );
+            Value::Object(Map::new())
+        }
     }
 }
 
@@ -304,6 +348,15 @@ pub(crate) fn sanitized_anthropic_tool_id(id: &str) -> Option<String> {
     (!valid).then(|| format!("toolu_sanitized_{:016x}", fnv1a64(id.as_bytes())))
 }
 
+/// Returns a sanitized function name when `name` is not valid for the OpenAI
+/// Responses API.
+///
+/// Responses `FunctionToolParam.name` allows `[A-Za-z0-9_-]` and at most 128
+/// characters (twice the Chat Completions limit).
+pub(crate) fn sanitized_openai_responses_function_name(name: &str) -> Option<String> {
+    sanitized_function_name(name, 128)
+}
+
 /// Returns a sanitized function name when `name` is not valid for OpenAI.
 ///
 /// OpenAI `FunctionObject.name` allows `[A-Za-z0-9_-]` and at most 64
@@ -311,8 +364,68 @@ pub(crate) fn sanitized_anthropic_tool_id(id: &str) -> Option<String> {
 /// `tool_use` block), so long names are shortened with a deterministic hash
 /// suffix to keep distinct tools distinct.
 pub(crate) fn sanitized_openai_function_name(name: &str) -> Option<String> {
+    sanitized_function_name(name, 64)
+}
+
+/// Sanitize a function name for the Responses API, reporting the rewrite.
+pub(crate) fn sanitize_openai_responses_function_name(
+    name: &str,
+    path: &str,
+    ctx: &mut Ctx<'_>,
+) -> String {
+    sanitize_function_name_for(
+        name,
+        sanitized_openai_responses_function_name(name),
+        128,
+        "OpenAI Responses",
+        path,
+        ctx,
+    )
+}
+
+/// Sanitize a function name for the Chat Completions API, reporting the
+/// rewrite.
+pub(crate) fn sanitize_openai_chat_function_name(
+    name: &str,
+    path: &str,
+    ctx: &mut Ctx<'_>,
+) -> String {
+    sanitize_function_name_for(
+        name,
+        sanitized_openai_function_name(name),
+        64,
+        "OpenAI Chat Completions",
+        path,
+        ctx,
+    )
+}
+
+fn sanitize_function_name_for(
+    name: &str,
+    sanitized: Option<String>,
+    limit: usize,
+    target: &str,
+    path: &str,
+    ctx: &mut Ctx<'_>,
+) -> String {
+    match sanitized {
+        Some(sanitized) => {
+            ctx.losses.approximated(
+                path,
+                format!(
+                    "tool name exceeds the {target} {limit}-character function-name limit; a deterministic shortened name was synthesized"
+                ),
+                Some(&Value::String(name.to_owned())),
+            );
+            sanitized
+        }
+        None => name.to_owned(),
+    }
+}
+
+fn sanitized_function_name(name: &str, limit: usize) -> Option<String> {
     let valid = !name.is_empty()
-        && name.len() <= 64
+        && name.len() <= limit
         && name
             .chars()
             .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-');
@@ -335,7 +448,7 @@ pub(crate) fn sanitized_openai_function_name(name: &str) -> Option<String> {
     if base.is_empty() {
         base.push_str("tool");
     }
-    let limit = 64 - suffix.len();
+    let limit = limit - suffix.len();
     let base = truncate_utf8(&base, limit);
     Some(format!("{base}{suffix}"))
 }

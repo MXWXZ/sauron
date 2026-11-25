@@ -1,24 +1,47 @@
 import { queryOptions } from "@tanstack/react-query"
 
 import type { ModelSchemas } from "@/components/model-schema/types.ts"
-import { apiRequest } from "@/lib/api"
+import { ApiError, apiRequest } from "@/lib/api"
 
-/** Provider flavors accepted by the backend. */
+/** Gateway endpoints accepted by the backend, as stable wire ids. */
+export const ENDPOINTS = [
+  "openai.chat_completions",
+  "anthropic.messages",
+] as const
+
+export type UpstreamLlmEndpoint = (typeof ENDPOINTS)[number]
+
+/** Protocol families serving the endpoints, in display order. */
 export const PROVIDERS = ["openai", "anthropic"] as const
 
-export type UpstreamLlmProvider = (typeof PROVIDERS)[number]
+/** Protocol family of a gateway endpoint; display-only, not a payload field. */
+export type EndpointProvider = (typeof PROVIDERS)[number]
 
 /** Brand labels; not localized. */
-export const PROVIDER_LABELS: Record<UpstreamLlmProvider, string> = {
+export const PROVIDER_LABELS: Record<EndpointProvider, string> = {
   openai: "OpenAI",
   anthropic: "Anthropic",
+}
+
+/** Protocol family that serves `endpoint`. */
+export function endpointProvider(
+  endpoint: UpstreamLlmEndpoint
+): EndpointProvider {
+  return endpoint.startsWith("openai.") ? "openai" : "anthropic"
+}
+
+/** Compact endpoint labels shown by endpoint badges. */
+export const ENDPOINT_LABELS: Record<UpstreamLlmEndpoint, string> = {
+  "openai.chat_completions": "chat",
+  "anthropic.messages": "messages",
 }
 
 /** One upstream LLM list row; detail-only fields are fetched by id. */
 export type UpstreamLlmListItem = {
   id: string
   name: string
-  provider: UpstreamLlmProvider
+  /** Gateway endpoints supported by the upstream. */
+  endpoints: UpstreamLlmEndpoint[]
   /** Model ids supported by the upstream. */
   models: string[]
   enable: boolean
@@ -32,7 +55,8 @@ export type UpstreamLlmListItem = {
 export type UpstreamLlmData = {
   id: string
   name: string
-  provider: UpstreamLlmProvider
+  /** Gateway endpoints supported by the upstream. */
+  endpoints: UpstreamLlmEndpoint[]
   base_url: string
   /** API key; may be empty for providers that need no credentials. */
   api_key: string
@@ -58,7 +82,7 @@ export type UpstreamLlmPageData = {
 /** Create payload; the server enables the upstream and generates the id. */
 export type UpstreamLlmCreateInput = {
   name: string
-  provider: UpstreamLlmProvider
+  endpoints: UpstreamLlmEndpoint[]
   model_schema: ModelSchemas
   base_url: string
   /** API key; may be empty for providers that need no credentials. */
@@ -72,7 +96,7 @@ export type UpstreamLlmCreateInput = {
 /** Update payload; omitted fields keep their current value. */
 export type UpstreamLlmUpdateInput = {
   name?: string
-  provider?: UpstreamLlmProvider
+  endpoints?: UpstreamLlmEndpoint[]
   model_schema?: ModelSchemas
   base_url?: string
   api_key?: string
@@ -93,7 +117,7 @@ export function toUpstreamLlmListItem(
   return {
     id: llm.id,
     name: llm.name,
-    provider: llm.provider,
+    endpoints: llm.endpoints,
     models: Object.keys(llm.model_schema),
     enable: llm.enable,
     last_error: llm.last_error,
@@ -114,10 +138,10 @@ export function upstreamLlmsQueryKey(
   size: number,
   q: string,
   sort: UpstreamLlmSort | null,
-  provider: UpstreamLlmProvider[],
+  endpoint: UpstreamLlmEndpoint[],
   enable: boolean[]
 ) {
-  return [...upstreamLlmsQueryRoot, page, size, q, sort, provider, enable]
+  return [...upstreamLlmsQueryRoot, page, size, q, sort, endpoint, enable]
 }
 
 /** Query key for one upstream LLM's detail (view dialog). */
@@ -126,16 +150,17 @@ export function upstreamLlmQueryKey(id: string) {
 }
 
 /**
- * List upstream LLMs; `q` filters by name, `provider` keeps only the given
- * providers (empty = all), `enable` keeps only the given enable states
- * (empty = both), and no `sort` means newest first.
+ * List upstream LLMs; `q` filters by name or model id, `endpoint` keeps only
+ * upstreams declaring one of the given endpoints (empty = all), `enable` keeps
+ * only the given enable states (empty = both), and no `sort` means newest
+ * first.
  */
 export function getUpstreamLlms(
   page: number,
   size: number,
   q = "",
   sort: UpstreamLlmSort | null = null,
-  provider: UpstreamLlmProvider[] = [],
+  endpoint: UpstreamLlmEndpoint[] = [],
   enable: boolean[] = []
 ) {
   return apiRequest<UpstreamLlmPageData>("/upstream-llms", {
@@ -144,9 +169,9 @@ export function getUpstreamLlms(
       size,
       q: q || undefined,
       sort: sort ?? undefined,
-      // The backend expects repeated `provider[]` / `enable[]` parameters; an
+      // The backend expects repeated `endpoint[]` / `enable[]` parameters; an
       // empty array simply adds none.
-      "provider[]": provider,
+      "endpoint[]": endpoint,
       "enable[]": enable,
     },
   })
@@ -192,21 +217,33 @@ export function updateUpstreamLlm(id: string, values: UpstreamLlmUpdateInput) {
   })
 }
 
-/** Failure reason carried by a failed test, when the backend attached one. */
-export { apiErrorDetail as testFailureReason } from "@/lib/api"
+/** Outcome of testing one declared endpoint. */
+export type UpstreamLlmTestResult = {
+  endpoint: UpstreamLlmEndpoint
+  /** Failure reason; `null` when the endpoint answered as expected. */
+  error: string | null
+}
 
 /**
- * Test an upstream LLM using `model`; the outcome is stored in `last_error`.
- * Success returns no data; a failed test is a business error whose `data` is
- * the failure reason (`testFailureReason`). `silent` leaves the toast to the
- * caller.
+ * Test every declared endpoint of an upstream LLM using `model`; the backend
+ * stores a failure summary in `last_error`. Both a passing (code 0) and a
+ * failing (3002) test resolve with one result per endpoint — a failed test
+ * arrives as an `ApiError` whose `data` is the result list. `silent` leaves
+ * failure reporting to the caller.
  */
 export function testUpstreamLlm(id: string, model: string) {
-  return apiRequest<void>(`/upstream-llms/${id}/test`, {
+  return apiRequest<UpstreamLlmTestResult[]>(`/upstream-llms/${id}/test`, {
     method: "POST",
     json: { model },
     silent: true,
   })
+}
+
+/** Per-endpoint results carried by a failed test, when the backend sent them. */
+export function testFailureResults(error: unknown): UpstreamLlmTestResult[] {
+  return error instanceof ApiError && Array.isArray(error.data)
+    ? (error.data as UpstreamLlmTestResult[])
+    : []
 }
 
 /** Delete an upstream LLM; returns HTTP 204 (no body). */

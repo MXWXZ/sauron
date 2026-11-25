@@ -11,7 +11,6 @@ import type {
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
-import type { UpstreamLlmProvider } from "./api.ts"
 import { AutoFetchDialog } from "./auto-fetch-dialog.tsx"
 import { fetchProviderModels } from "./models.ts"
 
@@ -26,14 +25,12 @@ export function ModelField({
   id,
   schema,
   onChange,
-  provider,
   modelsUrl,
   apiKey,
 }: {
   id: string
   schema: ModelSchemas
   onChange: (schema: ModelSchemas) => void
-  provider: UpstreamLlmProvider
   /** URL queried by Auto-fetch. */
   modelsUrl: string
   apiKey: string
@@ -47,8 +44,8 @@ export function ModelField({
   // carries an empty credential and the provider decides whether to accept it.
   const canFetch = modelsUrl.trim() !== "" && !fetching
 
-  // Abort an in-flight fetch when the field unmounts (a provider or Model URL
-  // change remounts it), so stale results never reach the new schema.
+  // Abort an in-flight fetch when the field unmounts (a Model URL change
+  // remounts it), so stale results never reach the new schema.
   useEffect(() => {
     return () => {
       abortRef.current?.abort()
@@ -65,7 +62,6 @@ export function ModelField({
     setFetching(true)
     try {
       const results = await fetchProviderModels(
-        provider,
         modelsUrl,
         apiKey,
         controller.signal
@@ -105,7 +101,7 @@ export function ModelField({
         id={id}
         schema={schema}
         onChange={onChange}
-        defaultOwner={provider}
+        defaultOwner="sauron"
         required
         emptyLabel={<Trans>No models fetched yet</Trans>}
         actions={

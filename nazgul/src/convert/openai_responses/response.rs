@@ -1,0 +1,1006 @@
+use std::collections::BTreeMap;
+
+use serde_json::{Map, Value, json};
+
+use crate::{
+    Error,
+    convert::service_tier_to_openai_response,
+    ir::{Block, Response, StopReason, Usage},
+    util::{
+        Ctx, as_array, as_object, get_array, get_i64, get_object, get_string, get_u64, join_path,
+        json_number, required_string,
+    },
+};
+
+use super::content::{encode_output_content_parts, encode_tool_output};
+use super::items;
+use super::request::{decode_reasoning_item, decode_tool_call_item, decode_tool_output_item};
+use crate::convert::openai_chat::response::parse_service_tier;
+
+const RESPONSE_KEYS: &[&str] = &[
+    "id",
+    "object",
+    "created_at",
+    "completed_at",
+    "status",
+    "error",
+    "incomplete_details",
+    "instructions",
+    "max_output_tokens",
+    "model",
+    "output",
+    "parallel_tool_calls",
+    "previous_response_id",
+    "reasoning",
+    "store",
+    "temperature",
+    "text",
+    "tool_choice",
+    "tools",
+    "top_p",
+    "truncation",
+    "usage",
+    "user",
+    "metadata",
+    "service_tier",
+    "tool_usage",
+    "prompt_cache_options",
+    "prompt_cache_diagnostics",
+    "background",
+    "conversation",
+    "input_transformations",
+    "output_text",
+    "access_programs",
+    "image",
+    "moderation",
+    "max_tool_calls",
+    "prompt_cache_key",
+    "prompt_cache_retention",
+    "safety_identifier",
+    "top_logprobs",
+    "content_filters",
+    "frequency_penalty",
+    "presence_penalty",
+];
+const MESSAGE_KEYS: &[&str] = &["id", "type", "role", "content", "phase", "status"];
+
+pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<Response, Error> {
+    let map = as_object(value, "", ctx)?;
+    let id = required_string(map, "id", "", ctx)?;
+    let model = required_string(map, "model", "", ctx)?;
+    if let Some(kind) = get_string(map, "object", "", ctx)?
+        && kind != "response"
+    {
+        ctx.losses.approximated(
+            "/object",
+            format!("unexpected Responses object type `{kind}`; parsed as a response"),
+            None,
+        );
+    }
+    let created_at = get_i64(map, "created_at", "", ctx)?;
+    let status = get_string(map, "status", "", ctx)?;
+    let incomplete_reason = match get_object(map, "incomplete_details", "", ctx)? {
+        Some(details) => get_string(details, "reason", "/incomplete_details", ctx)?,
+        None => None,
+    };
+    if let Some(error) = map.get("error").filter(|value| !value.is_null()) {
+        ctx.losses.dropped(
+            "/error",
+            "a non-failed Responses response carries an error object; it was ignored",
+            Some(error),
+        );
+    }
+    let service_tier = get_string(map, "service_tier", "", ctx)?
+        .and_then(|tier| parse_service_tier(&tier, "/service_tier", ctx));
+
+    let output = get_array(map, "output", "", ctx)?
+        .ok_or_else(|| ctx.invalid("/output", "missing required field"))?;
+    let mut content = Vec::new();
+    for (index, item) in output.iter().enumerate() {
+        content.extend(decode_item(item, &format!("/output/{index}"), ctx)?);
+    }
+
+    let has_tool_use = content
+        .iter()
+        .any(|block| matches!(block, Block::ToolUse(_)));
+    let stop = Some(stop_from_response(
+        status.as_deref(),
+        incomplete_reason.as_deref(),
+        has_tool_use,
+        "",
+        ctx,
+    ));
+    let usage = match get_object(map, "usage", "", ctx)? {
+        Some(usage) => decode_usage(usage, "/usage", ctx)?,
+        None => {
+            ctx.losses.synthesized(
+                "/usage",
+                "Responses response is missing usage; zero usage was emitted",
+                None,
+            );
+            Usage::default()
+        }
+    };
+    let mut metadata = BTreeMap::new();
+    if let Some(value) = get_object(map, "metadata", "", ctx)? {
+        for (key, value) in value {
+            if let Some(value) = value.as_str() {
+                metadata.insert(key.clone(), value.to_owned());
+            } else if !value.is_null() {
+                ctx.losses.invalid(
+                    crate::util::join_key("/metadata", key),
+                    "Responses metadata values must be strings",
+                    Some(value),
+                );
+            }
+        }
+    }
+    if map.get("moderation").is_some_and(|value| !value.is_null()) {
+        ctx.losses.dropped(
+            "/moderation",
+            "Response bodies in the target protocol have no moderation results",
+            map.get("moderation"),
+        );
+    }
+    report_unrepresented_fields(map, "", ctx);
+    ctx.unknown_fields(map, RESPONSE_KEYS, "");
+
+    Ok(Response {
+        id,
+        model,
+        created_at,
+        content,
+        stop,
+        stop_sequence: None,
+        usage,
+        service_tier,
+        system_fingerprint: None,
+        metadata,
+        audio: None,
+        source_message_path: String::new(),
+        source_stop_path: "/status".into(),
+        source_usage_path: "/usage".into(),
+    })
+}
+
+pub(crate) fn report_stream_response_fields(map: &Map<String, Value>, ctx: &mut Ctx<'_>) {
+    report_unrepresented_fields(map, "/response", ctx);
+    if map.get("metadata").is_some_and(|value| {
+        value
+            .as_object()
+            .is_some_and(|metadata| !metadata.is_empty())
+    }) {
+        ctx.losses.dropped(
+            "/response/metadata",
+            "streaming response chunks in the target protocol have no metadata object",
+            map.get("metadata"),
+        );
+    }
+}
+
+fn report_unrepresented_fields(map: &Map<String, Value>, base: &str, ctx: &mut Ctx<'_>) {
+    for field in [
+        "access_programs",
+        "background",
+        "completed_at",
+        "content_filters",
+        "conversation",
+        "frequency_penalty",
+        "image",
+        "input_transformations",
+        "instructions",
+        "max_output_tokens",
+        "max_tool_calls",
+        "parallel_tool_calls",
+        "presence_penalty",
+        "previous_response_id",
+        "prompt_cache_diagnostics",
+        "prompt_cache_key",
+        "prompt_cache_options",
+        "prompt_cache_retention",
+        "safety_identifier",
+        "store",
+        "temperature",
+        "text",
+        "tool_choice",
+        "tool_usage",
+        "tools",
+        "top_logprobs",
+        "top_p",
+        "truncation",
+        "user",
+    ] {
+        let Some(value) = map.get(field).filter(|value| !value.is_null()) else {
+            continue;
+        };
+        let meaningful = match field {
+            "background" => value.as_bool() != Some(false),
+            "content_filters" => true,
+            "frequency_penalty" | "presence_penalty" => value.as_f64() != Some(0.0),
+            "input_transformations" => value.as_array().is_some_and(|items| !items.is_empty()),
+            "instructions" => value.as_str().is_some_and(|text| !text.is_empty()),
+            "parallel_tool_calls" => value.as_bool() != Some(true),
+            "store" => value.as_bool() != Some(false),
+            "temperature" | "top_p" => value.as_f64() != Some(1.0),
+            "text" => !is_default_text(value),
+            "tool_choice" => value.as_str() != Some("auto"),
+            "tools" => value.as_array().is_some_and(|items| !items.is_empty()),
+            "top_logprobs" => value.as_u64() != Some(0),
+            "truncation" => value.as_str() != Some("disabled"),
+            _ => true,
+        };
+        if meaningful {
+            ctx.losses.dropped(
+                join_path(base, field),
+                format!("field `{field}` has no representation in {}", ctx.to),
+                Some(value),
+            );
+        }
+    }
+}
+
+fn is_default_text(value: &Value) -> bool {
+    let Some(map) = value.as_object() else {
+        return false;
+    };
+    let format_is_text = map
+        .get("format")
+        .and_then(Value::as_object)
+        .and_then(|format| format.get("type"))
+        .and_then(Value::as_str)
+        == Some("text");
+    let verbosity_is_null = map.get("verbosity").is_none_or(Value::is_null);
+    format_is_text && verbosity_is_null
+}
+
+/// Derive a target stop reason from the Responses status fields. Shared by the
+/// non-streaming decoder and the streaming transcoders; `path_prefix` is empty
+/// for a complete response object and `/response` inside stream events.
+pub(crate) fn stop_from_response(
+    status: Option<&str>,
+    incomplete_reason: Option<&str>,
+    has_tool_use: bool,
+    path_prefix: &str,
+    ctx: &mut Ctx<'_>,
+) -> StopReason {
+    let status_path = join_path(path_prefix, "status");
+    let reason_path = join_path(path_prefix, "incomplete_details/reason");
+    match status {
+        None => {
+            ctx.losses.synthesized(
+                &status_path,
+                "Responses response has no status; a stop reason was synthesized from its output",
+                None,
+            );
+            if has_tool_use {
+                StopReason::ToolUse
+            } else {
+                StopReason::EndTurn
+            }
+        }
+        Some("completed") => {
+            if has_tool_use {
+                StopReason::ToolUse
+            } else {
+                StopReason::EndTurn
+            }
+        }
+        Some("incomplete") => match incomplete_reason {
+            Some("max_output_tokens") => StopReason::MaxTokens,
+            Some("content_filter") => StopReason::ContentFilter,
+            Some("max_messages") => {
+                ctx.losses.approximated(
+                    &reason_path,
+                    "Responses `max_messages` mapped to a max-tokens stop",
+                    None,
+                );
+                StopReason::MaxTokens
+            }
+            Some("steered") => {
+                ctx.losses.approximated(
+                    &reason_path,
+                    "Responses `steered` has no target stop reason; mapped to an unknown stop",
+                    None,
+                );
+                StopReason::Unknown("steered".into())
+            }
+            Some(other) => {
+                ctx.losses.dropped(
+                    &reason_path,
+                    format!("unknown Responses incomplete reason `{other}`"),
+                    None,
+                );
+                StopReason::Unknown(other.to_owned())
+            }
+            None => {
+                ctx.losses.synthesized(
+                    &reason_path,
+                    "incomplete Responses response has no reason; a max-tokens stop was synthesized",
+                    None,
+                );
+                StopReason::MaxTokens
+            }
+        },
+        Some("failed") => {
+            ctx.losses.approximated(
+                &status_path,
+                "failed Responses response without an error object mapped to an unknown stop",
+                None,
+            );
+            StopReason::Unknown("failed".into())
+        }
+        Some(other) => {
+            ctx.losses.approximated(
+                &status_path,
+                format!("Responses status `{other}` has no target stop reason"),
+                None,
+            );
+            StopReason::Unknown(other.to_owned())
+        }
+    }
+}
+
+fn decode_item(value: &Value, path: &str, ctx: &mut Ctx<'_>) -> Result<Vec<Block>, Error> {
+    let map = as_object(value, path, ctx)?;
+    let kind = required_string(map, "type", path, ctx)?;
+    match kind.as_str() {
+        "message" => decode_message_item(map, path, ctx),
+        "reasoning" => Ok(decode_reasoning_item(map, path, ctx)?.into_iter().collect()),
+        "function_call" | "custom_tool_call" => {
+            Ok(vec![decode_tool_call_item(map, &kind, path, ctx)?])
+        }
+        "function_call_output" | "custom_tool_call_output" => {
+            Ok(vec![decode_tool_output_item(map, path, ctx)?])
+        }
+        other => {
+            ctx.losses.dropped(
+                path,
+                format!("Responses output item type `{other}` has no target representation"),
+                Some(value),
+            );
+            Ok(Vec::new())
+        }
+    }
+}
+
+fn decode_message_item(
+    map: &Map<String, Value>,
+    path: &str,
+    ctx: &mut Ctx<'_>,
+) -> Result<Vec<Block>, Error> {
+    if let Some(role) = get_string(map, "role", path, ctx)?
+        && role != "assistant"
+    {
+        ctx.losses.approximated(
+            join_path(path, "role"),
+            format!("unexpected response role `{role}`; emitted as assistant content"),
+            None,
+        );
+    }
+    if let Some(phase) = get_string(map, "phase", path, ctx)? {
+        ctx.losses.dropped(
+            join_path(path, "phase"),
+            format!(
+                "Responses message phase `{phase}` has no representation in the target protocol"
+            ),
+            map.get("phase"),
+        );
+    }
+    let content = map
+        .get("content")
+        .ok_or_else(|| ctx.invalid(path, "message item is missing `content`"))?;
+    let parts = as_array(content, &join_path(path, "content"), ctx)?;
+    let mut blocks = Vec::new();
+    for (index, part) in parts.iter().enumerate() {
+        let part_path = join_path(&join_path(path, "content"), &index.to_string());
+        let part = as_object(part, &part_path, ctx)?;
+        let kind = required_string(part, "type", &part_path, ctx)?;
+        match kind.as_str() {
+            "output_text" => {
+                let text = required_string(part, "text", &part_path, ctx)?;
+                if part
+                    .get("annotations")
+                    .is_some_and(|value| value.as_array().is_some_and(|items| !items.is_empty()))
+                {
+                    ctx.losses.dropped(
+                        join_path(&part_path, "annotations"),
+                        "Anthropic Messages has no Responses text annotations",
+                        part.get("annotations"),
+                    );
+                }
+                if part
+                    .get("logprobs")
+                    .is_some_and(|value| value.as_array().is_some_and(|items| !items.is_empty()))
+                {
+                    ctx.losses.dropped(
+                        join_path(&part_path, "logprobs"),
+                        "Anthropic Messages has no logprobs",
+                        part.get("logprobs"),
+                    );
+                }
+                ctx.unknown_fields(
+                    part,
+                    &["type", "text", "annotations", "logprobs"],
+                    &part_path,
+                );
+                blocks.push(Block::Text(crate::ir::TextBlock {
+                    text,
+                    cache_control: None,
+                    citations: Vec::new(),
+                    source_path: part_path,
+                }));
+            }
+            "refusal" => {
+                let text = required_string(part, "refusal", &part_path, ctx)?;
+                ctx.unknown_fields(part, &["type", "refusal"], &part_path);
+                blocks.push(Block::Refusal(crate::ir::RefusalBlock {
+                    text,
+                    source_path: part_path,
+                }));
+            }
+            other => {
+                ctx.losses.dropped(
+                    &part_path,
+                    format!(
+                        "Responses message content part `{other}` has no target representation"
+                    ),
+                    Some(&Value::Object(part.clone())),
+                );
+            }
+        }
+    }
+    ctx.unknown_fields(map, MESSAGE_KEYS, path);
+    Ok(blocks)
+}
+
+pub(crate) fn decode_usage(
+    map: &Map<String, Value>,
+    path: &str,
+    ctx: &mut Ctx<'_>,
+) -> Result<Usage, Error> {
+    let input_tokens = get_u64(map, "input_tokens", path, ctx)?;
+    let output_tokens = get_u64(map, "output_tokens", path, ctx)?;
+    let total_tokens = get_u64(map, "total_tokens", path, ctx)?;
+    let mut usage = Usage {
+        output_tokens,
+        total_tokens,
+        ..Usage::default()
+    };
+
+    if let Some(details) = get_object(map, "input_tokens_details", path, ctx)? {
+        let details_path = join_path(path, "input_tokens_details");
+        usage.cache_read_tokens = get_u64(details, "cached_tokens", &details_path, ctx)?;
+        usage.cache_write_tokens = get_u64(details, "cache_write_tokens", &details_path, ctx)?;
+        if let Some(write) = get_object(details, "cache_write_tokens_details", &details_path, ctx)?
+        {
+            let write_path = join_path(&details_path, "cache_write_tokens_details");
+            usage.cache_write_30m_tokens = get_u64(write, "ttl_30m_tokens", &write_path, ctx)?;
+            usage.cache_write_12h_tokens = get_u64(write, "ttl_12h_tokens", &write_path, ctx)?;
+            ctx.unknown_fields(write, &["ttl_30m_tokens", "ttl_12h_tokens"], &write_path);
+        }
+        ctx.unknown_fields(
+            details,
+            &[
+                "cached_tokens",
+                "cache_write_tokens",
+                "cache_write_tokens_details",
+            ],
+            &details_path,
+        );
+    }
+    if let Some(details) = get_object(map, "output_tokens_details", path, ctx)? {
+        let details_path = join_path(path, "output_tokens_details");
+        usage.reasoning_tokens = get_u64(details, "reasoning_tokens", &details_path, ctx)?;
+        ctx.unknown_fields(details, &["reasoning_tokens"], &details_path);
+    }
+
+    let cache_total = usage
+        .cache_read_tokens
+        .unwrap_or(0)
+        .saturating_add(usage.cache_write_total().unwrap_or(0));
+    usage.input_tokens = input_tokens.map(|input| input.saturating_sub(cache_total));
+    if let Some(input) = input_tokens
+        && input < cache_total
+    {
+        ctx.losses.invalid(
+            path,
+            "input_tokens is smaller than the cached/cache-write token counts",
+            None,
+        );
+    }
+    ctx.unknown_fields(
+        map,
+        &[
+            "input_tokens",
+            "input_tokens_details",
+            "output_tokens",
+            "output_tokens_details",
+            "total_tokens",
+        ],
+        path,
+    );
+    Ok(usage)
+}
+
+pub(crate) fn encode_usage(usage: &Usage, path: &str, ctx: &mut Ctx<'_>) -> Value {
+    if let Some(tokens) = usage.audio_input_tokens {
+        ctx.losses.dropped(
+            join_path(path, "input_tokens_details/audio_tokens"),
+            "Responses usage has no audio input token counter",
+            Some(&Value::Number(tokens.into())),
+        );
+    }
+    if let Some(tokens) = usage.audio_output_tokens {
+        ctx.losses.dropped(
+            join_path(path, "output_tokens_details/audio_tokens"),
+            "Responses usage has no audio output token counter",
+            Some(&Value::Number(tokens.into())),
+        );
+    }
+    if let Some(tokens) = usage.accepted_prediction_tokens {
+        ctx.losses.dropped(
+            join_path(path, "output_tokens_details/accepted_prediction_tokens"),
+            "Responses usage has no prediction token counters",
+            Some(&Value::Number(tokens.into())),
+        );
+    }
+    if let Some(tokens) = usage.rejected_prediction_tokens {
+        ctx.losses.dropped(
+            join_path(path, "output_tokens_details/rejected_prediction_tokens"),
+            "Responses usage has no prediction token counters",
+            Some(&Value::Number(tokens.into())),
+        );
+    }
+    if usage.web_search_requests.is_some() || usage.web_fetch_requests.is_some() {
+        ctx.losses.dropped(
+            join_path(path, "server_tool_use"),
+            "Responses usage has no server-tool counters",
+            None,
+        );
+    }
+
+    let input_tokens = match usage.input_tokens {
+        Some(tokens) => tokens,
+        None => {
+            ctx.losses.synthesized(
+                join_path(path, "input_tokens"),
+                "input token usage was unavailable; 0 was emitted",
+                None,
+            );
+            0
+        }
+    };
+    let output_tokens = match usage.output_tokens {
+        Some(tokens) => tokens,
+        None => {
+            ctx.losses.synthesized(
+                join_path(path, "output_tokens"),
+                "output token usage was unavailable; 0 was emitted",
+                None,
+            );
+            0
+        }
+    };
+    let cache_read = usage.cache_read_tokens.unwrap_or(0);
+    let cache_write = usage.cache_write_total().unwrap_or(0);
+    let prompt_tokens = input_tokens
+        .saturating_add(cache_read)
+        .saturating_add(cache_write);
+    let derived_total = prompt_tokens.saturating_add(output_tokens);
+    if let Some(total) = usage.total_tokens
+        && total != derived_total
+    {
+        ctx.losses.approximated(
+            join_path(path, "total_tokens"),
+            "total_tokens was recomputed from input and output tokens",
+            Some(&Value::Number(total.into())),
+        );
+    }
+
+    let mut write_details = Map::new();
+    let mut has_write_details = false;
+    if let Some(tokens) = usage.cache_write_30m_tokens {
+        write_details.insert("ttl_30m_tokens".into(), Value::Number(tokens.into()));
+        has_write_details = true;
+    }
+    if let Some(tokens) = usage.cache_write_12h_tokens {
+        write_details.insert("ttl_12h_tokens".into(), Value::Number(tokens.into()));
+        has_write_details = true;
+    }
+    match (usage.cache_write_5m_tokens, usage.cache_write_1h_tokens) {
+        (None, None) => {}
+        (five, hour) => {
+            let five = five.unwrap_or(0);
+            let hour = hour.unwrap_or(0);
+            if five > 0 {
+                ctx.losses.approximated(
+                    join_path(path, "cache_creation/ephemeral_5m_input_tokens"),
+                    "Anthropic 5m cache write mapped to the Responses 30m retention bucket",
+                    None,
+                );
+            }
+            if hour > 0 {
+                ctx.losses.approximated(
+                    join_path(path, "cache_creation/ephemeral_1h_input_tokens"),
+                    "Anthropic 1h cache write mapped to the Responses 12h retention bucket",
+                    None,
+                );
+            }
+            let current_30m = write_details
+                .get("ttl_30m_tokens")
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            let current_12h = write_details
+                .get("ttl_12h_tokens")
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            write_details.insert(
+                "ttl_30m_tokens".into(),
+                Value::Number(current_30m.saturating_add(five).into()),
+            );
+            write_details.insert(
+                "ttl_12h_tokens".into(),
+                Value::Number(current_12h.saturating_add(hour).into()),
+            );
+            has_write_details = true;
+        }
+    }
+    if !has_write_details && cache_write > 0 {
+        ctx.losses.synthesized(
+            join_path(path, "input_tokens_details/cache_write_tokens_details"),
+            "cache-write retention breakdown was unavailable; all tokens were attributed to the 30m bucket",
+            None,
+        );
+        write_details.insert("ttl_30m_tokens".into(), Value::Number(cache_write.into()));
+        write_details.insert("ttl_12h_tokens".into(), Value::Number(0.into()));
+        has_write_details = true;
+    }
+    if has_write_details {
+        if !write_details.contains_key("ttl_30m_tokens") {
+            write_details.insert("ttl_30m_tokens".into(), Value::Number(0.into()));
+        }
+        if !write_details.contains_key("ttl_12h_tokens") {
+            write_details.insert("ttl_12h_tokens".into(), Value::Number(0.into()));
+        }
+    }
+
+    let mut input_details = Map::new();
+    input_details.insert("cached_tokens".into(), Value::Number(cache_read.into()));
+    input_details.insert(
+        "cache_write_tokens".into(),
+        Value::Number(cache_write.into()),
+    );
+    if has_write_details {
+        input_details.insert(
+            "cache_write_tokens_details".into(),
+            Value::Object(write_details),
+        );
+    }
+
+    let mut output_details = Map::new();
+    output_details.insert(
+        "reasoning_tokens".into(),
+        Value::Number(usage.reasoning_tokens.unwrap_or(0).into()),
+    );
+
+    json!({
+        "input_tokens": prompt_tokens,
+        "input_tokens_details": input_details,
+        "output_tokens": output_tokens,
+        "output_tokens_details": output_details,
+        "total_tokens": derived_total
+    })
+}
+
+pub(crate) fn encode(response: &Response, ctx: &mut Ctx<'_>) -> Result<Value, Error> {
+    let created_at = match response.created_at {
+        Some(created_at) => created_at,
+        None => {
+            ctx.losses.synthesized(
+                "/created_at",
+                "the source response has no creation timestamp; a value was synthesized",
+                None,
+            );
+            ctx.options.timestamp_now()
+        }
+    };
+    if response.system_fingerprint.is_some() {
+        ctx.losses.dropped(
+            "/system_fingerprint",
+            "Responses have no system fingerprint",
+            None,
+        );
+    }
+    if response.audio.is_some() {
+        ctx.losses.dropped(
+            join_path(&response.source_message_path, "audio"),
+            "Responses output messages have no audio object",
+            None,
+        );
+    }
+    let has_refusal = response
+        .content
+        .iter()
+        .any(|block| matches!(block, Block::Refusal(_)));
+    let (status, incomplete_reason) =
+        encode_status(&response.stop, &response.source_stop_path, has_refusal, ctx);
+    if response.stop_sequence.is_some() {
+        ctx.losses.dropped(
+            "/stop_sequence",
+            "Responses have no matched stop-sequence field",
+            None,
+        );
+    }
+
+    let mut output = Vec::new();
+    let mut item_index = 0usize;
+    let mut message_blocks = Vec::new();
+    for (index, block) in response.content.iter().enumerate() {
+        let fallback = join_path("/output", &index.to_string());
+        let path = block.source_path_or(&fallback);
+        match block {
+            Block::Text(_) | Block::Refusal(_) => message_blocks.push(block),
+            Block::Thinking(thinking) => {
+                flush_output_message(&mut message_blocks, &mut item_index, &mut output, ctx);
+                output.push(items::encode_reasoning(
+                    thinking,
+                    synthesized_item_id("rs", item_index),
+                    path,
+                    ctx,
+                ));
+                item_index += 1;
+            }
+            Block::RedactedThinking(redacted) => {
+                flush_output_message(&mut message_blocks, &mut item_index, &mut output, ctx);
+                output.push(items::redacted_reasoning(
+                    &synthesized_item_id("rs", item_index),
+                    &redacted.data,
+                    "completed",
+                ));
+                item_index += 1;
+            }
+            Block::ToolUse(tool) => {
+                flush_output_message(&mut message_blocks, &mut item_index, &mut output, ctx);
+                let kind = if tool.custom_input.is_some() {
+                    "ctc"
+                } else {
+                    "fc"
+                };
+                output.push(items::encode_tool_call(
+                    tool,
+                    synthesized_item_id(kind, item_index),
+                    path,
+                    ctx,
+                ));
+                item_index += 1;
+            }
+            Block::ToolResult(result) => {
+                flush_output_message(&mut message_blocks, &mut item_index, &mut output, ctx);
+                if result.is_error == Some(true) {
+                    ctx.losses.dropped(
+                        join_path(path, "is_error"),
+                        "Responses tool outputs have no `is_error` field",
+                        None,
+                    );
+                }
+                if result.cache_control.is_some() {
+                    ctx.losses.dropped(
+                        join_path(path, "cache_control"),
+                        "Responses tool outputs cannot carry a cache breakpoint",
+                        None,
+                    );
+                }
+                if result.toolset_name.is_some() {
+                    ctx.losses.dropped(
+                        join_path(path, "toolset_name"),
+                        "Responses tool outputs have no toolset field",
+                        None,
+                    );
+                }
+                output.push(json!({
+                    "type": "function_call_output",
+                    "id": synthesized_item_id("fco", item_index),
+                    "call_id": result.tool_use_id,
+                    "output": encode_tool_output(
+                        &result.content,
+                        &join_path(path, "content"),
+                        ctx
+                    )
+                }));
+                item_index += 1;
+            }
+            Block::Opaque(opaque) => {
+                ctx.losses.dropped(
+                    path,
+                    format!(
+                        "Responses output has no representation for a `{}` block",
+                        opaque.block_type
+                    ),
+                    Some(&opaque.value),
+                );
+            }
+            Block::Image(_) | Block::Document(_) | Block::Audio(_) => {
+                ctx.losses.dropped(
+                    path,
+                    "Responses output messages only support text and refusal content",
+                    None,
+                );
+            }
+        }
+    }
+    flush_output_message(&mut message_blocks, &mut item_index, &mut output, ctx);
+
+    let usage = if response.usage.is_empty() {
+        None
+    } else {
+        Some(encode_usage(
+            &response.usage,
+            &response.source_usage_path,
+            ctx,
+        ))
+    };
+    let service_tier = response
+        .service_tier
+        .or(response.usage.service_tier)
+        .map(|tier| {
+            service_tier_to_openai_response(
+                tier,
+                &crate::util::source_path(
+                    ctx.from,
+                    "usage/service_tier",
+                    "service_tier",
+                    "service_tier",
+                ),
+                ctx,
+            )
+            .to_owned()
+        });
+
+    let mut object = response_object(
+        &response.id,
+        &response.model,
+        created_at,
+        status,
+        incomplete_reason,
+        output,
+        usage,
+        service_tier.as_deref(),
+    );
+    if !response.metadata.is_empty() {
+        let mut metadata = Map::new();
+        for (key, value) in &response.metadata {
+            metadata.insert(key.clone(), Value::String(value.clone()));
+        }
+        object["metadata"] = Value::Object(metadata);
+    }
+    if status == "incomplete"
+        && let Some(items) = object["output"].as_array_mut()
+    {
+        for item in items {
+            if item.get("status").is_some_and(Value::is_string) {
+                item["status"] = Value::String("incomplete".into());
+            }
+        }
+    }
+    Ok(object)
+}
+
+/// Map a target stop reason to the Responses status fields. Shared by the
+/// non-streaming encoder and the streaming transcoders.
+pub(crate) fn encode_status(
+    stop: &Option<StopReason>,
+    stop_path: &str,
+    has_refusal: bool,
+    ctx: &mut Ctx<'_>,
+) -> (&'static str, Option<&'static str>) {
+    match stop {
+        Some(StopReason::MaxTokens) => ("incomplete", Some("max_output_tokens")),
+        Some(StopReason::ContentFilter) => ("incomplete", Some("content_filter")),
+        Some(StopReason::ModelContextWindowExceeded) => {
+            ctx.losses.approximated(
+                stop_path,
+                "Anthropic `model_context_window_exceeded` mapped to Responses `incomplete` with `max_output_tokens`",
+                None,
+            );
+            ("incomplete", Some("max_output_tokens"))
+        }
+        Some(StopReason::Refusal) => {
+            if !has_refusal {
+                ctx.losses.approximated(
+                    stop_path,
+                    "refusal stop reason without refusal content has no Responses status; `completed` was emitted",
+                    None,
+                );
+            }
+            ("completed", None)
+        }
+        Some(stop) => {
+            if !matches!(stop, StopReason::EndTurn | StopReason::ToolUse) {
+                ctx.losses.approximated(
+                    stop_path,
+                    "source stop reason has no Responses status; `completed` was emitted",
+                    None,
+                );
+            }
+            ("completed", None)
+        }
+        None => {
+            ctx.losses.synthesized(
+                stop_path,
+                "source response has no stop reason; `completed` was synthesized",
+                None,
+            );
+            ("completed", None)
+        }
+    }
+}
+
+/// Build a complete Responses `response` object. Shared with the streaming
+/// transcoder, which assembles output items and usage itself.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn response_object(
+    id: &str,
+    model: &str,
+    created_at: i64,
+    status: &str,
+    incomplete_reason: Option<&str>,
+    output: Vec<Value>,
+    usage: Option<Value>,
+    service_tier: Option<&str>,
+) -> Value {
+    let mut map = Map::new();
+    map.insert("id".into(), Value::String(id.to_owned()));
+    map.insert("object".into(), Value::String("response".into()));
+    map.insert("created_at".into(), Value::Number(created_at.into()));
+    map.insert("status".into(), Value::String(status.into()));
+    map.insert("error".into(), Value::Null);
+    map.insert(
+        "incomplete_details".into(),
+        incomplete_reason
+            .map(|reason| json!({"reason": reason}))
+            .unwrap_or(Value::Null),
+    );
+    map.insert("instructions".into(), Value::Null);
+    map.insert("max_output_tokens".into(), Value::Null);
+    map.insert("model".into(), Value::String(model.to_owned()));
+    map.insert("output".into(), Value::Array(output));
+    map.insert("parallel_tool_calls".into(), Value::Bool(true));
+    map.insert("metadata".into(), Value::Object(Map::new()));
+    map.insert("tool_choice".into(), Value::String("auto".into()));
+    map.insert("tools".into(), Value::Array(Vec::new()));
+    map.insert("temperature".into(), json_number(1.0));
+    map.insert("top_p".into(), json_number(1.0));
+    map.insert("truncation".into(), Value::String("disabled".into()));
+    map.insert("usage".into(), usage.unwrap_or(Value::Null));
+    map.insert("access_programs".into(), Value::Null);
+    if let Some(tier) = service_tier {
+        map.insert("service_tier".into(), Value::String(tier.to_owned()));
+    }
+    Value::Object(map)
+}
+
+fn flush_output_message(
+    blocks: &mut Vec<&Block>,
+    item_index: &mut usize,
+    output: &mut Vec<Value>,
+    ctx: &mut Ctx<'_>,
+) {
+    if blocks.is_empty() {
+        return;
+    }
+    let owned: Vec<Block> = blocks.iter().map(|block| (*block).clone()).collect();
+    let content = encode_output_content_parts(&owned, "/output", ctx);
+    output.push(json!({
+        "type": "message",
+        "id": synthesized_item_id("msg", *item_index),
+        "role": "assistant",
+        "status": "completed",
+        "content": content
+    }));
+    *item_index += 1;
+    blocks.clear();
+}
+
+fn synthesized_item_id(kind: &str, item_index: usize) -> String {
+    format!("{kind}_{item_index}")
+}

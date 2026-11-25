@@ -16,9 +16,10 @@ use serde_json::Value;
 use crate::{
     api::{Request, Sauron},
     core::{
+        conversion::{self, Conversion},
         entity::{
             router_policies,
-            upstream_llms::{self, Provider},
+            upstream_llms::{self, Endpoint},
         },
         gateway::{
             error::{GatewayError, complete_error, error_protocol},
@@ -69,6 +70,8 @@ pub(crate) async fn list_models(
 /// Resolved upstream route of a gateway request.
 struct ResolvedRoute {
     upstream: upstream_llms::Model,
+    /// Request endpoint to upstream endpoint mapping for this candidate.
+    conversion: Conversion,
     /// Model that replaces the client-requested model; `None` passes the
     /// client model through unchanged.
     model: Option<String>,
@@ -106,8 +109,7 @@ pub(crate) async fn anthropic_messages(
     body: Bytes,
 ) -> RspResult<HttpResponse> {
     gateway_messages(
-        Provider::Anthropic,
-        "messages",
+        Endpoint::AnthropicMessages,
         req,
         request,
         sauron,
@@ -126,8 +128,7 @@ pub(crate) async fn openai_chat_completions(
     body: Bytes,
 ) -> RspResult<HttpResponse> {
     gateway_messages(
-        Provider::OpenAI,
-        "chat/completions",
+        Endpoint::OpenAiChatCompletions,
         req,
         request,
         sauron,
@@ -137,7 +138,7 @@ pub(crate) async fn openai_chat_completions(
     .await
 }
 
-/// Shared chat-completions handler for `provider`.
+/// Shared handler for a gateway `endpoint`.
 ///
 /// Parses the requested model and resolves the upstream route candidates
 /// (session cache first, then the router policies). Each candidate is logged,
@@ -147,14 +148,14 @@ pub(crate) async fn openai_chat_completions(
 /// cached in the session; when every candidate fails, the last response is
 /// returned.
 async fn gateway_messages(
-    provider: Provider,
-    endpoint: &'static str,
+    endpoint: Endpoint,
     req: HttpRequest,
     request: ReqData<Request>,
     sauron: Data<Sauron>,
     global: Data<GlobalState>,
     body: Bytes,
 ) -> RspResult<HttpResponse> {
+    let provider = endpoint.provider();
     let mut log = req
         .extensions()
         .get::<RequestLogContext>()
@@ -256,7 +257,7 @@ async fn gateway_messages(
     let mut routes = match resolve_route(
         &sauron,
         &global.memorydb,
-        provider,
+        endpoint,
         RouteQuery {
             vkid,
             model: &model,
@@ -269,7 +270,7 @@ async fn gateway_messages(
     {
         RouteOutcome::Route(routes) => routes.into_iter().peekable(),
         RouteOutcome::Reject => {
-            record_routing_failure(&sauron, &global, &log, &model, stream).await;
+            record_routing_failure(&sauron, &global, &log, endpoint, &model, stream).await;
             return Ok(complete_error(
                 error_protocol,
                 GatewayError::ModelForbidden(model.clone()),
@@ -282,7 +283,7 @@ async fn gateway_messages(
             .await);
         }
         RouteOutcome::Unavailable => {
-            record_routing_failure(&sauron, &global, &log, &model, stream).await;
+            record_routing_failure(&sauron, &global, &log, endpoint, &model, stream).await;
             return Ok(complete_error(
                 error_protocol,
                 GatewayError::ModelNotFound(model.clone()),
@@ -317,6 +318,7 @@ async fn gateway_messages(
             upstream_llm_id: route.upstream.id,
             upstream_llm_name: route.upstream.name.clone(),
             upstream_model: route.model.clone(),
+            upstream_endpoint: Some(route.conversion.upstream),
             router_policy_id: route.policy.as_ref().map(|(id, _)| *id),
             router_policy_name: route.policy.as_ref().map(|(_, name)| name.clone()),
             router_policy_version: route.policy_version.clone(),
@@ -326,7 +328,7 @@ async fn gateway_messages(
                 .as_ref()
                 .zip(session_ttl)
                 .map(|(session_id, ttl)| upstream::SessionCache {
-                    provider,
+                    request_endpoint: endpoint,
                     vkid,
                     session_id: session_id.clone(),
                     route: session_route.clone(),
@@ -339,7 +341,8 @@ async fn gateway_messages(
         let data = QueuedLog {
             model: Some(model.clone()),
             upstream_model: Some(upstream_model.clone()),
-            provider: Some(route.upstream.provider.as_str().to_owned()),
+            request_endpoint: Some(route.conversion.request.as_str().to_owned()),
+            upstream_endpoint: Some(route.conversion.upstream.as_str().to_owned()),
             router_policy_id: route.policy.as_ref().map(|(id, _)| *id),
             router_policy_name: route.policy.as_ref().map(|(_, name)| name.clone()),
             upstream_llm_id: Some(route.upstream.id),
@@ -370,7 +373,7 @@ async fn gateway_messages(
                 upstream: &route.upstream,
                 model: &upstream_model,
                 payload: attempt_payload,
-                endpoint,
+                conversion: route.conversion,
                 headers: &headers,
                 stream,
                 log: &log,
@@ -440,7 +443,7 @@ async fn gateway_messages(
                 && let (Some(session_id), Some(session_ttl)) = (session_id.as_deref(), session_ttl)
                 && let Err(err) = session::set(
                     &global.memorydb,
-                    provider,
+                    endpoint,
                     vkid,
                     session_id,
                     &session_route,
@@ -498,23 +501,23 @@ async fn gateway_messages(
     }
 }
 
-/// Resolve the upstream route candidates for `model` and `provider`.
+/// Resolve the upstream route candidates for `model` and `endpoint`.
 ///
 /// The session route cache is consulted first when `session_id` is present.
 /// On a hit the cached route is reused and its TTL refreshed; a stale route
-/// (deleted or disabled upstream, wrong provider, changed policy
-/// configuration) is dropped and the router policies are evaluated instead.
-/// Policies are evaluated in priority order: `reject` stops the request,
-/// `continue` falls through, and the first policy that yields resolvable
-/// targets contributes all of its targets in order. Targets pointing at an
-/// upstream of another provider are skipped. A target is
+/// (deleted or disabled upstream, no longer supported endpoint/conversion,
+/// changed policy configuration) is dropped and the router policies are
+/// evaluated instead. Policies are evaluated in priority order: `reject` stops
+/// the request, `continue` falls through, and the first policy that yields
+/// resolvable targets contributes all of its targets in order. Targets whose
+/// upstream cannot serve the request endpoint are skipped. A target is
 /// `<upstream name>.<model id>` (replace the model) or `<upstream name>`
 /// (pass the client model through unchanged). The caller caches the route it
 /// actually uses in the session after a successful request.
 async fn resolve_route(
     sauron: &Sauron,
     memorydb: &Arc<dyn MemoryDB>,
-    provider: Provider,
+    endpoint: Endpoint,
     query: RouteQuery<'_>,
 ) -> RspResult<RouteOutcome> {
     let RouteQuery {
@@ -528,7 +531,7 @@ async fn resolve_route(
     if let (Some(session_id), Some(session_ttl)) = (session_id, session_ttl) {
         // A cache failure must not fail the request; route from policies as if
         // there were no cached session route.
-        let session = match session::get(memorydb, provider, vkid, session_id, session_ttl).await {
+        let session = match session::get(memorydb, endpoint, vkid, session_id, session_ttl).await {
             Ok(route) => route,
             Err(err) => {
                 warn!(error = %err, "gateway session cache read failed, treating as miss");
@@ -537,8 +540,8 @@ async fn resolve_route(
         };
         if let Some(route) = session {
             // The session route stays valid only while its policy is still
-            // authorized to the key, enabled, unchanged, and its upstream still
-            // belongs to the same provider.
+            // authorized to the key, enabled, unchanged, and its upstream
+            // still supports the cached upstream endpoint.
             let policy = match route.router_policy_id {
                 Some(id) => cache.authorized_policy(vkid, id).await?,
                 None => None,
@@ -549,12 +552,17 @@ async fn resolve_route(
                     .router_policy_version
                     .as_deref()
                     .is_none_or(|stored| stored == version);
+                let cached_upstream = route.upstream_endpoint.unwrap_or(endpoint);
                 if policy_unchanged
                     && let Some(upstream) = cache.upstream_by_id(route.upstream_llm_id).await?
-                    && upstream.provider == provider
+                    && conversion::supported(&upstream.endpoints, endpoint, cached_upstream)
                 {
                     return Ok(RouteOutcome::Route(vec![ResolvedRoute {
                         upstream,
+                        conversion: Conversion {
+                            request: endpoint,
+                            upstream: cached_upstream,
+                        },
                         model: route.upstream_model,
                         // Logs record the name the policy had when the session
                         // was routed, not its current name.
@@ -566,7 +574,7 @@ async fn resolve_route(
                     }]));
                 }
             }
-            if let Err(err) = session::delete(memorydb, provider, vkid, session_id).await {
+            if let Err(err) = session::delete(memorydb, endpoint, vkid, session_id).await {
                 warn!(error = %err, "failed to drop stale gateway session route");
             }
         }
@@ -612,16 +620,17 @@ async fn resolve_route(
                         errors.push(format!("upstream not found: {}", target.upstream_name));
                         continue;
                     };
-                    if upstream.provider != provider {
+                    let Some(conversion) = conversion::plan(&upstream.endpoints, endpoint) else {
                         errors.push(format!(
-                            "upstream provider mismatch: {} ({})",
+                            "upstream endpoint unsupported: {} ({})",
                             upstream.name,
-                            upstream.provider.as_str()
+                            endpoint.as_str()
                         ));
                         continue;
-                    }
+                    };
                     routes.push(ResolvedRoute {
                         upstream,
+                        conversion,
                         model: target.model,
                         policy: Some((policy.id, policy.name.clone())),
                         policy_version: Some(version.clone()),
@@ -648,11 +657,13 @@ async fn record_routing_failure(
     sauron: &Sauron,
     global: &GlobalState,
     log: &RequestLogContext,
+    endpoint: Endpoint,
     model: &str,
     stream: bool,
 ) {
     let data = QueuedLog {
         model: Some(model.to_owned()),
+        request_endpoint: Some(endpoint.as_str().to_owned()),
         stream,
         parse_ms: log.parse_ms(),
         ..Default::default()

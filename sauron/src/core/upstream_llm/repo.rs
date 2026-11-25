@@ -18,7 +18,7 @@ impl From<UpstreamLlmUpdateReqData> for upstream_llms::ActiveModel {
     fn from(data: UpstreamLlmUpdateReqData) -> Self {
         Self {
             name: data.name.map_or(NotSet, Set),
-            provider: data.provider.map_or(NotSet, Set),
+            endpoints: data.endpoints.map_or(NotSet, Set),
             model_schema: data.model_schema.map_or(NotSet, Set),
             base_url: data.base_url.map_or(NotSet, Set),
             api_key: data.api_key.map_or(NotSet, Set),
@@ -55,7 +55,7 @@ impl UpstreamLlmRepo {
     {
         upstream_llms::ActiveModel {
             name: Set(data.name),
-            provider: Set(data.provider),
+            endpoints: Set(data.endpoints),
             model_schema: Set(data.model_schema),
             base_url: Set(data.base_url),
             api_key: Set(data.api_key),

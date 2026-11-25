@@ -16,6 +16,9 @@ UpstreamLlmNameExists:
 UpstreamLlmTestFailed:
   code: 3002
   message: "response.upstream_llm.test_failed"
+UpstreamLlmInvalidEndpoints:
+  code: 3003
+  message: "response.upstream_llm.invalid_endpoints"
 RouterPolicyNameExists:
   code: 4001
   message: "response.router_policy.name_exists"

@@ -59,6 +59,7 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<Request, Error>
         temperature: get_f64(map, "temperature", "", ctx)?,
         top_p: get_f64(map, "top_p", "", ctx)?,
         top_k: get_u64(map, "top_k", "", ctx)?,
+        store: Some(false),
         ..Request::default()
     };
     if let Some(temperature) = request.temperature
@@ -286,6 +287,7 @@ fn decode_tool(value: &Value, path: &str, ctx: &mut Ctx<'_>) -> Result<Tool, Err
             strict: None,
             cache_control: None,
             kind: ToolKind::Server(value.clone()),
+            custom_format: None,
             source_path: path.to_owned(),
             marker: None,
         });
@@ -337,6 +339,7 @@ fn decode_tool(value: &Value, path: &str, ctx: &mut Ctx<'_>) -> Result<Tool, Err
         strict,
         cache_control,
         kind: ToolKind::Function,
+        custom_format: None,
         source_path: path.to_owned(),
         marker,
     })
@@ -485,28 +488,72 @@ pub(crate) fn encode(request: &Request, ctx: &mut Ctx<'_>) -> Result<Value, Erro
         }
     }
 
-    if !request.system.is_empty() {
-        let mut system = Vec::new();
-        for (index, block) in request.system.iter().enumerate() {
-            let fallback = join_path("/system", &index.to_string());
-            let path = block.source_path_or(&fallback);
-            if block.text.is_empty() {
-                ctx.losses.invalid(
-                    path,
-                    "empty text blocks are not valid Anthropic request content; the block was dropped",
+    let mut system = Vec::new();
+    for (index, block) in request.system.iter().enumerate() {
+        let fallback = join_path("/system", &index.to_string());
+        let path = block.source_path_or(&fallback);
+        if block.text.is_empty() {
+            ctx.losses.invalid(
+                path,
+                "empty text blocks are not valid Anthropic request content; the block was dropped",
+                None,
+            );
+            continue;
+        }
+        system.push(encode_text_block(block, path, ctx));
+    }
+    // Anthropic only has a top-level system prompt. Fold leading developer/system
+    // messages into it; later system messages keep the pre-existing behavior.
+    let mut leading_instructions = 0;
+    while leading_instructions < messages.len()
+        && matches!(
+            messages[leading_instructions].role,
+            Role::Developer | Role::System
+        )
+    {
+        let message = &messages[leading_instructions];
+        let fallback_path = format!("/messages/{leading_instructions}");
+        let path = message.source_path_or(&fallback_path);
+        if message.role == Role::Developer {
+            ctx.losses.approximated(
+                join_path(path, "role"),
+                "OpenAI developer role mapped to the Anthropic system role",
+                None,
+            );
+        }
+        for (block_index, block) in message.content.iter().enumerate() {
+            let fallback = join_path(&join_path(path, "content"), &block_index.to_string());
+            let block_path = block.source_path_or(&fallback);
+            match block {
+                Block::Text(text) => {
+                    if text.text.is_empty() {
+                        ctx.losses.invalid(
+                            block_path,
+                            "empty text blocks are not valid Anthropic request content; the block was dropped",
+                            None,
+                        );
+                    } else {
+                        system.push(encode_text_block(text, block_path, ctx));
+                    }
+                }
+                other => ctx.losses.dropped(
+                    block_path,
+                    format!(
+                        "only text blocks are valid in an Anthropic system prompt; dropped {}",
+                        other.kind_name()
+                    ),
                     None,
-                );
-                continue;
+                ),
             }
-            system.push(encode_text_block(block, path, ctx));
         }
-        if !system.is_empty() {
-            map.insert("system".into(), Value::Array(system));
-        }
+        leading_instructions += 1;
+    }
+    if !system.is_empty() {
+        map.insert("system".into(), Value::Array(system));
     }
 
     let mut encoded_messages = Vec::new();
-    let mut index = 0;
+    let mut index = leading_instructions;
     while index < messages.len() {
         let role = messages[index].role;
         let first_index = index;
@@ -563,6 +610,14 @@ pub(crate) fn encode(request: &Request, ctx: &mut Ctx<'_>) -> Result<Value, Erro
                 match role {
                     Role::Assistant => "assistant",
                     Role::System => "system",
+                    Role::Developer => {
+                        ctx.losses.approximated(
+                            "/messages",
+                            "OpenAI developer role mapped to the Anthropic system role",
+                            None,
+                        );
+                        "system"
+                    }
                     Role::User => "user",
                 }
                 .into(),
@@ -626,14 +681,14 @@ pub(crate) fn encode(request: &Request, ctx: &mut Ctx<'_>) -> Result<Value, Erro
         );
     }
 
-    let mut tool_names = std::collections::HashSet::new();
+    let mut tool_kinds = std::collections::HashMap::new();
     if !request.tools.is_empty() {
         let mut tools = Vec::new();
         for (index, tool) in request.tools.iter().enumerate() {
             let fallback = format!("/tools/{index}");
             if let Some(value) = encode_tool(tool, &fallback, ctx) {
                 if let Some(name) = value.get("name").and_then(Value::as_str) {
-                    tool_names.insert(name.to_owned());
+                    tool_kinds.insert(name.to_owned(), tool.kind.clone());
                 }
                 tools.push(value);
             }
@@ -645,11 +700,11 @@ pub(crate) fn encode(request: &Request, ctx: &mut Ctx<'_>) -> Result<Value, Erro
 
     if let Some(choice) = &request.tool_choice {
         if let Some(choice) =
-            encode_tool_choice(choice, request.parallel_tool_calls, &tool_names, ctx)
+            encode_tool_choice(choice, request.parallel_tool_calls, &tool_kinds, ctx)
         {
             map.insert("tool_choice".into(), choice);
         }
-    } else if request.parallel_tool_calls == Some(false) && !tool_names.is_empty() {
+    } else if request.parallel_tool_calls == Some(false) && !tool_kinds.is_empty() {
         let mut choice = Map::new();
         choice.insert("type".into(), Value::String("auto".into()));
         choice.insert("disable_parallel_tool_use".into(), Value::Bool(true));
@@ -662,7 +717,7 @@ pub(crate) fn encode(request: &Request, ctx: &mut Ctx<'_>) -> Result<Value, Erro
         let user_id = if user_id.len() > 512 {
             let truncated = crate::util::truncate_utf8(user_id, 512).to_owned();
             ctx.losses.approximated(
-                crate::util::source_path(ctx.from, "metadata/user_id", "user"),
+                crate::util::source_path(ctx.from, "metadata/user_id", "user", "user"),
                 "Anthropic metadata.user_id is limited to 512 bytes; the value was truncated",
                 Some(&Value::String(user_id.clone())),
             );
@@ -673,6 +728,66 @@ pub(crate) fn encode(request: &Request, ctx: &mut Ctx<'_>) -> Result<Value, Erro
         let mut metadata = Map::new();
         metadata.insert("user_id".into(), Value::String(user_id));
         map.insert("metadata".into(), Value::Object(metadata));
+    }
+    for (key, value) in &request.metadata {
+        ctx.losses.dropped(
+            crate::util::join_key(
+                crate::util::source_path(ctx.from, "metadata", "metadata", "metadata").as_str(),
+                key,
+            ),
+            "Anthropic metadata only supports `user_id`",
+            Some(&Value::String(value.clone())),
+        );
+    }
+    if request.store == Some(true) {
+        ctx.losses
+            .dropped("/store", "Anthropic Messages has no `store` option", None);
+    }
+    if let Some(moderation) = &request.moderation {
+        ctx.losses.dropped(
+            "/moderation",
+            "Anthropic Messages has no moderation configuration",
+            Some(moderation),
+        );
+    }
+    if request.logprobs == Some(true) {
+        ctx.losses
+            .dropped("/logprobs", "Anthropic Messages has no logprobs", None);
+    }
+    if let Some(top_logprobs) = request.top_logprobs.filter(|value| *value > 0) {
+        ctx.losses.dropped(
+            "/top_logprobs",
+            "Anthropic Messages has no top_logprobs",
+            Some(&Value::Number(top_logprobs.into())),
+        );
+    }
+    if request.verbosity.is_some() {
+        ctx.losses.dropped(
+            crate::util::source_path(ctx.from, "verbosity", "verbosity", "text/verbosity"),
+            "Anthropic Messages has no verbosity control",
+            None,
+        );
+    }
+    if request.safety_identifier.is_some() {
+        ctx.losses.dropped(
+            "/safety_identifier",
+            "Anthropic Messages has no safety identifier",
+            None,
+        );
+    }
+    if request.prompt_cache_key.is_some() {
+        ctx.losses.dropped(
+            "/prompt_cache_key",
+            "Anthropic Messages has no prompt cache key",
+            None,
+        );
+    }
+    if request.include_obfuscation == Some(true) {
+        ctx.losses.dropped(
+            "/stream_options/include_obfuscation",
+            "Anthropic streaming has no obfuscation option",
+            None,
+        );
     }
     if let Some(tier) = request.service_tier {
         map.insert(
@@ -689,11 +804,63 @@ pub(crate) fn encode(request: &Request, ctx: &mut Ctx<'_>) -> Result<Value, Erro
     }
     if let Some(cache) = &request.cache {
         let cache_path = cache.source_path.clone().unwrap_or_else(|| {
-            crate::util::source_path(ctx.from, "cache_control", "prompt_cache_options")
+            crate::util::source_path(
+                ctx.from,
+                "cache_control",
+                "prompt_cache_options",
+                "prompt_cache_options",
+            )
         });
         map.insert(
             "cache_control".into(),
             encode_cache_control(cache, &cache_path, ctx),
+        );
+    } else if let Some(options) = &request.prompt_cache_options {
+        if options.mode.is_some() {
+            ctx.losses.approximated(
+                "/prompt_cache_options/mode",
+                "Anthropic has no implicit/explicit prompt-cache mode; a top-level cache breakpoint was emitted",
+                None,
+            );
+        }
+        let cache = crate::ir::CacheControl {
+            ttl: options.ttl,
+            source_path: Some("/prompt_cache_options".into()),
+        };
+        let cache_path = if options.ttl.is_some() {
+            "/prompt_cache_options/ttl"
+        } else {
+            "/prompt_cache_options"
+        };
+        map.insert(
+            "cache_control".into(),
+            encode_cache_control(&cache, cache_path, ctx),
+        );
+        ctx.losses.approximated(
+            "/prompt_cache_options",
+            "OpenAI prompt_cache_options mapped to an Anthropic top-level cache_control",
+            None,
+        );
+        if let Some(retention) = request.prompt_cache_retention {
+            ctx.losses.approximated(
+                "/prompt_cache_retention",
+                format!("OpenAI cache retention {retention:?} has no Anthropic equivalent; it was dropped"),
+                None,
+            );
+        }
+    } else if let Some(retention) = request.prompt_cache_retention {
+        ctx.losses.approximated(
+            "/prompt_cache_retention",
+            format!("OpenAI cache retention {retention:?} mapped to an Anthropic cache breakpoint"),
+            None,
+        );
+        let cache = crate::ir::CacheControl {
+            ttl: None,
+            source_path: Some("/prompt_cache_retention".into()),
+        };
+        map.insert(
+            "cache_control".into(),
+            encode_cache_control(&cache, "/prompt_cache_retention", ctx),
         );
     }
 
@@ -908,6 +1075,12 @@ fn encode_tool(tool: &Tool, fallback_path: &str, ctx: &mut Ctx<'_>) -> Option<Va
             map.insert("input_schema".into(), tool.input_schema.clone());
             if let Some(strict) = tool.strict {
                 map.insert("strict".into(), Value::Bool(strict));
+            } else if ctx.from == crate::Format::OpenAiResponses {
+                ctx.losses.approximated(
+                    join_path(path, "strict"),
+                    "Responses automatic strict-mode selection has no Anthropic equivalent; the tool defaults to non-strict",
+                    None,
+                );
             }
             if let Some(cache) = &tool.cache_control {
                 map.insert(
@@ -919,6 +1092,7 @@ fn encode_tool(tool: &Tool, fallback_path: &str, ctx: &mut Ctx<'_>) -> Option<Va
                             crate::util::source_field(
                                 ctx.from,
                                 "cache_control",
+                                "prompt_cache_breakpoint",
                                 "prompt_cache_breakpoint",
                             ),
                         ),
@@ -934,6 +1108,20 @@ fn encode_tool(tool: &Tool, fallback_path: &str, ctx: &mut Ctx<'_>) -> Option<Va
                 "OpenAI custom tool mapped to an Anthropic function tool with a single string `input` field",
                 None,
             );
+            if let Some(format) = &tool.custom_format {
+                let format_path = match ctx.from {
+                    crate::Format::OpenAiChatCompletions => {
+                        join_path(&join_path(path, "custom"), "format")
+                    }
+                    crate::Format::OpenAiResponses => join_path(path, "format"),
+                    crate::Format::AnthropicMessages => join_path(path, "format"),
+                };
+                ctx.losses.dropped(
+                    format_path,
+                    "Anthropic tools have no custom input format",
+                    Some(format),
+                );
+            }
             let mut map = Map::new();
             map.insert("name".into(), Value::String(tool.name.clone()));
             if let Some(description) = &tool.description {
@@ -956,7 +1144,7 @@ fn encode_tool(tool: &Tool, fallback_path: &str, ctx: &mut Ctx<'_>) -> Option<Va
 fn encode_tool_choice(
     choice: &ToolChoice,
     parallel_tool_calls: Option<bool>,
-    tool_names: &std::collections::HashSet<String>,
+    tool_kinds: &std::collections::HashMap<String, ToolKind>,
     ctx: &mut Ctx<'_>,
 ) -> Option<Value> {
     let disable_parallel = parallel_tool_calls.map(|parallel| !parallel);
@@ -969,13 +1157,13 @@ fn encode_tool_choice(
             return Some(Value::Object(map));
         }
         ToolChoice::Auto => {
-            if tool_names.is_empty() {
+            if tool_kinds.is_empty() {
                 return None;
             }
             map.insert("type".into(), Value::String("auto".into()));
         }
         ToolChoice::Required => {
-            if tool_names.is_empty() {
+            if tool_kinds.is_empty() {
                 ctx.losses.dropped(
                     "/tool_choice",
                     "Anthropic `any` tool_choice is invalid when every tool definition was dropped",
@@ -985,14 +1173,32 @@ fn encode_tool_choice(
             }
             map.insert("type".into(), Value::String("any".into()));
         }
+        ToolChoice::AllowedTools { .. } => {
+            ctx.losses.dropped(
+                "/tool_choice",
+                "OpenAI `allowed_tools` has no Anthropic equivalent; the model may choose any tool",
+                None,
+            );
+            if tool_kinds.is_empty() {
+                return None;
+            }
+            map.insert("type".into(), Value::String("auto".into()));
+        }
         ToolChoice::Specific { name } => {
-            if !tool_names.contains(name) {
+            let Some(kind) = tool_kinds.get(name) else {
                 ctx.losses.dropped(
                     "/tool_choice",
                     "the referenced tool definition was dropped, so the named tool_choice was removed",
                     Some(&Value::String(name.clone())),
                 );
                 return None;
+            };
+            if *kind == ToolKind::Custom {
+                ctx.losses.approximated(
+                    "/tool_choice",
+                    "OpenAI custom tool choice mapped to a named Anthropic tool",
+                    None,
+                );
             }
             map.insert("type".into(), Value::String("tool".into()));
             map.insert("name".into(), Value::String(name.clone()));
@@ -1034,7 +1240,12 @@ fn encode_thinking(request: &Request, map: &mut Map<String, Value>, ctx: &mut Ct
                 thinking.insert("display".into(), Value::String(display.clone()));
             } else {
                 ctx.losses.dropped(
-                    crate::util::source_path(ctx.from, "thinking/display", "reasoning_effort"),
+                    crate::util::source_path(
+                        ctx.from,
+                        "thinking/display",
+                        "reasoning_effort",
+                        "reasoning/summary",
+                    ),
                     "this thinking mode does not support a display setting",
                     None,
                 );
@@ -1050,7 +1261,12 @@ fn encode_thinking(request: &Request, map: &mut Map<String, Value>, ctx: &mut Ct
             Value::String(
                 effort_to_anthropic(
                     effort,
-                    &crate::util::source_path(ctx.from, "output_config/effort", "reasoning_effort"),
+                    &crate::util::source_path(
+                        ctx.from,
+                        "output_config/effort",
+                        "reasoning_effort",
+                        "reasoning/effort",
+                    ),
                     ctx,
                 )
                 .into(),
@@ -1063,6 +1279,7 @@ fn encode_thinking(request: &Request, map: &mut Map<String, Value>, ctx: &mut Ct
             ctx.from,
             "output_config/format",
             "response_format/json_schema",
+            "text/format",
         );
         match format {
             OutputFormat::JsonObject => {
@@ -1073,7 +1290,12 @@ fn encode_thinking(request: &Request, map: &mut Map<String, Value>, ctx: &mut Ct
                 format.insert("schema".into(), Value::Object(schema));
                 output_config.insert("format".into(), Value::Object(format));
                 ctx.losses.approximated(
-                    crate::util::source_path(ctx.from, "output_config/format", "response_format"),
+                    crate::util::source_path(
+                        ctx.from,
+                        "output_config/format",
+                        "response_format",
+                        "text/format",
+                    ),
                     "OpenAI `json_object` mode mapped to an Anthropic JSON-schema format with `{type: object}`",
                     None,
                 );

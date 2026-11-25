@@ -1,6 +1,6 @@
-import { msg } from "@lingui/core/macro"
-import { Trans, useLingui } from "@lingui/react/macro"
+import { Trans } from "@lingui/react/macro"
 import { useMutation } from "@tanstack/react-query"
+import { CircleCheck, CircleX } from "lucide-react"
 import { useId, useState } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -25,19 +25,21 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
-import { toast } from "@/components/ui/toast"
 import {
-  testFailureReason,
+  testFailureResults,
   testUpstreamLlm,
   type UpstreamLlmListItem,
+  type UpstreamLlmTestResult,
 } from "./api.ts"
+import { EndpointBadge } from "./provider-badge.tsx"
 
 /**
- * Test-upstream-LLM dialog: picks one of the upstream's model ids, then sends
- * the backend's probe prompt with it. The outcome is reported through
- * `onTested` (the failure reason, or `null` on success); on failure the dialog
- * stays open so another model can be tried. The parent remounts it on every
- * open so the selection resets to the first model.
+ * Test-upstream-LLM dialog: picks one of the upstream's model ids, then asks
+ * the backend to test every declared endpoint with it. The per-endpoint
+ * outcome (`[{ endpoint, error }]`) renders inside the dialog, which stays
+ * open so another model can be tried; `onTested` refreshes the stored
+ * `last_error` summary after every attempt, successful or not. The parent
+ * remounts it on every open so the selection and results reset.
  */
 export function TestUpstreamLlmDialog({
   open,
@@ -48,32 +50,30 @@ export function TestUpstreamLlmDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   llm: UpstreamLlmListItem
-  onTested: (lastError: string | null) => void
+  /** Called after every attempted test with the tested upstream's id. */
+  onTested: (id: string) => void
 }) {
-  const { i18n } = useLingui()
   const id = useId()
   const [model, setModel] = useState(llm.models[0] ?? "")
+  const [results, setResults] = useState<UpstreamLlmTestResult[] | null>(null)
+  /** Non-result failure, e.g. a network error, shown when no results came back. */
+  const [failure, setFailure] = useState<string | null>(null)
 
   const mutation = useMutation({
-    // The loading toast turns into the result in place, then counts down.
-    mutationFn: (model: string) =>
-      toast.promise(testUpstreamLlm(llm.id, model), {
-        loading: { title: i18n._(msg`LLM test in progress`) },
-        success: { title: i18n._(msg`LLM test succeeded`) },
-        error: (error: Error) => ({
-          title: error.message,
-          description: testFailureReason(error),
-        }),
-      }),
-    onSuccess: () => {
-      onTested(null)
-      onOpenChange(false)
+    mutationFn: (model: string) => testUpstreamLlm(llm.id, model),
+    onMutate: () => {
+      setResults(null)
+      setFailure(null)
+    },
+    onSuccess: ({ data }) => {
+      setResults(data ?? [])
+      onTested(llm.id)
     },
     onError: (error) => {
-      const reason = testFailureReason(error)
-      if (reason !== undefined) {
-        onTested(reason)
-      }
+      const results = testFailureResults(error)
+      setResults(results.length > 0 ? results : null)
+      setFailure(results.length > 0 ? null : error.message)
+      onTested(llm.id)
     },
   })
 
@@ -122,6 +122,44 @@ export function TestUpstreamLlmDialog({
               </FieldDescription>
             )}
           </Field>
+          {results !== null && (
+            <div className="rounded-md border">
+              <ul className="divide-y">
+                {results.map((result) => (
+                  <li
+                    key={result.endpoint}
+                    className="flex items-start gap-2 px-3 py-2 text-sm"
+                  >
+                    <EndpointBadge endpoint={result.endpoint} />
+                    {result.error === null ? (
+                      <>
+                        <span className="ml-auto text-xs text-success">
+                          <Trans>Passed</Trans>
+                        </span>
+                        <CircleCheck
+                          aria-hidden
+                          className="size-4 shrink-0 text-success"
+                        />
+                      </>
+                    ) : (
+                      <>
+                        <span className="min-w-0 flex-1 text-right text-xs break-all text-destructive">
+                          {result.error}
+                        </span>
+                        <CircleX
+                          aria-hidden
+                          className="size-4 shrink-0 text-destructive"
+                        />
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {failure !== null && (
+            <p className="text-sm break-all text-destructive">{failure}</p>
+          )}
         </FieldGroup>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>

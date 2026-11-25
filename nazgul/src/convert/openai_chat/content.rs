@@ -497,11 +497,16 @@ pub(crate) fn decode_tool_calls(
                     FUNCTION_CALL_KEYS,
                     &join_path(&call_path, "function"),
                 );
-                let input = parse_tool_arguments(&arguments, &call_path, ctx);
+                let input = crate::util::parse_tool_arguments(
+                    &arguments,
+                    &join_path(&call_path, "function/arguments"),
+                    ctx,
+                );
                 blocks.push(Block::ToolUse(ToolUseBlock {
                     id: id.to_owned(),
                     name,
                     input,
+                    custom_input: None,
                     cache_control: None,
                     caller: None,
                     toolset_name: None,
@@ -520,15 +525,11 @@ pub(crate) fn decode_tool_calls(
                 let name = crate::util::required_string(custom, "name", &custom_path, ctx)?;
                 let raw_input = get_string(custom, "input", &custom_path, ctx)?.unwrap_or_default();
                 ctx.unknown_fields(custom, &["name", "input"], &custom_path);
-                ctx.losses.approximated(
-                    &call_path,
-                    "OpenAI custom tool call mapped to an Anthropic tool_use with the raw input wrapped in an `input` object",
-                    Some(call),
-                );
                 blocks.push(Block::ToolUse(ToolUseBlock {
                     id: id.to_owned(),
                     name,
                     input: json!({"input": raw_input}),
+                    custom_input: Some(raw_input),
                     cache_control: None,
                     caller: None,
                     toolset_name: None,
@@ -560,7 +561,8 @@ pub(crate) fn decode_legacy_function_call(
         .ok_or_else(|| ctx.invalid(path, "legacy function_call is missing `name`"))?;
     let arguments = get_string(map, "arguments", path, ctx)?.unwrap_or_default();
     ctx.unknown_fields(map, FUNCTION_CALL_KEYS, path);
-    let input = parse_tool_arguments(&arguments, path, ctx);
+    let input =
+        crate::util::parse_tool_arguments(&arguments, &join_path(path, "function/arguments"), ctx);
     ctx.losses.approximated(
         path,
         "legacy OpenAI `function_call` mapped to an Anthropic tool_use block",
@@ -570,47 +572,12 @@ pub(crate) fn decode_legacy_function_call(
         id,
         name,
         input,
+        custom_input: None,
         cache_control: None,
         caller: None,
         toolset_name: None,
         source_path: path.to_owned(),
     }))
-}
-
-/// Parse the JSON-encoded `function.arguments` string. Invalid or non-object
-/// arguments are replaced with an empty object so the tool call keeps its id and
-/// name (and its `tool_result` stays paired); the replacement is reported.
-fn parse_tool_arguments(arguments: &str, path: &str, ctx: &mut Ctx<'_>) -> Value {
-    if arguments.trim().is_empty() {
-        ctx.losses.synthesized(
-            join_path(path, "function/arguments"),
-            "empty tool arguments were replaced with an empty object",
-            None,
-        );
-        return Value::Object(Map::new());
-    }
-    match serde_json::from_str::<Value>(arguments) {
-        Ok(value @ Value::Object(_)) => value,
-        Ok(other) => {
-            ctx.losses.invalid(
-                join_path(path, "function/arguments"),
-                format!(
-                    "tool arguments must decode to a JSON object, found {}",
-                    type_name(&other)
-                ),
-                Some(&other),
-            );
-            Value::Object(Map::new())
-        }
-        Err(error) => {
-            ctx.losses.invalid(
-                join_path(path, "function/arguments"),
-                format!("tool arguments are not valid JSON: {error}"),
-                Some(&Value::String(arguments.to_owned())),
-            );
-            Value::Object(Map::new())
-        }
-    }
 }
 
 pub(crate) fn decode_cache_breakpoint(
@@ -692,7 +659,9 @@ pub(crate) fn encode_text_part(block: &TextBlock, path: &str, ctx: &mut Ctx<'_>)
 fn cache_source_field(ctx: &Ctx<'_>) -> &'static str {
     match ctx.from {
         crate::Format::AnthropicMessages => "cache_control",
-        _ => "prompt_cache_breakpoint",
+        crate::Format::OpenAiResponses | crate::Format::OpenAiChatCompletions => {
+            "prompt_cache_breakpoint"
+        }
     }
 }
 
@@ -974,8 +943,12 @@ pub(crate) fn encode_assistant_blocks<'a>(
                     .as_deref()
                     .is_some_and(|signature| !signature.is_empty())
                 {
+                    let field = match ctx.from {
+                        crate::Format::OpenAiResponses => "encrypted_content",
+                        _ => "signature",
+                    };
                     ctx.losses.dropped(
-                        join_path(block_path, "signature"),
+                        join_path(block_path, field),
                         "OpenAI Chat Completions has no thinking signature field",
                         None,
                     );
@@ -1018,18 +991,23 @@ pub(crate) fn encode_assistant_blocks<'a>(
                         None,
                     );
                 }
+                if let Some(raw_input) = &tool.custom_input {
+                    let mut custom = Map::new();
+                    custom.insert("name".into(), Value::String(tool.name.clone()));
+                    custom.insert("input".into(), Value::String(raw_input.clone()));
+                    let mut call = Map::new();
+                    call.insert("id".into(), Value::String(tool.id.clone()));
+                    call.insert("type".into(), Value::String("custom".into()));
+                    call.insert("custom".into(), Value::Object(custom));
+                    payload.tool_calls.push(Value::Object(call));
+                    continue;
+                }
                 let arguments = serde_json::to_string(&tool.input).unwrap_or_else(|_| "{}".into());
-                let name = match crate::util::sanitized_openai_function_name(&tool.name) {
-                    Some(sanitized) => {
-                        ctx.losses.approximated(
-                            join_path(block_path, "name"),
-                            "Anthropic tool name exceeds the OpenAI 64-character function-name limit; a deterministic shortened name was synthesized",
-                            Some(&Value::String(tool.name.clone())),
-                        );
-                        sanitized
-                    }
-                    None => tool.name.clone(),
-                };
+                let name = crate::util::sanitize_openai_chat_function_name(
+                    &tool.name,
+                    &join_path(block_path, "name"),
+                    ctx,
+                );
                 let mut function = Map::new();
                 function.insert("name".into(), Value::String(name));
                 function.insert("arguments".into(), Value::String(arguments));
