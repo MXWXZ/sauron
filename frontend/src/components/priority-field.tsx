@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro"
 
-import { HintIcon } from "@/components/hint-icon.tsx"
-import { Field, FieldError, FieldLabel } from "@/components/ui/field"
+import { FormRow } from "@/components/form-row.tsx"
+import { FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { MAX_PRIORITY, MIN_PRIORITY, parsePriority } from "@/lib/priority.ts"
 
@@ -22,15 +22,16 @@ export function PriorityField({
   const { t } = useLingui()
   const invalid = value.trim() !== "" && parsePriority(value) === null
   return (
-    <Field data-invalid={invalid}>
-      <FieldLabel htmlFor={id} required>
-        <span className="inline-flex items-center gap-1">
-          <Trans>Priority</Trans>
-          <HintIcon label={t`Priority`}>
-            <Trans>Lower values have a higher priority.</Trans>
-          </HintIcon>
-        </span>
-      </FieldLabel>
+    <FormRow
+      htmlFor={id}
+      label={<Trans>Priority</Trans>}
+      required
+      invalid={invalid}
+      hint={{
+        label: t`Priority`,
+        content: <Trans>Lower values have a higher priority.</Trans>,
+      }}
+    >
       <Input
         id={id}
         type="number"
@@ -47,6 +48,6 @@ export function PriorityField({
           <Trans>Enter a signed 32-bit integer.</Trans>
         </FieldError>
       )}
-    </Field>
+    </FormRow>
   )
 }

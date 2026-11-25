@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/react-query"
 import { CircleCheck, CircleX } from "lucide-react"
 import { useId, useState } from "react"
 
+import { FormRow } from "@/components/form-row.tsx"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -11,12 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
+import { FieldDescription, FieldGroup } from "@/components/ui/field"
 import {
   Select,
   SelectContent,
@@ -88,10 +84,11 @@ export function TestUpstreamLlmDialog({
           </DialogTitle>
         </DialogHeader>
         <FieldGroup className="py-4">
-          <Field>
-            <FieldLabel htmlFor={`${id}-model`} required>
-              <Trans>Model</Trans>
-            </FieldLabel>
+          <FormRow
+            htmlFor={`${id}-model`}
+            label={<Trans>Model</Trans>}
+            required
+          >
             {llm.models.length > 0 ? (
               <Select
                 value={model}
@@ -121,7 +118,7 @@ export function TestUpstreamLlmDialog({
                 <Trans>This upstream has no models.</Trans>
               </FieldDescription>
             )}
-          </Field>
+          </FormRow>
           {results !== null && (
             <div className="rounded-md border">
               <ul className="divide-y">

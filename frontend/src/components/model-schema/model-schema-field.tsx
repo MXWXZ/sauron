@@ -4,18 +4,19 @@ import { Plus, XIcon } from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 
 import { IconButton } from "@/components/icon-button.tsx"
-import { Button } from "@/components/ui/button"
-import { Field, FieldTitle } from "@/components/ui/field"
+import { FormRow } from "@/components/form-row.tsx"
 import { InputGroup } from "@/components/ui/input-group"
+import { cn } from "@/lib/utils"
 import { ModelBadges } from "./model-badges.tsx"
 import { ModelSchemaDialog } from "./model-schema-dialog.tsx"
 import type { ModelSchema, ModelSchemas } from "./types.ts"
 
 /**
  * Editable model badge box shared by upstream LLMs and router policies: every
- * id renders as a badge, New opens the schema editor, clicking a badge edits
- * it, and an in-box X clears the whole schema. Extra label-row controls (such
- * as Auto-fetch) can be passed through `actions`.
+ * id renders as a badge, clicking a badge edits it, the in-box plus opens the
+ * schema editor for a new entry, and an in-box X clears the whole schema.
+ * Extra controls (such as Auto-fetch or Import) render to the right of the
+ * box; the label sits on the left like every form row.
  */
 export function ModelSchemaField({
   id,
@@ -25,7 +26,6 @@ export function ModelSchemaField({
   required = false,
   emptyLabel,
   actions,
-  actionsFirst = false,
   help,
 }: {
   id: string
@@ -37,10 +37,8 @@ export function ModelSchemaField({
   required?: boolean
   /** Placeholder shown while the schema is empty. */
   emptyLabel: ReactNode
-  /** Extra controls on the label row, rendered after New by default. */
+  /** Extra controls rendered to the right of the badge box. */
   actions?: ReactNode
-  /** Render `actions` before New, so New sits on the right. */
-  actionsFirst?: boolean
   /** Help control shown next to the field label. */
   help?: ReactNode
 }) {
@@ -71,58 +69,61 @@ export function ModelSchemaField({
 
   return (
     <>
-      <Field>
-        {/* The actions sit on the label row, right-aligned. */}
-        <div className="flex items-center justify-between gap-2">
-          <FieldTitle id={`${id}-label`} required={required}>
-            <span className="inline-flex items-center gap-1">
-              <Trans>Model</Trans>
-              {help}
+      <FormRow
+        labelId={`${id}-label`}
+        label={
+          <>
+            <Trans>Model</Trans>
+            {help}
+          </>
+        }
+        required={required}
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <InputGroup
+            aria-labelledby={`${id}-label`}
+            className={cn(
+              "h-auto min-h-8 min-w-0 flex-1 flex-wrap gap-1.5 py-1 pl-2 text-base md:text-sm",
+              models.length > 0 ? "pr-16" : "pr-9"
+            )}
+          >
+            {models.length > 0 ? (
+              <ModelBadges
+                models={models}
+                onEdit={openEditor}
+                onRemove={(model) => {
+                  const next = { ...schema }
+                  delete next[model]
+                  onChange(next)
+                }}
+              />
+            ) : (
+              <span className="text-muted-foreground">{emptyLabel}</span>
+            )}
+            <span className="absolute inset-y-0 right-1.5 flex items-center gap-0.5">
+              <IconButton
+                icon={Plus}
+                label={i18n._(msg`New model`)}
+                variant="ghost"
+                size="icon-xs"
+                onClick={() => openEditor(null)}
+              />
+              {models.length > 0 && (
+                <IconButton
+                  icon={XIcon}
+                  label={i18n._(msg`Clear all models`)}
+                  variant="ghost"
+                  size="icon-xs"
+                  onClick={() => onChange({})}
+                />
+              )}
             </span>
-          </FieldTitle>
-          <div className="flex items-center gap-2">
-            {actionsFirst && actions}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => openEditor(null)}
-            >
-              <Plus />
-              <Trans>New</Trans>
-            </Button>
-            {!actionsFirst && actions}
-          </div>
+          </InputGroup>
+          {actions && (
+            <span className="flex shrink-0 items-center gap-2">{actions}</span>
+          )}
         </div>
-        <InputGroup
-          aria-labelledby={`${id}-label`}
-          className="h-auto min-h-8 flex-wrap gap-1.5 py-1 pr-9 pl-2 text-base md:text-sm"
-        >
-          {models.length > 0 ? (
-            <ModelBadges
-              models={models}
-              onEdit={openEditor}
-              onRemove={(model) => {
-                const next = { ...schema }
-                delete next[model]
-                onChange(next)
-              }}
-            />
-          ) : (
-            <span className="text-muted-foreground">{emptyLabel}</span>
-          )}
-          {models.length > 0 && (
-            <IconButton
-              icon={XIcon}
-              label={i18n._(msg`Clear all models`)}
-              variant="ghost"
-              size="icon-xs"
-              className="absolute inset-y-0 right-1.5 my-auto"
-              onClick={() => onChange({})}
-            />
-          )}
-        </InputGroup>
-      </Field>
+      </FormRow>
       <ModelSchemaDialog
         key={editorVersion}
         open={editorOpen}

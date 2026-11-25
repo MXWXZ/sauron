@@ -44,9 +44,17 @@ export type UpstreamLlmListItem = {
   endpoints: UpstreamLlmEndpoint[]
   /** Model ids supported by the upstream. */
   models: string[]
+  /** Consecutive failed upstream requests allowed before cooldown. */
+  max_retry: number
+  /** Maximum exponential cooldown, in seconds. */
+  max_cooldown: number
   enable: boolean
   /** Error of the most recent upstream test; `null` when it succeeded. */
   last_error: string | null
+  /** Consecutive failed upstream requests since the last success. */
+  failure_count: number
+  /** End of the current cooldown; `null` when the upstream is selectable. */
+  cooldown_until: string | null
   created_at: string
   updated_at: string
 }
@@ -64,9 +72,17 @@ export type UpstreamLlmData = {
   idle_timeout: number
   /** Total timeout of a request to the upstream, in seconds. */
   timeout: number
+  /** Consecutive failed upstream requests allowed before cooldown. */
+  max_retry: number
+  /** Maximum exponential cooldown, in seconds. */
+  max_cooldown: number
   enable: boolean
   /** Error of the most recent upstream test; `null` when it succeeded. */
   last_error: string | null
+  /** Consecutive failed upstream requests since the last success. */
+  failure_count: number
+  /** End of the current cooldown; `null` when the upstream is selectable. */
+  cooldown_until: string | null
   /** Model schemas supported by the upstream, keyed by model id. */
   model_schema: ModelSchemas
   created_at: string
@@ -91,6 +107,10 @@ export type UpstreamLlmCreateInput = {
   idle_timeout: number
   /** Total timeout of a request to the upstream, in seconds. */
   timeout: number
+  /** Consecutive failed upstream requests allowed before cooldown. */
+  max_retry: number
+  /** Maximum exponential cooldown, in seconds. */
+  max_cooldown: number
 }
 
 /** Update payload; omitted fields keep their current value. */
@@ -102,6 +122,8 @@ export type UpstreamLlmUpdateInput = {
   api_key?: string
   idle_timeout?: number
   timeout?: number
+  max_retry?: number
+  max_cooldown?: number
   enable?: boolean
 }
 
@@ -121,6 +143,10 @@ export function toUpstreamLlmListItem(
     models: Object.keys(llm.model_schema),
     enable: llm.enable,
     last_error: llm.last_error,
+    max_retry: llm.max_retry,
+    max_cooldown: llm.max_cooldown,
+    failure_count: llm.failure_count,
+    cooldown_until: llm.cooldown_until,
     created_at: llm.created_at,
     updated_at: llm.updated_at,
   }

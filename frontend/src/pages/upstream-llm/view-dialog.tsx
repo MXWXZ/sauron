@@ -6,7 +6,6 @@ import { CopyButton } from "@/components/copy-button.tsx"
 import { DetailField } from "@/components/detail-field.tsx"
 import { KeyValue } from "@/components/key-value.tsx"
 import { ModelSummary } from "@/components/model-schema/model-summary.tsx"
-import { StatusCell } from "@/components/status-cell.tsx"
 import { Badge } from "@/components/ui/badge"
 import {
   Dialog,
@@ -15,9 +14,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
-import { formatDateTime, formatSeconds } from "@/lib/format.ts"
+import { formatDateTime, formatInteger, formatSeconds } from "@/lib/format.ts"
 import { upstreamLlmDetailQuery, type UpstreamLlmListItem } from "./api.ts"
 import { EndpointBadge } from "./provider-badge.tsx"
+import { UpstreamStatusCell } from "./status-cell.tsx"
 
 /** Placeholder for detail-only fields while the full entry is loading. */
 function LoadingValue() {
@@ -127,11 +127,21 @@ export function ViewUpstreamLlmDialog({
                 <LoadingValue />
               )}
             </DetailField>
+            <DetailField label={t`Max retries`}>
+              {formatInteger(i18n.locale, summary.max_retry)}
+            </DetailField>
+            <DetailField label={t`Max cooldown`}>
+              {formatSeconds(i18n.locale, summary.max_cooldown)}
+            </DetailField>
             <DetailField label={t`Model`}>
               <ModelSummary models={models} />
             </DetailField>
             <DetailField label={t`Status`}>
-              <StatusCell lastError={summary.last_error} />
+              <UpstreamStatusCell
+                lastError={summary.last_error}
+                failureCount={summary.failure_count}
+                cooldownUntil={summary.cooldown_until}
+              />
             </DetailField>
             <DetailField label={t`Enabled`}>
               <Badge variant={summary.enable ? "green" : "gray"}>

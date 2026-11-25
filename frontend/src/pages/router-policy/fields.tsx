@@ -1,20 +1,21 @@
 import { msg } from "@lingui/core/macro"
 import { Trans, useLingui } from "@lingui/react/macro"
 import { useMutation } from "@tanstack/react-query"
-import { RefreshCw, ShieldCheck } from "lucide-react"
+import { CircleCheck, CircleX, RefreshCw, ShieldCheck } from "lucide-react"
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react"
 
+import { FormRow } from "@/components/form-row.tsx"
+import { IconButton } from "@/components/icon-button.tsx"
 import { ModelSchemaField } from "@/components/model-schema/model-schema-field.tsx"
 import type { ModelSchemas } from "@/components/model-schema/types.ts"
 import { PriorityField } from "@/components/priority-field.tsx"
-import { Button } from "@/components/ui/button"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { FieldGroup } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { apiErrorDetail } from "@/lib/api"
 import { parsePriority } from "@/lib/priority.ts"
+import { cn } from "@/lib/utils"
 import {
   MAX_NAME_LENGTH,
   checkRouterPolicyCel,
@@ -30,7 +31,7 @@ import { PolicyLabel } from "./policy-label.tsx"
 import { CelQuickAdd, PolicyQuickAdd } from "./quick-add.tsx"
 
 /** Shared content sizing for the create and edit dialogs. */
-export const ROUTER_POLICY_DIALOG_CLASS = "sm:max-w-xl"
+export const ROUTER_POLICY_DIALOG_CLASS = "sm:max-w-2xl"
 
 /** Form draft shared by the create and edit dialogs (priority as a string). */
 export type RouterPolicyDraft = {
@@ -176,7 +177,23 @@ function CelField({
         }),
       }),
   })
-  const canCheck = value.trim() !== "" && !mutation.isPending
+  // The mutation already tracks the last checked expression and its status;
+  // the result only applies while the textarea still holds that expression.
+  const validation =
+    mutation.variables === value
+      ? mutation.status === "success"
+        ? "valid"
+        : mutation.status === "error"
+          ? "invalid"
+          : null
+      : null
+  const canCheck = value.trim() !== ""
+  const ValidationIcon =
+    validation === "valid"
+      ? CircleCheck
+      : validation === "invalid"
+        ? CircleX
+        : ShieldCheck
 
   function insert(expression: string) {
     const textarea = textareaRef.current
@@ -189,53 +206,63 @@ function CelField({
   }
 
   return (
-    <Field>
-      {/* The action sits on the label row, right-aligned. */}
-      <div className="flex items-center justify-between gap-2">
-        <FieldLabel htmlFor={id} required={required}>
-          {label}
-        </FieldLabel>
-        <div className="flex items-center gap-2">
-          {onSyncModels && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={syncDisabled}
-              onClick={onSyncModels}
-            >
-              <RefreshCw />
-              <Trans>Sync models</Trans>
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={!canCheck}
-            onClick={() => mutation.mutate(value)}
-          >
-            {mutation.isPending ? <Spinner /> : <ShieldCheck />}
-            <Trans>Validate</Trans>
-          </Button>
-        </div>
-      </div>
+    <FormRow
+      htmlFor={id}
+      label={label}
+      required={required}
+      invalid={validation === "invalid"}
+    >
       {quickAdd === "condition" && <CelQuickAdd onInsert={insert} />}
       {quickAdd === "policy" && <PolicyQuickAdd onInsert={insert} />}
-      <Textarea
-        ref={textareaRef}
-        id={id}
-        rows={3}
-        className="font-mono text-xs"
-        value={value}
-        placeholder={i18n._(msg`CEL expression`)}
-        aria-required={required}
-        onChange={(event) => onChange(event.target.value)}
-        onFocus={() => {
-          hasFocusedRef.current = true
-        }}
-      />
-    </Field>
+      <div className="relative">
+        <Textarea
+          ref={textareaRef}
+          id={id}
+          rows={3}
+          className={cn(
+            "resize-none pr-9 font-mono text-xs",
+            validation === "valid" &&
+              "border-success focus-visible:border-success focus-visible:ring-success/20"
+          )}
+          value={value}
+          placeholder={i18n._(msg`CEL expression`)}
+          aria-required={required}
+          aria-invalid={validation === "invalid" || undefined}
+          onChange={(event) => onChange(event.target.value)}
+          onFocus={() => {
+            hasFocusedRef.current = true
+          }}
+        />
+        {/* Sync models (condition only) top-right; the tooltip names it. */}
+        {onSyncModels && (
+          <IconButton
+            icon={RefreshCw}
+            label={i18n._(msg`Sync models`)}
+            variant="ghost"
+            size="icon-xs"
+            disabled={syncDisabled}
+            className="absolute top-1.5 right-1.5"
+            onClick={onSyncModels}
+          />
+        )}
+        {/* Validate in the box's bottom-right corner; the tooltip names it. */}
+        <IconButton
+          icon={ValidationIcon}
+          label={i18n._(msg`Validate`)}
+          variant="ghost"
+          size="icon-xs"
+          loading={mutation.isPending}
+          disabled={!canCheck}
+          className={cn(
+            "absolute right-1.5 bottom-1.5",
+            validation === "valid" && "text-success hover:text-success",
+            validation === "invalid" &&
+              "text-destructive hover:text-destructive"
+          )}
+          onClick={() => mutation.mutate(value)}
+        />
+      </div>
+    </FormRow>
   )
 }
 
@@ -263,25 +290,20 @@ export function RouterPolicyFields({
 
   return (
     <FieldGroup className="gap-4 pt-4">
-      <div className="grid grid-cols-2 gap-4">
-        <Field>
-          <FieldLabel htmlFor={`${id}-name`} required>
-            <Trans>Name</Trans>
-          </FieldLabel>
-          <Input
-            id={`${id}-name`}
-            maxLength={MAX_NAME_LENGTH}
-            aria-required
-            value={draft.name}
-            onChange={(e) => onChange({ name: e.target.value })}
-          />
-        </Field>
-        <PriorityField
-          id={`${id}-priority`}
-          value={draft.priority}
-          onChange={(priority) => onChange({ priority })}
+      <FormRow htmlFor={`${id}-name`} label={<Trans>Name</Trans>} required>
+        <Input
+          id={`${id}-name`}
+          maxLength={MAX_NAME_LENGTH}
+          aria-required
+          value={draft.name}
+          onChange={(e) => onChange({ name: e.target.value })}
         />
-      </div>
+      </FormRow>
+      <PriorityField
+        id={`${id}-priority`}
+        value={draft.priority}
+        onChange={(priority) => onChange({ priority })}
+      />
       <ModelSchemaField
         id={`${id}-model`}
         schema={draft.modelSchema}
@@ -294,7 +316,6 @@ export function RouterPolicyFields({
             onChange={handleModelSchemaChange}
           />
         }
-        actionsFirst
         help={<ModelHint />}
       />
       <CelField

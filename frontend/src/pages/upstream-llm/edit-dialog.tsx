@@ -20,6 +20,7 @@ import {
   type UpstreamLlmUpdateInput,
 } from "./api.ts"
 import {
+  UPSTREAM_LLM_DIALOG_CLASS,
   UpstreamLlmFields,
   cloneDraft,
   draftToUpdateInput,
@@ -58,7 +59,7 @@ export function EditUpstreamLlmDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className={UPSTREAM_LLM_DIALOG_CLASS}>
         <DialogHeader>
           <DialogTitle>
             <Trans>Edit upstream LLM</Trans>

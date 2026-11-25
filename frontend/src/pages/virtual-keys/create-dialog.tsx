@@ -4,6 +4,7 @@ import { Trans } from "@lingui/react/macro"
 import { useMutation } from "@tanstack/react-query"
 import { useState } from "react"
 
+import { FormRow } from "@/components/form-row.tsx"
 import { PriorityField } from "@/components/priority-field.tsx"
 import { Button } from "@/components/ui/button"
 import {
@@ -13,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { FieldGroup } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
@@ -68,10 +69,11 @@ export function CreateVirtualKeyDialog({
           </DialogTitle>
         </DialogHeader>
         <FieldGroup className="gap-4 pt-4">
-          <Field>
-            <FieldLabel htmlFor="virtual-key-name" required>
-              <Trans>Name</Trans>
-            </FieldLabel>
+          <FormRow
+            htmlFor="virtual-key-name"
+            label={<Trans>Name</Trans>}
+            required
+          >
             <Input
               id="virtual-key-name"
               maxLength={MAX_LENGTH}
@@ -79,16 +81,13 @@ export function CreateVirtualKeyDialog({
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
-          </Field>
+          </FormRow>
           <PriorityField
             id="virtual-key-priority"
             value={priority}
             onChange={setPriority}
           />
-          <Field>
-            <FieldLabel htmlFor="virtual-key-key">
-              <Trans>Key</Trans>
-            </FieldLabel>
+          <FormRow htmlFor="virtual-key-key" label={<Trans>Key</Trans>}>
             <Input
               id="virtual-key-key"
               className="font-mono"
@@ -97,7 +96,7 @@ export function CreateVirtualKeyDialog({
               value={key}
               onChange={(e) => setKey(e.target.value)}
             />
-          </Field>
+          </FormRow>
         </FieldGroup>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>

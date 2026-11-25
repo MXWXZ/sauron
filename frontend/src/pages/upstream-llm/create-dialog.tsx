@@ -15,7 +15,10 @@ import { toast } from "@/components/ui/toast"
 import { createUpstreamLlm } from "./api.ts"
 import {
   DEFAULT_IDLE_TIMEOUT,
+  DEFAULT_MAX_COOLDOWN,
+  DEFAULT_MAX_RETRY,
   DEFAULT_TIMEOUT,
+  UPSTREAM_LLM_DIALOG_CLASS,
   UpstreamLlmFields,
   draftToCreateInput,
   type UpstreamLlmDraft,
@@ -30,6 +33,8 @@ const EMPTY_DRAFT: UpstreamLlmDraft = {
   apiKey: "",
   idleTimeout: String(DEFAULT_IDLE_TIMEOUT),
   timeout: String(DEFAULT_TIMEOUT),
+  maxRetry: String(DEFAULT_MAX_RETRY),
+  maxCooldown: String(DEFAULT_MAX_COOLDOWN),
 }
 
 /**
@@ -74,7 +79,7 @@ export function CreateUpstreamLlmDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className={UPSTREAM_LLM_DIALOG_CLASS}>
         <DialogHeader>
           <DialogTitle>
             <Trans>New upstream LLM</Trans>

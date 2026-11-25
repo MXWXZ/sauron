@@ -2,7 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro"
 import { EyeIcon, EyeOffIcon } from "lucide-react"
 import { useId, useState, type ReactNode } from "react"
 
-import { HintIcon } from "@/components/hint-icon.tsx"
+import { FormRow } from "@/components/form-row.tsx"
 import type { ModelSchemas } from "@/components/model-schema/types.ts"
 import {
   DropdownMenu,
@@ -10,12 +10,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
+import { FieldGroup } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
   InputGroup,
@@ -24,7 +19,11 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group"
-import { parsePositiveInt } from "@/lib/parse-int.ts"
+import {
+  MAX_INT32,
+  parseNonNegativeInt,
+  parsePositiveInt,
+} from "@/lib/parse-int.ts"
 import {
   ENDPOINTS,
   MAX_BASE_URL_LENGTH,
@@ -52,35 +51,45 @@ export type UpstreamLlmDraft = {
   idleTimeout: string
   /** Total timeout, in seconds, as entered. */
   timeout: string
+  /** Consecutive failures allowed before cooldown, as entered. */
+  maxRetry: string
+  /** Maximum cooldown, in seconds, as entered. */
+  maxCooldown: string
 }
 
 /** Create-form defaults for the two timeouts, in seconds. */
 export const DEFAULT_IDLE_TIMEOUT = 300
 export const DEFAULT_TIMEOUT = 900
+/** Create-form defaults for the breaker thresholds. */
+export const DEFAULT_MAX_RETRY = 3
+export const DEFAULT_MAX_COOLDOWN = 600
+/** Shared content sizing for the create and edit dialogs. */
+export const UPSTREAM_LLM_DIALOG_CLASS = "sm:max-w-2xl"
 
-/** Largest timeout accepted by the backend (the field is a signed 32-bit int). */
-const MAX_TIMEOUT = 2_147_483_647
-
-/** Parse a timeout in seconds; a positive signed 32-bit integer, or `null`. */
-function parseTimeout(value: string) {
-  return parsePositiveInt(value, MAX_TIMEOUT)
+/** Parse a duration in seconds; a positive signed 32-bit integer, or `null`. */
+function parseSeconds(value: string) {
+  return parsePositiveInt(value, MAX_INT32)
 }
 
 /** Parsed and validated draft values shared by both payload builders. */
 function parseDraft(draft: UpstreamLlmDraft) {
-  const idleTimeout = parseTimeout(draft.idleTimeout)
-  const timeout = parseTimeout(draft.timeout)
+  const idleTimeout = parseSeconds(draft.idleTimeout)
+  const timeout = parseSeconds(draft.timeout)
+  const maxCooldown = parseSeconds(draft.maxCooldown)
+  const maxRetry = parseNonNegativeInt(draft.maxRetry, MAX_INT32)
   if (
     draft.name === "" ||
     draft.endpoints.length === 0 ||
     Object.keys(draft.modelSchema).length === 0 ||
     draft.baseUrl === "" ||
     idleTimeout === null ||
-    timeout === null
+    timeout === null ||
+    maxRetry === null ||
+    maxCooldown === null
   ) {
     return null
   }
-  return { idleTimeout, timeout }
+  return { idleTimeout, timeout, maxRetry, maxCooldown }
 }
 
 /** Clone draft: copy every value except the name, which must be unique. */
@@ -94,6 +103,8 @@ export function cloneDraft(llm: UpstreamLlmData): UpstreamLlmDraft {
     apiKey: llm.api_key,
     idleTimeout: String(llm.idle_timeout),
     timeout: String(llm.timeout),
+    maxRetry: String(llm.max_retry),
+    maxCooldown: String(llm.max_cooldown),
   }
 }
 
@@ -117,6 +128,8 @@ export function draftToCreateInput(
     api_key: draft.apiKey,
     idle_timeout: parsed.idleTimeout,
     timeout: parsed.timeout,
+    max_retry: parsed.maxRetry,
+    max_cooldown: parsed.maxCooldown,
   }
 }
 
@@ -166,16 +179,24 @@ export function draftToUpdateInput(
   if (parsed.timeout !== llm.timeout) {
     input.timeout = parsed.timeout
   }
+  if (parsed.maxRetry !== llm.max_retry) {
+    input.max_retry = parsed.maxRetry
+  }
+  if (parsed.maxCooldown !== llm.max_cooldown) {
+    input.max_cooldown = parsed.maxCooldown
+  }
   return Object.keys(input).length > 0 ? input : null
 }
 
-/** Positive-integer timeout input with a seconds suffix and a help hint. */
-function TimeoutField({
+/** Integer input with a unit suffix and a help hint. */
+function NumberField({
   id,
   title,
   hintLabel,
   hint,
   value,
+  unit,
+  min = 1,
   onChange,
 }: {
   id: string
@@ -183,33 +204,33 @@ function TimeoutField({
   hintLabel: string
   hint: ReactNode
   value: string
+  unit: ReactNode
+  /** Smallest accepted value. */
+  min?: number
   onChange: (value: string) => void
 }) {
   return (
-    <Field>
-      <FieldLabel htmlFor={id} required>
-        <span className="inline-flex items-center gap-1">
-          {title}
-          <HintIcon label={hintLabel}>{hint}</HintIcon>
-        </span>
-      </FieldLabel>
+    <FormRow
+      htmlFor={id}
+      label={title}
+      required
+      hint={{ label: hintLabel, content: hint }}
+    >
       <InputGroup>
         <InputGroupInput
           id={id}
           type="number"
-          min={1}
+          min={min}
           step={1}
           aria-required
           value={value}
           onChange={(event) => onChange(event.target.value)}
         />
         <InputGroupAddon align="inline-end">
-          <InputGroupText>
-            <Trans>seconds</Trans>
-          </InputGroupText>
+          <InputGroupText>{unit}</InputGroupText>
         </InputGroupAddon>
       </InputGroup>
-    </Field>
+    </FormRow>
   )
 }
 
@@ -238,10 +259,7 @@ function EndpointsField({
   }
 
   return (
-    <Field>
-      <FieldLabel required>
-        <Trans>Endpoints</Trans>
-      </FieldLabel>
+    <FormRow label={<Trans>Endpoints</Trans>} required>
       <DropdownMenu>
         {/* Non-native trigger so the badges can carry their own buttons. */}
         <DropdownMenuTrigger
@@ -277,7 +295,7 @@ function EndpointsField({
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-    </Field>
+    </FormRow>
   )
 }
 
@@ -301,10 +319,7 @@ export function UpstreamLlmFields({
 
   return (
     <FieldGroup className="gap-4 pt-4">
-      <Field>
-        <FieldLabel htmlFor={`${id}-name`} required>
-          <Trans>Name</Trans>
-        </FieldLabel>
+      <FormRow htmlFor={`${id}-name`} label={<Trans>Name</Trans>} required>
         <Input
           id={`${id}-name`}
           maxLength={MAX_NAME_LENGTH}
@@ -312,15 +327,16 @@ export function UpstreamLlmFields({
           value={draft.name}
           onChange={(e) => onChange({ name: e.target.value })}
         />
-      </Field>
+      </FormRow>
       <EndpointsField
         value={draft.endpoints}
         onChange={(endpoints) => onChange({ endpoints })}
       />
-      <Field>
-        <FieldLabel htmlFor={`${id}-base-url`} required>
-          <Trans>Base URL</Trans>
-        </FieldLabel>
+      <FormRow
+        htmlFor={`${id}-base-url`}
+        label={<Trans>Base URL</Trans>}
+        required
+      >
         <Input
           id={`${id}-base-url`}
           maxLength={MAX_BASE_URL_LENGTH}
@@ -331,22 +347,24 @@ export function UpstreamLlmFields({
             setModelsUrlOverride(null)
           }}
         />
-        <FieldDescription className="flex flex-wrap items-center gap-1.5">
-          <label htmlFor={`${id}-models-url`} className="shrink-0">
-            <Trans>Model URL:</Trans>
-          </label>
-          <Input
-            id={`${id}-models-url`}
-            className="h-7 min-w-0 flex-1"
-            value={modelsUrl}
-            onChange={(e) => setModelsUrlOverride(e.target.value)}
-          />
-        </FieldDescription>
-      </Field>
-      <Field>
-        <FieldLabel htmlFor={`${id}-api-key`}>
-          <Trans>API Key</Trans>
-        </FieldLabel>
+      </FormRow>
+      <FormRow
+        htmlFor={`${id}-models-url`}
+        label={<Trans>Model URL</Trans>}
+        muted
+        hint={{
+          label: t`Model URL`,
+          content: <Trans>Not saved; only used for Auto-fetch.</Trans>,
+        }}
+      >
+        <Input
+          id={`${id}-models-url`}
+          className="text-muted-foreground"
+          value={modelsUrl}
+          onChange={(e) => setModelsUrlOverride(e.target.value)}
+        />
+      </FormRow>
+      <FormRow htmlFor={`${id}-api-key`} label={<Trans>API Key</Trans>}>
         <InputGroup>
           <InputGroupInput
             id={`${id}-api-key`}
@@ -366,9 +384,9 @@ export function UpstreamLlmFields({
             </InputGroupButton>
           </InputGroupAddon>
         </InputGroup>
-      </Field>
-      <div className="grid grid-cols-2 gap-4">
-        <TimeoutField
+      </FormRow>
+      <div className="grid grid-cols-2 gap-x-6 gap-y-4">
+        <NumberField
           id={`${id}-idle-timeout`}
           title={<Trans>Idle timeout</Trans>}
           hintLabel={t`Idle timeout`}
@@ -378,9 +396,10 @@ export function UpstreamLlmFields({
             </Trans>
           }
           value={draft.idleTimeout}
+          unit={<Trans>seconds</Trans>}
           onChange={(idleTimeout) => onChange({ idleTimeout })}
         />
-        <TimeoutField
+        <NumberField
           id={`${id}-timeout`}
           title={<Trans>Total timeout</Trans>}
           hintLabel={t`Total timeout`}
@@ -388,7 +407,31 @@ export function UpstreamLlmFields({
             <Trans>Total time limit for one request to the upstream.</Trans>
           }
           value={draft.timeout}
+          unit={<Trans>seconds</Trans>}
           onChange={(timeout) => onChange({ timeout })}
+        />
+        <NumberField
+          id={`${id}-max-retry`}
+          title={<Trans>Max retries</Trans>}
+          hintLabel={t`Max retries`}
+          hint={
+            <Trans>
+              Consecutive failures allowed before the upstream enters cooldown.
+            </Trans>
+          }
+          value={draft.maxRetry}
+          unit={<Trans>times</Trans>}
+          min={0}
+          onChange={(maxRetry) => onChange({ maxRetry })}
+        />
+        <NumberField
+          id={`${id}-max-cooldown`}
+          title={<Trans>Max cooldown</Trans>}
+          hintLabel={t`Max cooldown`}
+          hint={<Trans>Upper bound of the exponential cooldown.</Trans>}
+          value={draft.maxCooldown}
+          unit={<Trans>seconds</Trans>}
+          onChange={(maxCooldown) => onChange({ maxCooldown })}
         />
       </div>
       <ModelField

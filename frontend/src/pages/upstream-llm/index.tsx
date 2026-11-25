@@ -27,7 +27,6 @@ import { MultiSelectFilter } from "@/components/multi-select-filter.tsx"
 import { PaginationControl } from "@/components/pagination-control.tsx"
 import { RowAction } from "@/components/row-action.tsx"
 import { SortableHead } from "@/components/sortable-head.tsx"
-import { StatusCell } from "@/components/status-cell.tsx"
 import { StatusRow } from "@/components/status-row.tsx"
 import { TruncatedTooltip } from "@/components/truncated-tooltip.tsx"
 import { Button } from "@/components/ui/button"
@@ -70,6 +69,7 @@ import { DeleteUpstreamLlmDialog } from "./delete-dialog.tsx"
 import { EditUpstreamLlmDialog } from "./edit-dialog.tsx"
 import { cloneDraft } from "./fields.tsx"
 import { ENDPOINT_FILTER_OPTIONS, ProviderBadges } from "./provider-badge.tsx"
+import { UpstreamStatusCell } from "./status-cell.tsx"
 import { TestUpstreamLlmDialog } from "./test-dialog.tsx"
 import { ViewUpstreamLlmDialog } from "./view-dialog.tsx"
 
@@ -501,7 +501,11 @@ export function UpstreamLlmsPage() {
                   </TableCell>
                   <TableCell>
                     <span className="flex items-center justify-center">
-                      <StatusCell lastError={llm.last_error} />
+                      <UpstreamStatusCell
+                        lastError={llm.last_error}
+                        failureCount={llm.failure_count}
+                        cooldownUntil={llm.cooldown_until}
+                      />
                     </span>
                   </TableCell>
                   <TableCell>

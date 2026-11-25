@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query"
 import { EyeIcon, EyeOffIcon } from "lucide-react"
 import { useNavigate } from "react-router"
 
+import { FormRow } from "@/components/form-row.tsx"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -12,7 +13,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { FieldGroup } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
   InputGroup,
@@ -80,10 +81,12 @@ export function LoginForm({ className }: { className?: string }) {
             }}
           >
             <FieldGroup>
-              <Field>
-                <FieldLabel htmlFor="username" required>
-                  <Trans>Username</Trans>
-                </FieldLabel>
+              <FormRow
+                htmlFor="username"
+                label={<Trans>Username</Trans>}
+                required
+                compact
+              >
                 <Input
                   id="username"
                   name="username"
@@ -92,11 +95,13 @@ export function LoginForm({ className }: { className?: string }) {
                   maxLength={32}
                   required
                 />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="password" required>
-                  <Trans>Password</Trans>
-                </FieldLabel>
+              </FormRow>
+              <FormRow
+                htmlFor="password"
+                label={<Trans>Password</Trans>}
+                required
+                compact
+              >
                 <InputGroup>
                   <InputGroupInput
                     id="password"
@@ -117,13 +122,15 @@ export function LoginForm({ className }: { className?: string }) {
                     </InputGroupButton>
                   </InputGroupAddon>
                 </InputGroup>
-              </Field>
-              <Field>
-                <Button type="submit" disabled={mutation.isPending}>
-                  {mutation.isPending && <Spinner data-icon="inline-start" />}
-                  <Trans>Login</Trans>
-                </Button>
-              </Field>
+              </FormRow>
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={mutation.isPending}
+              >
+                {mutation.isPending && <Spinner data-icon="inline-start" />}
+                <Trans>Login</Trans>
+              </Button>
             </FieldGroup>
           </form>
         </CardContent>
