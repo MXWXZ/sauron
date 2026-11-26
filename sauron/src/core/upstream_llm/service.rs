@@ -30,6 +30,8 @@ pub enum UpstreamLlmServiceError {
     InvalidEndpoints(String),
     #[error("invalid upstream LLM base URL: {0}")]
     InvalidBase(String),
+    #[error("model is not declared by upstream LLM: {0}")]
+    ModelNotDeclared(String),
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -166,7 +168,8 @@ where
     }
 
     /// Test every declared endpoint and store a failure summary in
-    /// `last_error` (`None` when all pass).
+    /// `last_error` (`None` when all pass). The model must be declared by the
+    /// upstream's model schema.
     pub async fn test(
         &self,
         id: HyUuid,
@@ -177,6 +180,7 @@ where
             .endpoints
             .validate()
             .map_err(UpstreamLlmServiceError::InvalidEndpoints)?;
+        validate_test_model(&upstream, &model)?;
         let (last_error, results) = test_upstream(&upstream, &model).await;
         let upstream = UpstreamLlmRepo::update_last_error(self.db, id, last_error)
             .await
@@ -212,6 +216,18 @@ where
         Ok(UpstreamLlmRepo::delete_many(self.db, ids)
             .await
             .map_err(anyhow::Error::from)?)
+    }
+}
+
+/// Validate that `model` is declared by the upstream's model schema.
+fn validate_test_model(
+    upstream: &upstream_llms::Model,
+    model: &str,
+) -> Result<(), UpstreamLlmServiceError> {
+    if upstream.model_schema.0.contains_key(model) {
+        Ok(())
+    } else {
+        Err(UpstreamLlmServiceError::ModelNotDeclared(model.to_owned()))
     }
 }
 
@@ -462,10 +478,24 @@ mod tests {
     use sea_orm::sea_query::{Alias, PostgresQueryBuilder, Query};
 
     use super::{
-        UpstreamLlmTestResult, chat_text, endpoint_condition, message_text, responses_text,
-        summarize_failures, test_url, validate_bases,
+        UpstreamLlmServiceError, UpstreamLlmTestResult, chat_text, endpoint_condition,
+        message_text, responses_text, summarize_failures, test_url, validate_bases,
+        validate_test_model,
     };
     use crate::core::entity::upstream_llms::{self, Endpoint, Endpoints};
+
+    #[test]
+    fn test_model_must_be_declared() {
+        let upstream = upstream_llms::Model {
+            model_schema: serde_json::from_value(serde_json::json!({"m": {"id": "m"}})).unwrap(),
+            ..Default::default()
+        };
+        assert!(validate_test_model(&upstream, "m").is_ok());
+        assert!(matches!(
+            validate_test_model(&upstream, "missing"),
+            Err(UpstreamLlmServiceError::ModelNotDeclared(model)) if model == "missing"
+        ));
+    }
 
     #[test]
     fn endpoint_condition_uses_postgres_placeholders() {

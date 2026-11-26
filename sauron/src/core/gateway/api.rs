@@ -3,6 +3,7 @@ use std::{collections::HashMap, sync::Arc, time::Duration};
 use actix_cloud::{
     actix_web::{
         HttpMessage as _, HttpRequest, HttpResponse,
+        http::StatusCode,
         web::{Bytes, Data, ReqData},
     },
     chrono::{DateTime, Utc},
@@ -89,7 +90,11 @@ enum RouteOutcome {
     Reject,
     /// Every usable candidate was blocked by a spending limit.
     RateLimited(String),
-    Unavailable,
+    /// Every candidate exists but is temporarily unavailable (cooling down or
+    /// disabled).
+    TemporarilyUnavailable(String),
+    /// No policy matched or no target exists.
+    NotFound,
 }
 
 /// Inputs of [`resolve_route`].
@@ -332,7 +337,20 @@ async fn gateway_messages(
             )
             .await);
         }
-        RouteOutcome::Unavailable => {
+        RouteOutcome::TemporarilyUnavailable(message) => {
+            record_routing_failure(&sauron, &global, &log, endpoint, &model, stream).await;
+            return Ok(complete_error(
+                error_protocol,
+                GatewayError::Unavailable(message),
+                &req,
+                &request,
+                &sauron,
+                &global,
+                &log,
+            )
+            .await);
+        }
+        RouteOutcome::NotFound => {
             record_routing_failure(&sauron, &global, &log, endpoint, &model, stream).await;
             return Ok(complete_error(
                 error_protocol,
@@ -488,13 +506,22 @@ async fn gateway_messages(
                 } else {
                     format!("{status}: {error}")
                 };
+                // A 400 means the upstream rejected the client's request, not
+                // that the upstream itself is failing.
+                let attempt = if status == StatusCode::BAD_REQUEST {
+                    UpstreamAttempt::ClientError {
+                        error: error.clone(),
+                    }
+                } else {
+                    UpstreamAttempt::Failure {
+                        error: error.clone(),
+                    }
+                };
                 record_upstream_attempt(
                     &sauron.db.conn,
                     &global.memorydb,
                     &mut route.upstream,
-                    UpstreamAttempt::Failure {
-                        error: error.clone(),
-                    },
+                    attempt,
                 )
                 .await;
                 let data = CompletedLog {
@@ -663,6 +690,7 @@ async fn resolve_route(
     let now = Utc::now();
     let cache = RouteCacheService::new(&sauron.db.conn, memorydb.clone(), &sauron.cel);
     let mut cost_limited: Option<String> = None;
+    let mut unavailable: Option<String> = None;
     if let (Some(session_id), Some(session_ttl)) = (session_id, session_ttl) {
         // A cache failure must not fail the request; route from policies as if
         // there were no cached session route.
@@ -771,7 +799,19 @@ async fn resolve_route(
                     };
                     let Some(upstream) = cache.upstream_by_name(&target.upstream_name).await?
                     else {
-                        errors.push(format!("upstream not found: {}", target.upstream_name));
+                        // The enabled-only lookup hides disabled rows; fetch
+                        // once more to tell a disabled upstream from a missing
+                        // one and report a temporary outage instead of 404.
+                        if let Some(upstream) =
+                            cache.upstream_by_name_any(&target.upstream_name).await?
+                            && !upstream.enable
+                        {
+                            let message = format!("upstream disabled: {}", upstream.name);
+                            errors.push(message.clone());
+                            unavailable.get_or_insert(message);
+                        } else {
+                            errors.push(format!("upstream not found: {}", target.upstream_name));
+                        }
                         continue;
                     };
                     let Some(conversion) = conversion::plan(&upstream.endpoints, endpoint)
@@ -789,11 +829,13 @@ async fn resolve_route(
                         upstream_limit::cooldown_until(memorydb, upstream.id, now),
                     );
                     if let Some(until) = health_cooldown {
-                        errors.push(format!(
+                        let message = format!(
                             "upstream cooling down: {} until {}",
                             upstream.name,
                             until.to_rfc3339()
-                        ));
+                        );
+                        errors.push(message.clone());
+                        unavailable.get_or_insert(message);
                         continue;
                     }
                     if let Some(until) = limit_cooldown {
@@ -838,7 +880,10 @@ async fn resolve_route(
     if let Some(message) = cost_limited {
         return Ok(RouteOutcome::RateLimited(message));
     }
-    Ok(RouteOutcome::Unavailable)
+    if let Some(message) = unavailable {
+        return Ok(RouteOutcome::TemporarilyUnavailable(message));
+    }
+    Ok(RouteOutcome::NotFound)
 }
 
 /// Check whether `upstream` has exhausted a spending limit, caching the

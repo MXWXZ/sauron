@@ -50,7 +50,7 @@ impl Namespace {
 }
 
 /// A cached lookup result: either the value itself or a negative marker for
-/// a missing or disabled row.
+/// a missing row.
 pub(super) enum Cached<T> {
     Value(T),
     Absent,

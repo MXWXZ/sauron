@@ -22,6 +22,9 @@ UpstreamLlmInvalidEndpoints:
 UpstreamLlmInvalidBase:
   code: 3004
   message: "response.upstream_llm.invalid_base"
+UpstreamLlmModelNotDeclared:
+  code: 3005
+  message: "response.upstream_llm.model_not_declared"
 RouterPolicyNameExists:
   code: 4001
   message: "response.router_policy.name_exists"

@@ -72,6 +72,9 @@ pub enum UpstreamAttempt {
     Success,
     /// The upstream request failed; counted towards the breaker threshold.
     Failure { error: String },
+    /// The upstream rejected the request as invalid (HTTP 400); recorded in
+    /// `last_error` but not counted against the upstream.
+    ClientError { error: String },
     /// The client dropped the response before completion; recorded in
     /// `last_error` but not counted against the upstream.
     ClientDisconnect { error: String },
@@ -91,21 +94,27 @@ where
     let id = upstream.id;
     let max_retry = upstream.max_retry;
     let max_cooldown = upstream.max_cooldown;
-    // A clean success needs no cache write; a recorded error implies a
-    // non-empty last_error in normal operation.
-    let reset_health = upstream.last_error.is_some();
+    // The route snapshot can predate failures recorded by earlier attempts of
+    // the same request, so a success must not rely on its `last_error`: read the
+    // current cached row instead and always clear the cache-only breaker state.
+    let success = matches!(&attempt, UpstreamAttempt::Success);
+    if success
+        && let Ok(Some(repo::Cached::Value(current))) =
+            repo::RouteCacheRepo::get_llm(memorydb, id).await
+    {
+        upstream.last_error = current.last_error;
+    }
     let (error, health_result) = match attempt {
-        UpstreamAttempt::Success if reset_health => {
-            (None, upstream_health::reset(memorydb, id).await)
-        }
-        UpstreamAttempt::Success => (None, Ok(())),
+        UpstreamAttempt::Success => (None, upstream_health::reset(memorydb, id).await),
         UpstreamAttempt::Failure { error } => (
             Some(error),
             upstream_health::record_failure(memorydb, id, max_retry, max_cooldown)
                 .await
                 .map(|_| ()),
         ),
-        UpstreamAttempt::ClientDisconnect { error } => (Some(error), Ok(())),
+        UpstreamAttempt::ClientError { error } | UpstreamAttempt::ClientDisconnect { error } => {
+            (Some(error), Ok(()))
+        }
     };
     let last_error_result = set_upstream_last_error(db, memorydb, upstream, error).await;
     health_result?;

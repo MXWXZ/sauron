@@ -49,6 +49,9 @@ fn error_response(err: UpstreamLlmServiceError) -> RspResult<JsonResponse> {
         UpstreamLlmServiceError::InvalidBase(reason) => {
             Ok(JsonResponse::new(SauronResponse::UpstreamLlmInvalidBase).json(reason))
         }
+        UpstreamLlmServiceError::ModelNotDeclared(model) => {
+            Ok(JsonResponse::new(SauronResponse::UpstreamLlmModelNotDeclared).json(model))
+        }
         UpstreamLlmServiceError::Other(err) => Err(err.into()),
     }
 }

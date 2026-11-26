@@ -251,13 +251,10 @@ where
                 Ok(Some(upstream))
             }
             Ok(upstream) => {
-                fill_generation("absent upstream LLM", generation, |generation| {
-                    RouteCacheRepo::set_llm_absent(
-                        &self.memorydb,
-                        generation,
-                        upstream.id,
-                        Some(&upstream.name),
-                    )
+                // Cache disabled rows as values so routing can tell them apart
+                // from missing names; `upstream_by_id` still filters them out.
+                fill_generation("upstream LLM", generation, |generation| {
+                    RouteCacheRepo::set_llm_checked(&self.memorydb, generation, &upstream)
                 })
                 .await;
                 Ok(None)
@@ -296,16 +293,52 @@ where
                 Ok(Some(upstream))
             }
             Some(upstream) => {
-                fill_generation("absent upstream LLM", generation, |generation| {
-                    RouteCacheRepo::set_llm_absent(
-                        &self.memorydb,
-                        generation,
-                        upstream.id,
-                        Some(&upstream.name),
-                    )
+                // Cache disabled rows as values so routing can tell them apart
+                // from missing names; `upstream_by_id` still filters them out.
+                fill_generation("upstream LLM", generation, |generation| {
+                    RouteCacheRepo::set_llm_checked(&self.memorydb, generation, &upstream)
                 })
                 .await;
                 Ok(None)
+            }
+            None => {
+                fill_generation("absent upstream LLM name", generation, |generation| {
+                    RouteCacheRepo::set_llm_name_absent(&self.memorydb, generation, name)
+                })
+                .await;
+                Ok(None)
+            }
+        }
+    }
+
+    /// Load the upstream named `name` including disabled rows, or `None` when
+    /// the name does not exist. Routing uses this to distinguish a disabled
+    /// upstream from a missing one.
+    pub async fn upstream_by_name_any(&self, name: &str) -> Result<Option<upstream_llms::Model>> {
+        match cached(
+            "upstream LLM name",
+            RouteCacheRepo::get_llm_name(&self.memorydb, name),
+        )
+        .await
+        {
+            Some(Cached::Value(id)) => {
+                match cached("upstream LLM", RouteCacheRepo::get_llm(&self.memorydb, id)).await {
+                    Some(Cached::Value(upstream)) => return Ok(Some(upstream)),
+                    Some(Cached::Absent) => return Ok(None),
+                    None => {}
+                }
+            }
+            Some(Cached::Absent) => return Ok(None),
+            None => {}
+        }
+        let generation = generation(&self.memorydb, Namespace::Llm).await;
+        match UpstreamLlmService::new(self.db).find_by_name(name).await? {
+            Some(upstream) => {
+                fill_generation("upstream LLM", generation, |generation| {
+                    RouteCacheRepo::set_llm_checked(&self.memorydb, generation, &upstream)
+                })
+                .await;
+                Ok(Some(upstream))
             }
             None => {
                 fill_generation("absent upstream LLM name", generation, |generation| {
