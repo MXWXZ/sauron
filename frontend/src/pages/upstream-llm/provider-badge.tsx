@@ -36,8 +36,8 @@ function endpointBadgeVariant(endpoint: UpstreamLlmEndpoint) {
 
 /**
  * Endpoint badge: the compact endpoint label colored by its protocol; the
- * full endpoint id (`openai.chat_completions` / `anthropic.messages`) shows in
- * a tooltip. A null endpoint renders a muted dash; `onRemove` adds a remove
+ * full endpoint id (`openai.chat_completions` / `openai.responses` /
+ * `anthropic.messages`) shows in a tooltip. A null endpoint renders a muted dash; `onRemove` adds a remove
  * button inside the badge (the upstream form's chip).
  */
 export function EndpointBadge({

@@ -43,7 +43,8 @@ export function FormRow({
   return (
     <div
       data-invalid={invalid || undefined}
-      className="grid grid-cols-[8rem_1fr] items-start gap-x-3 data-[invalid=true]:text-destructive"
+      style={{ gridTemplateColumns: "var(--form-row-label-width, 8rem) 1fr" }}
+      className="grid items-start gap-x-3 data-[invalid=true]:text-destructive"
     >
       {htmlFor ? (
         <FieldLabel

@@ -107,43 +107,39 @@ struct RouteQuery<'a> {
     session_ttl: Option<Duration>,
 }
 
-/// Handler of `POST /anthropic/messages`.
-pub(crate) async fn anthropic_messages(
-    req: HttpRequest,
-    request: ReqData<Request>,
-    sauron: Data<Sauron>,
-    global: Data<GlobalState>,
-    body: Bytes,
-) -> RspResult<HttpResponse> {
-    gateway_messages(
-        Endpoint::AnthropicMessages,
-        req,
-        request,
-        sauron,
-        global,
-        body,
-    )
-    .await
+/// Generate the actix handler of one gateway endpoint.
+macro_rules! gateway_handler {
+    ($(#[$meta:meta])* $name:ident, $endpoint:expr) => {
+        $(#[$meta])*
+        pub(crate) async fn $name(
+            req: HttpRequest,
+            request: ReqData<Request>,
+            sauron: Data<Sauron>,
+            global: Data<GlobalState>,
+            body: Bytes,
+        ) -> RspResult<HttpResponse> {
+            gateway_messages($endpoint, req, request, sauron, global, body).await
+        }
+    };
 }
 
-/// Handler of `POST /openai/chat/completions`.
-pub(crate) async fn openai_chat_completions(
-    req: HttpRequest,
-    request: ReqData<Request>,
-    sauron: Data<Sauron>,
-    global: Data<GlobalState>,
-    body: Bytes,
-) -> RspResult<HttpResponse> {
-    gateway_messages(
-        Endpoint::OpenAiChatCompletions,
-        req,
-        request,
-        sauron,
-        global,
-        body,
-    )
-    .await
-}
+gateway_handler!(
+    /// Handler of `POST /anthropic/messages`.
+    anthropic_messages,
+    Endpoint::AnthropicMessages
+);
+
+gateway_handler!(
+    /// Handler of `POST /openai/chat/completions`.
+    openai_chat_completions,
+    Endpoint::OpenAiChatCompletions
+);
+
+gateway_handler!(
+    /// Handler of `POST /openai/responses`.
+    openai_responses,
+    Endpoint::OpenAiResponses
+);
 
 /// Shared handler for a gateway `endpoint`.
 ///
@@ -162,13 +158,12 @@ async fn gateway_messages(
     global: Data<GlobalState>,
     body: Bytes,
 ) -> RspResult<HttpResponse> {
-    let provider = endpoint.provider();
     let mut log = req
         .extensions()
         .get::<RequestLogContext>()
         .cloned()
         .unwrap();
-    let error_protocol = error_protocol(provider);
+    let error_protocol = error_protocol(endpoint);
     log.body_request(&body).await;
     let payload: Value = match serde_json::from_slice::<Value>(&body) {
         Ok(value) if value.is_object() => value,
@@ -504,18 +499,29 @@ async fn gateway_messages(
                 (response, false, false, None)
             }
             Err(err) => {
-                record_upstream_attempt(
-                    &sauron.db.conn,
-                    &global.memorydb,
-                    &mut route.upstream,
-                    UpstreamAttempt::Failure {
-                        error: err.to_string(),
-                    },
-                )
-                .await;
+                let upstream::ForwardError { error, counted } = err;
+                if counted {
+                    record_upstream_attempt(
+                        &sauron.db.conn,
+                        &global.memorydb,
+                        &mut route.upstream,
+                        UpstreamAttempt::Failure {
+                            error: error.to_string(),
+                        },
+                    )
+                    .await;
+                }
                 (
-                    complete_error(error_protocol, err, &req, &request, &sauron, &global, &log)
-                        .await,
+                    complete_error(
+                        error_protocol,
+                        error,
+                        &req,
+                        &request,
+                        &sauron,
+                        &global,
+                        &log,
+                    )
+                    .await,
                     false,
                     false,
                     None,
@@ -628,7 +634,9 @@ async fn gateway_messages(
 /// evaluated instead. Policies are evaluated in priority order: `reject` stops
 /// the request, `continue` falls through, and the first policy that yields
 /// resolvable targets contributes all of its targets in order. Targets whose
-/// upstream cannot serve the request endpoint are skipped. A target is
+/// upstream cannot natively serve or convert the request endpoint under the
+/// policy's `conversion` mode are skipped; `native_first` then stable-partitions
+/// native candidates ahead of converted ones. A target is
 /// `<upstream name>.<model id>` (replace the model) or `<upstream name>`
 /// (pass the client model through unchanged). The caller caches the route it
 /// actually uses in the session after a successful request.
@@ -680,7 +688,12 @@ async fn resolve_route(
                         upstream_limit::cooldown_until(memorydb, route.upstream_llm_id, now),
                     );
                     if let Some(upstream) = upstream?
-                        && conversion::supported(&upstream.endpoints, endpoint, cached_upstream)
+                        && conversion::supported(
+                            &upstream.endpoints,
+                            endpoint,
+                            cached_upstream,
+                            policy.conversion,
+                        )
                         && cooldown.is_none()
                         && limit_cooldown.is_none()
                     {
@@ -754,7 +767,9 @@ async fn resolve_route(
                         errors.push(format!("upstream not found: {}", target.upstream_name));
                         continue;
                     };
-                    let Some(conversion) = conversion::plan(&upstream.endpoints, endpoint) else {
+                    let Some(conversion) = conversion::plan(&upstream.endpoints, endpoint)
+                        .filter(|conversion| conversion::allows(policy.conversion, *conversion))
+                    else {
                         errors.push(format!(
                             "upstream endpoint unsupported: {} ({})",
                             upstream.name,
@@ -799,6 +814,7 @@ async fn resolve_route(
                         policy_version: Some(version.clone()),
                     });
                 }
+                conversion::order(policy.conversion, &mut routes, |route| route.conversion);
                 if routes.is_empty() {
                     if errors.is_empty() {
                         errors.push("no usable target".to_owned());

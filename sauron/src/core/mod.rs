@@ -336,6 +336,9 @@ pub fn new_gateway_api() -> Vec<Router> {
     push_gateway_routes(&mut routers, &user, "/openai", "chat/completions", || {
         web::post().to(gateway::api::openai_chat_completions)
     });
+    push_gateway_routes(&mut routers, &user, "/openai", "responses", || {
+        web::post().to(gateway::api::openai_responses)
+    });
     push_gateway_fallback(&mut routers, &user, "/openai");
     push_gateway_fallback(&mut routers, &user, "/anthropic");
     routers
@@ -601,7 +604,7 @@ mod tests {
                 .position(|router| router.path == path)
                 .unwrap_or_else(|| panic!("missing route {path}"))
         };
-        let last_known = position("/openai/v1/chat/completions");
+        let last_known = position("/openai/v1/responses");
         for path in [
             "/openai",
             "/openai/{tail:.*}",

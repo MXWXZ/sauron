@@ -66,9 +66,10 @@ import { CreateRouterPolicyDialog } from "./create-dialog.tsx"
 import { DeleteRouterPolicyDialog } from "./delete-dialog.tsx"
 import { EditRouterPolicyDialog } from "./edit-dialog.tsx"
 import { cloneDraft } from "./fields.tsx"
+import { CONVERSION_LABELS } from "./conversion.ts"
 import { ViewRouterPolicyDialog } from "./view-dialog.tsx"
 
-const COLS = 8
+const COLS = 9
 
 export function RouterPoliciesPage() {
   const { i18n } = useLingui()
@@ -378,6 +379,9 @@ export function RouterPoliciesPage() {
                 sort={sort}
                 onSort={() => cycleSort("priority")}
               />
+              <TableHead className="w-32">
+                <Trans>Conversion</Trans>
+              </TableHead>
               <TableHead>
                 <Trans>Model</Trans>
               </TableHead>
@@ -447,6 +451,9 @@ export function RouterPoliciesPage() {
                   </TableCell>
                   <TableCell>
                     <span className="font-mono">{policy.priority}</span>
+                  </TableCell>
+                  <TableCell>
+                    {i18n._(CONVERSION_LABELS[policy.conversion])}
                   </TableCell>
                   <TableCell>
                     <ModelBadgeCell models={policy.models} />

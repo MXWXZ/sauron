@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
-import { createRouterPolicy } from "./api.ts"
+import { createRouterPolicy, DEFAULT_CONVERSION } from "./api.ts"
 import {
   ROUTER_POLICY_DIALOG_CLASS,
   RouterPolicyFields,
@@ -27,6 +27,7 @@ const EMPTY_DRAFT: RouterPolicyDraft = {
   modelSchemaDirty: false,
   condition: "true",
   policy: '"reject"',
+  conversion: DEFAULT_CONVERSION,
 }
 
 /**

@@ -16,7 +16,7 @@ import { fetchProviderModels } from "./models.ts"
 
 /**
  * Upstream LLM model field: the shared badge box plus Auto-fetch, which
- * requests the form's Model URL (`<baseUrl>/models` unless edited) from the
+ * requests the form's Model URL (`<base>/models` unless edited) from the
  * provider in the browser and opens a picker where some of the returned
  * entries can be merged into the model schema. Existing badges survive a
  * fetch.

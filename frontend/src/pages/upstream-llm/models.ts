@@ -20,13 +20,13 @@ function isProviderModel(value: unknown): value is ModelSchema {
 }
 
 /** Join a provider base URL and an endpoint path. */
-function providerUrl(baseUrl: string, path: string) {
-  return `${baseUrl.trim().replace(/\/+$/, "")}${path}`
+function providerUrl(base: string, path: string) {
+  return `${base.trim().replace(/\/+$/, "")}${path}`
 }
 
-/** Default Model URL; empty while the base URL is still empty. */
-export function modelsEndpointUrl(baseUrl: string) {
-  return baseUrl.trim() === "" ? "" : providerUrl(baseUrl, "/models")
+/** Default Model URL; empty while the selected base URL is still empty. */
+export function modelsEndpointUrl(base: string) {
+  return base.trim() === "" ? "" : providerUrl(base, "/models")
 }
 
 /** Provider error message from a failed response body, when one is present. */
@@ -44,7 +44,7 @@ function providerErrorMessage(body: unknown): string | null {
 
 /**
  * Fetch the model entries listed by `modelsUrl` (the form's Model URL,
- * `<baseUrl>/models` unless edited), directly from the provider rather than
+ * `<base>/models` unless edited), directly from the provider rather than
  * through the Sauron backend. Each entry keeps every field of the response so
  * it can be stored as the model's schema. The key may be empty, in which case
  * an empty bearer credential is sent and the provider decides whether to

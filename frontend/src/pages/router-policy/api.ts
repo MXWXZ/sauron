@@ -16,12 +16,23 @@ export type RouterPolicyListItem = {
   condition: string
   /** CEL expression producing the routing decision. */
   policy: string
+  /** How upstream endpoints are selected and converted. */
+  conversion: RouterPolicyConversion
   enable: boolean
   /** Error of the most recent evaluation; `null` when it succeeded. */
   last_error: string | null
   created_at: string
   updated_at: string
 }
+
+/** Protocol conversion behavior when routing through a policy. */
+export type RouterPolicyConversion = "never" | "native_first" | "always"
+
+/** Conversion modes in display order. */
+export const CONVERSION_MODES = ["never", "native_first", "always"] as const
+
+/** Create-form default: native endpoints first, then converted ones. */
+export const DEFAULT_CONVERSION: RouterPolicyConversion = "native_first"
 
 /** One router policy as returned by the detail endpoint (snake_case). */
 export type RouterPolicyData = Omit<RouterPolicyListItem, "models"> & {
@@ -50,6 +61,7 @@ export type RouterPolicyCreateInput = {
   model_schema: ModelSchemas
   condition: string
   policy: string
+  conversion: RouterPolicyConversion
 }
 
 /** Update payload; omitted fields keep their current value. */
@@ -59,6 +71,7 @@ export type RouterPolicyUpdateInput = {
   model_schema?: ModelSchemas
   condition?: string
   policy?: string
+  conversion?: RouterPolicyConversion
   enable?: boolean
 }
 

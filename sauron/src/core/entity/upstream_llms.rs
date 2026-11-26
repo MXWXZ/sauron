@@ -26,6 +26,9 @@ pub enum Endpoint {
     /// OpenAI `POST /chat/completions`.
     #[serde(rename = "openai.chat_completions")]
     OpenAiChatCompletions,
+    /// OpenAI `POST /responses`.
+    #[serde(rename = "openai.responses")]
+    OpenAiResponses,
     /// Anthropic `POST /messages`.
     #[serde(rename = "anthropic.messages")]
     AnthropicMessages,
@@ -35,7 +38,7 @@ impl Endpoint {
     /// Provider that serves this endpoint.
     pub const fn provider(self) -> Provider {
         match self {
-            Self::OpenAiChatCompletions => Provider::OpenAI,
+            Self::OpenAiChatCompletions | Self::OpenAiResponses => Provider::OpenAI,
             Self::AnthropicMessages => Provider::Anthropic,
         }
     }
@@ -44,6 +47,7 @@ impl Endpoint {
     pub const fn path(self) -> &'static str {
         match self {
             Self::OpenAiChatCompletions => "chat/completions",
+            Self::OpenAiResponses => "responses",
             Self::AnthropicMessages => "messages",
         }
     }
@@ -52,6 +56,7 @@ impl Endpoint {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::OpenAiChatCompletions => "openai.chat_completions",
+            Self::OpenAiResponses => "openai.responses",
             Self::AnthropicMessages => "anthropic.messages",
         }
     }
@@ -92,8 +97,12 @@ pub struct Model {
     /// Gateway endpoints supported by the upstream.
     #[sea_orm(column_type = "JsonBinary")]
     pub endpoints: Endpoints,
-    /// Upstream endpoint base URL.
-    pub base_url: String,
+    /// Base URL of the OpenAI-compatible endpoints (`chat/completions` and
+    /// `responses`); empty when the upstream declares no OpenAI endpoint.
+    pub openai_base: String,
+    /// Base URL of the Anthropic-compatible `messages` endpoint; empty when
+    /// the upstream declares no Anthropic endpoint.
+    pub anthropic_base: String,
     pub api_key: String,
     /// Maximum idle time between two response chunks, in seconds.
     pub idle_timeout: i32,
@@ -124,6 +133,16 @@ pub struct Model {
     pub updated_at: DateTimeUtc,
 }
 
+impl Model {
+    /// Base URL that serves `endpoint`.
+    pub fn base_url(&self, endpoint: Endpoint) -> &str {
+        match endpoint.provider() {
+            Provider::OpenAI => &self.openai_base,
+            Provider::Anthropic => &self.anthropic_base,
+        }
+    }
+}
+
 #[entity_id(HyUuid::new())]
 #[entity_timestamp]
 impl ActiveModel {}
@@ -137,7 +156,11 @@ mod tests {
 
     #[test]
     fn endpoint_wire_ids_match_serde() {
-        for endpoint in [Endpoint::OpenAiChatCompletions, Endpoint::AnthropicMessages] {
+        for endpoint in [
+            Endpoint::OpenAiChatCompletions,
+            Endpoint::OpenAiResponses,
+            Endpoint::AnthropicMessages,
+        ] {
             let value = serde_json::to_value(endpoint).unwrap();
             assert_eq!(value, serde_json::json!(endpoint.as_str()));
             assert_eq!(serde_json::from_value::<Endpoint>(value).unwrap(), endpoint);
@@ -155,11 +178,17 @@ mod tests {
             serde_json::from_value::<Endpoints>(serde_json::json!(["anthropic.messages"])).unwrap(),
             Endpoints(vec![Endpoint::AnthropicMessages])
         );
+        assert_eq!(
+            serde_json::from_value::<Endpoints>(serde_json::json!(["openai.responses"])).unwrap(),
+            Endpoints(vec![Endpoint::OpenAiResponses])
+        );
     }
 
     #[test]
     fn unknown_endpoints_are_rejected() {
-        assert!(serde_json::from_value::<Endpoint>(serde_json::json!("openai.responses")).is_err());
+        assert!(
+            serde_json::from_value::<Endpoint>(serde_json::json!("openai.embeddings")).is_err()
+        );
     }
 
     #[test]
@@ -192,6 +221,27 @@ mod tests {
             ])
             .validate()
             .is_err()
+        );
+    }
+
+    #[test]
+    fn selects_the_base_url_by_endpoint_provider() {
+        let model = Model {
+            openai_base: "https://openai.example".to_owned(),
+            anthropic_base: "https://anthropic.example".to_owned(),
+            ..Default::default()
+        };
+        assert_eq!(
+            model.base_url(Endpoint::OpenAiChatCompletions),
+            "https://openai.example"
+        );
+        assert_eq!(
+            model.base_url(Endpoint::OpenAiResponses),
+            "https://openai.example"
+        );
+        assert_eq!(
+            model.base_url(Endpoint::AnthropicMessages),
+            "https://anthropic.example"
         );
     }
 }

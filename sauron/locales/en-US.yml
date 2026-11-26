@@ -9,6 +9,7 @@ response:
     name_exists: "Upstream LLM name already exists"
     test_failed: "Upstream LLM test failed"
     invalid_endpoints: "Invalid upstream LLM endpoints"
+    invalid_base: "Invalid upstream LLM base URL"
   router_policy:
     name_exists: "Router policy name already exists"
     priority_exists: "Router policy priority already exists"

@@ -46,6 +46,9 @@ fn error_response(err: UpstreamLlmServiceError) -> RspResult<JsonResponse> {
         UpstreamLlmServiceError::InvalidEndpoints(reason) => {
             Ok(JsonResponse::new(SauronResponse::UpstreamLlmInvalidEndpoints).json(reason))
         }
+        UpstreamLlmServiceError::InvalidBase(reason) => {
+            Ok(JsonResponse::new(SauronResponse::UpstreamLlmInvalidBase).json(reason))
+        }
         UpstreamLlmServiceError::Other(err) => Err(err.into()),
     }
 }

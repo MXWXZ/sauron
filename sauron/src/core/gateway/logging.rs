@@ -22,11 +22,13 @@ use actix_cloud::{
     tracing::{error, warn},
 };
 use actix_cloud_extra::HyUuid;
+use nazgul::Loss;
 use sea_orm::{ConnectionTrait, DatabaseConnection};
 
 use crate::{
     api::{KeepErrorBody, Request, Sauron},
     core::{
+        conversion,
         entity::request_logs::RequestParams,
         gateway::session::extract_session_id,
         request_log::{
@@ -67,6 +69,8 @@ pub(crate) struct RequestLogContext {
     deferred: Arc<AtomicBool>,
     body: Option<BodyLogHandle>,
     cache_ttl: Arc<Mutex<Duration>>,
+    /// Conversion losses accumulated for this attempt.
+    losses: Arc<Mutex<Vec<Loss>>>,
 }
 
 impl RequestLogContext {
@@ -85,6 +89,7 @@ impl RequestLogContext {
             deferred: Arc::new(AtomicBool::new(false)),
             body: None,
             cache_ttl: Arc::new(Mutex::new(DEFAULT_CACHE_TTL)),
+            losses: Arc::new(Mutex::new(Vec::new())),
         }
     }
 
@@ -147,6 +152,22 @@ impl RequestLogContext {
         if let Some(body_log) = &self.body {
             body_log.finish().await;
         }
+    }
+
+    /// Append conversion losses collected for this attempt.
+    pub(crate) fn add_losses(&self, losses: impl IntoIterator<Item = Loss>) {
+        self.losses
+            .lock()
+            .expect("request log losses poisoned")
+            .extend(losses);
+    }
+
+    /// Conversion losses collected for this attempt.
+    fn losses(&self) -> Vec<Loss> {
+        self.losses
+            .lock()
+            .expect("request log losses poisoned")
+            .clone()
     }
 
     /// Id of the request log.
@@ -268,6 +289,10 @@ impl RequestLogContext {
         self.body_finish().await;
         if self.completed() {
             return Ok(());
+        }
+        let mut data = data;
+        if data.losses.is_none() {
+            data.losses = conversion::loss_payload(self.losses());
         }
         service.mark_completed(self.id, data).await?;
         self.completed.store(true, Ordering::Release);

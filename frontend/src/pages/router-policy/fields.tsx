@@ -9,6 +9,13 @@ import { IconButton } from "@/components/icon-button.tsx"
 import { ModelSchemaField } from "@/components/model-schema/model-schema-field.tsx"
 import type { ModelSchemas } from "@/components/model-schema/types.ts"
 import { PriorityField } from "@/components/priority-field.tsx"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { FieldGroup } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -17,13 +24,16 @@ import { apiErrorDetail } from "@/lib/api"
 import { parsePriority } from "@/lib/priority.ts"
 import { cn } from "@/lib/utils"
 import {
+  CONVERSION_MODES,
   MAX_NAME_LENGTH,
   checkRouterPolicyCel,
+  type RouterPolicyConversion,
   type RouterPolicyCreateInput,
   type RouterPolicyData,
   type RouterPolicyUpdateInput,
 } from "./api.ts"
 import { ConditionLabel } from "./condition-label.tsx"
+import { CONVERSION_LABELS } from "./conversion.ts"
 import { modelMatchExpression } from "./cel.ts"
 import { ImportSchemaButton } from "./import-schema-button.tsx"
 import { ModelHint } from "./model-hint.tsx"
@@ -43,6 +53,7 @@ export type RouterPolicyDraft = {
   modelSchemaDirty: boolean
   condition: string
   policy: string
+  conversion: RouterPolicyConversion
 }
 
 /**
@@ -57,6 +68,7 @@ export function cloneDraft(policy: RouterPolicyData): RouterPolicyDraft {
     modelSchemaDirty: false,
     condition: policy.condition,
     policy: policy.policy,
+    conversion: policy.conversion,
   }
 }
 
@@ -82,6 +94,7 @@ export function draftToCreateInput(
     model_schema: draft.modelSchema,
     condition: draft.condition,
     policy: draft.policy,
+    conversion: draft.conversion,
   }
 }
 
@@ -117,6 +130,9 @@ export function draftToUpdateInput(
   }
   if (draft.policy !== policy.policy) {
     input.policy = draft.policy
+  }
+  if (draft.conversion !== policy.conversion) {
+    input.conversion = draft.conversion
   }
   return Object.keys(input).length > 0 ? input : null
 }
@@ -275,7 +291,12 @@ export function RouterPolicyFields({
   onChange: (patch: Partial<RouterPolicyDraft>) => void
 }) {
   const id = useId()
+  const { i18n } = useLingui()
   const modelIds = Object.keys(draft.modelSchema)
+  const conversionItems = CONVERSION_MODES.map((mode) => ({
+    value: mode,
+    label: i18n._(CONVERSION_LABELS[mode]),
+  }))
 
   /** Any model-schema edit (manual or imported) marks the field dirty so the
    *  edit dialog submits it. */
@@ -336,6 +357,63 @@ export function RouterPolicyFields({
         required
         quickAdd="policy"
       />
+      <FormRow
+        htmlFor={`${id}-conversion`}
+        label={<Trans>Conversion</Trans>}
+        hint={{
+          label: i18n._(msg`Conversion`),
+          content: (
+            <span className="flex flex-col gap-1.5">
+              <span>
+                <Trans>
+                  Never: only match upstreams that natively serve the requested
+                  endpoint.
+                </Trans>
+              </span>
+              <span>
+                <Trans>
+                  Native first: native endpoints first, then endpoints reachable
+                  through conversion.
+                </Trans>
+              </span>
+              <span>
+                <Trans>
+                  Always: keep the policy target order and convert unsupported
+                  endpoints.
+                </Trans>
+              </span>
+              <span>
+                <Trans>
+                  Native support is never converted. Otherwise the fallback
+                  order is Anthropic → Responses → Chat, Responses → Chat →
+                  Anthropic, and Chat → Responses → Anthropic.
+                </Trans>
+              </span>
+            </span>
+          ),
+        }}
+      >
+        <Select
+          value={draft.conversion}
+          items={conversionItems}
+          onValueChange={(value) => {
+            if (value !== null) {
+              onChange({ conversion: value as RouterPolicyConversion })
+            }
+          }}
+        >
+          <SelectTrigger id={`${id}-conversion`} className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {conversionItems.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </FormRow>
     </FieldGroup>
   )
 }

@@ -22,6 +22,7 @@ impl From<RouterPolicyUpdateReqData> for router_policies::ActiveModel {
             model_schema: data.model_schema.map_or(NotSet, Set),
             condition: data.condition.map_or(NotSet, Set),
             policy: data.policy.map_or(NotSet, Set),
+            conversion: data.conversion.map_or(NotSet, Set),
             enable: data.enable.map_or(NotSet, Set),
             ..Default::default()
         }
@@ -69,6 +70,7 @@ impl RouterPolicyRepo {
             model_schema: Set(data.model_schema),
             condition: Set(data.condition),
             policy: Set(data.policy),
+            conversion: Set(data.conversion),
             enable: Set(true),
             ..Default::default()
         }

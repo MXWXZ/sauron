@@ -12,7 +12,7 @@ use serde::Serialize;
 use crate::{
     api::{Request, Sauron},
     core::{
-        entity::upstream_llms::Provider,
+        entity::upstream_llms::Endpoint,
         gateway::logging::RequestLogContext,
         request_log::{CompletedLog, service::RequestLogService},
     },
@@ -57,6 +57,9 @@ pub(super) trait ErrorProtocol {
 
     /// Render the provider-specific response body in `error`.
     fn body(&self, error: &GatewayError) -> Bytes;
+
+    /// Render `error` as an SSE error event in this protocol's stream format.
+    fn sse_event(&self, error: &GatewayError) -> Bytes;
 
     /// Render `error` in this protocol's response format.
     fn response(
@@ -123,6 +126,15 @@ pub(super) async fn complete_error(
     protocol.response(&error, body, req, request)
 }
 
+/// Wrap `body` in an SSE error frame.
+fn sse_frame(prefix: &[u8], body: Bytes) -> Bytes {
+    let mut event = Vec::with_capacity(prefix.len() + body.len() + 2);
+    event.extend_from_slice(prefix);
+    event.extend_from_slice(&body);
+    event.extend_from_slice(b"\n\n");
+    Bytes::from(event)
+}
+
 /// Anthropic-style error envelope.
 #[derive(Serialize)]
 struct ErrorEnvelope {
@@ -172,6 +184,10 @@ impl ErrorProtocol for AnthropicError {
             },
         };
         Bytes::from(serde_json::to_vec(&envelope).expect("error envelope serializes"))
+    }
+
+    fn sse_event(&self, error: &GatewayError) -> Bytes {
+        sse_frame(b"event: error\ndata: ", self.body(error))
     }
 
     fn response(
@@ -244,6 +260,10 @@ impl ErrorProtocol for OpenAiError {
         Bytes::from(serde_json::to_vec(&envelope).expect("error envelope serializes"))
     }
 
+    fn sse_event(&self, error: &GatewayError) -> Bytes {
+        sse_frame(b"data: ", self.body(error))
+    }
+
     fn response(
         &self,
         error: &GatewayError,
@@ -257,12 +277,53 @@ impl ErrorProtocol for OpenAiError {
     }
 }
 
-/// Error envelope used by `provider`.
-pub(super) fn error_protocol(provider: Provider) -> &'static dyn ErrorProtocol {
-    match provider {
-        Provider::Anthropic => &AnthropicError,
-        Provider::OpenAI => &OpenAiError,
+/// OpenAI Responses error protocol.
+///
+/// Non-stream responses use the OpenAI error envelope; streaming errors use a
+/// top-level `type`/`code` event instead.
+pub(super) struct ResponsesError;
+
+impl ErrorProtocol for ResponsesError {
+    fn body(&self, error: &GatewayError) -> Bytes {
+        OpenAiError.body(error)
     }
+
+    fn sse_event(&self, error: &GatewayError) -> Bytes {
+        let event = serde_json::json!({
+            "type": "error",
+            "code": "server_error",
+            "message": openai_message(error),
+            "param": null,
+        });
+        sse_frame(
+            b"event: error\ndata: ",
+            Bytes::from(serde_json::to_vec(&event).expect("error event serializes")),
+        )
+    }
+
+    fn response(
+        &self,
+        error: &GatewayError,
+        body: Bytes,
+        req: &HttpRequest,
+        request: &Request,
+    ) -> HttpResponse {
+        OpenAiError.response(error, body, req, request)
+    }
+}
+
+/// Error envelope used by `endpoint`.
+pub(super) fn error_protocol(endpoint: Endpoint) -> &'static dyn ErrorProtocol {
+    match endpoint {
+        Endpoint::AnthropicMessages => &AnthropicError,
+        Endpoint::OpenAiChatCompletions => &OpenAiError,
+        Endpoint::OpenAiResponses => &ResponsesError,
+    }
+}
+
+/// Build the SSE error event of `endpoint` for `message`.
+pub(super) fn sse_error_event(endpoint: Endpoint, message: &str) -> Bytes {
+    error_protocol(endpoint).sse_event(&GatewayError::Upstream(message.to_owned()))
 }
 
 #[cfg(test)]

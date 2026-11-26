@@ -3100,7 +3100,7 @@ fn fuzz_arbitrary_sse_never_panics() {
     );
 }
 
-// ------------------------------------------------------- specific findings
+// ------------------------------------------- targeted loss-path regressions
 
 /// OpenAI `request_too_large` has no Anthropic error type and must map to a
 /// valid Anthropic type.
@@ -3126,7 +3126,7 @@ fn sdk_usage_audio_and_prediction_loss_paths_resolve() {
             "completion_tokens_details": {"audio_tokens": 1, "accepted_prediction_tokens": 3, "rejected_prediction_tokens": 4}}
     });
     let output = conv_json(OUT, O, A, &source);
-    assert_paths_resolve(&output.losses, &source, "F2 non-stream");
+    assert_paths_resolve(&output.losses, &source, "usage loss paths (non-stream)");
 
     // The streaming transcoder has its own copies of the same loss paths.
     let usage = json!({
@@ -3148,7 +3148,7 @@ fn sdk_usage_audio_and_prediction_loss_paths_resolve() {
         if let Some(rest) = loss.path.strip_prefix("/usage") {
             assert!(
                 pointer_resolves(&usage, rest),
-                "F2 stream: loss path {} does not resolve in the streamed usage object {usage}",
+                "stream usage loss path {} does not resolve in the streamed usage object {usage}",
                 loss.path
             );
         }
@@ -3177,7 +3177,7 @@ fn sdk_tool_call_id_loss_path_resolves() {
         "expected a tool_result id loss: {:#?}",
         output.losses
     );
-    assert_paths_resolve(&output.losses, &source, "F3");
+    assert_paths_resolve(&output.losses, &source, "tool-call id loss paths");
 }
 
 /// Assistant-content reorder losses must point at the Anthropic response
@@ -3202,7 +3202,7 @@ fn sdk_response_reorder_loss_path_resolves() {
         "expected a reorder loss: {:#?}",
         output.losses
     );
-    assert_paths_resolve(&output.losses, &source, "F4");
+    assert_paths_resolve(&output.losses, &source, "response reorder loss paths");
 }
 
 /// Stream losses for constructs inside `content_block` must resolve in the
@@ -3256,7 +3256,7 @@ fn sdk_stream_tool_input_loss_path_resolves() {
     }
     assert!(
         bad_paths.is_empty(),
-        "F5: stream loss paths do not resolve in any source event: {bad_paths:#?}"
+        "stream content-block loss paths do not resolve in any source event: {bad_paths:#?}"
     );
 }
 
@@ -3287,7 +3287,7 @@ fn sdk_stream_tool_call_loss_path_resolves() {
         .collect();
     assert!(
         bad.is_empty(),
-        "F6: stream loss paths do not resolve in any source event: {bad:#?}"
+        "stream tool-call argument loss paths do not resolve in any source event: {bad:#?}"
     );
 }
 
@@ -3307,7 +3307,7 @@ fn sdk_usage_total_tokens_inconsistency_is_reported() {
             "/usage/total_tokens",
             LossKind::Approximated
         ) || has_loss(&output.losses, "/usage/total_tokens", LossKind::Dropped),
-        "F9: inconsistent total_tokens (999 vs derived 15) must be reported, got {:#?}",
+        "inconsistent total_tokens (999 vs derived 15) must be reported, got {:#?}",
         output.losses
     );
 }
@@ -3401,7 +3401,7 @@ fn sdk_token_counter_overflow_does_not_panic() {
 
     assert!(
         failures.is_empty(),
-        "F10: token counter overflow panics:\n{}",
+        "token counter overflow panics:\n{}",
         failures.join("\n")
     );
 }
@@ -3441,12 +3441,12 @@ fn sdk_stream_invalid_tool_arguments_are_sanitized() {
             let parsed = serde_json::from_str::<Value>(partial);
             assert!(
                 parsed.is_ok(),
-                "F11: Anthropic clients must receive parseable partial_json, got {partial:?}\nstream:\n{output}"
+                "stream tool arguments must remain parseable, got {partial:?}\nstream:\n{output}"
             );
             assert_eq!(
                 parsed.unwrap(),
                 json!({}),
-                "F11: invalid arguments should be sanitized like the non-stream path"
+                "invalid arguments should be sanitized like the non-stream path"
             );
         }
     }
@@ -3470,7 +3470,7 @@ fn sdk_stream_reports_thinking_after_text_as_reordered() {
     let (_, losses) = convert_stream(A, O, stream, 7, &options()).unwrap();
     assert!(
         losses.iter().any(|loss| loss.kind == LossKind::Reordered),
-        "F12: stream must report the thinking-after-text reorder like the non-stream path, got {losses:#?}"
+        "stream must report the thinking-after-text reorder like the non-stream path, got {losses:#?}"
     );
 }
 
@@ -3492,7 +3492,7 @@ fn sdk_stream_empty_completion_matches_nonstream() {
     });
     assert!(
         has_content_block || reports_content_synthesis,
-        "F14: empty stream produced no content block and no content-synthesis loss (non-stream synthesizes an empty text block); losses: {losses:#?}\nstream:\n{output}"
+        "empty stream produced no content block and no content-synthesis loss (non-stream synthesizes an empty text block); losses: {losses:#?}\nstream:\n{output}"
     );
 }
 
@@ -3514,7 +3514,7 @@ fn sdk_loss_paths_escape_json_pointer_keys() {
         "expected the unknown a/b field to be reported: {:#?}",
         output.losses
     );
-    assert_paths_resolve(&output.losses, &source, "F13");
+    assert_paths_resolve(&output.losses, &source, "loss path JSON-pointer escaping");
 }
 
 /// Multiple streamed thinking blocks must report the concatenation loss.
@@ -3535,6 +3535,6 @@ fn sdk_stream_reports_thinking_block_merge() {
             .iter()
             .any(|loss| loss.kind == LossKind::Approximated
                 && loss.description.contains("concatenat")),
-        "F12: stream must report merged thinking blocks like the non-stream path, got {losses:#?}"
+        "stream must report merged thinking blocks like the non-stream path, got {losses:#?}"
     );
 }

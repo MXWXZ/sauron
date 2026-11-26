@@ -4,7 +4,6 @@ use actix_cloud_extra::{
 };
 use anyhow::Result;
 use futures_util::future::join_all;
-use rig::{AgentBuilder, providers::openai::OpenAIConfig};
 use sea_orm::{
     ConnectionTrait, DbErr, Order, SqlErr,
     prelude::*,
@@ -12,13 +11,12 @@ use sea_orm::{
 };
 
 use crate::core::{
-    entity::upstream_llms::{self, Endpoint},
-    gateway::{error_chain, upstream_client},
+    entity::upstream_llms::{self, Endpoint, Provider},
+    gateway::{ANTHROPIC_VERSION, endpoint_url, error_chain, upstream_client},
     ilike_query, ilike_term, json_key_term_expr,
     upstream_llm::{
-        TEST_ANTHROPIC_VERSION, TEST_EXPECTED, TEST_MAX_TOKENS, UpstreamLlmCreateReqData,
-        UpstreamLlmListQuery, UpstreamLlmTestResult, UpstreamLlmUpdateReqData,
-        repo::UpstreamLlmRepo,
+        TEST_EXPECTED, TEST_MAX_TOKENS, UpstreamLlmCreateReqData, UpstreamLlmListQuery,
+        UpstreamLlmTestResult, UpstreamLlmUpdateReqData, repo::UpstreamLlmRepo,
     },
 };
 
@@ -30,6 +28,8 @@ pub enum UpstreamLlmServiceError {
     NameExists,
     #[error("invalid upstream LLM endpoints: {0}")]
     InvalidEndpoints(String),
+    #[error("invalid upstream LLM base URL: {0}")]
+    InvalidBase(String),
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -128,6 +128,7 @@ where
         data.endpoints
             .validate()
             .map_err(UpstreamLlmServiceError::InvalidEndpoints)?;
+        validate_bases(&data.endpoints, &data.openai_base, &data.anthropic_base)?;
         match UpstreamLlmRepo::create(self.db, data).await {
             Ok(upstream) => Ok(upstream),
             // `name` is the only unique column.
@@ -152,6 +153,16 @@ where
             endpoints
                 .validate()
                 .map_err(UpstreamLlmServiceError::InvalidEndpoints)?;
+        }
+        if data.endpoints.is_some() || data.openai_base.is_some() || data.anthropic_base.is_some() {
+            let current = self.get(id).await?;
+            let endpoints = data.endpoints.as_ref().unwrap_or(&current.endpoints);
+            let openai_base = data.openai_base.as_deref().unwrap_or(&current.openai_base);
+            let anthropic_base = data
+                .anthropic_base
+                .as_deref()
+                .unwrap_or(&current.anthropic_base);
+            validate_bases(endpoints, openai_base, anthropic_base)?;
         }
         match UpstreamLlmRepo::update(self.db, id, data).await {
             Ok(upstream) => Ok(upstream),
@@ -218,6 +229,33 @@ where
     }
 }
 
+/// Validate that each declared provider family has a base URL.
+fn validate_bases(
+    endpoints: &upstream_llms::Endpoints,
+    openai_base: &str,
+    anthropic_base: &str,
+) -> Result<(), UpstreamLlmServiceError> {
+    let needs_openai = endpoints
+        .0
+        .iter()
+        .any(|endpoint| endpoint.provider() == Provider::OpenAI);
+    let needs_anthropic = endpoints
+        .0
+        .iter()
+        .any(|endpoint| endpoint.provider() == Provider::Anthropic);
+    if needs_openai && openai_base.trim().is_empty() {
+        return Err(UpstreamLlmServiceError::InvalidBase(
+            "openai_base is required when an OpenAI endpoint is declared".to_owned(),
+        ));
+    }
+    if needs_anthropic && anthropic_base.trim().is_empty() {
+        return Err(UpstreamLlmServiceError::InvalidBase(
+            "anthropic_base is required when an Anthropic endpoint is declared".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 /// SQL condition matching upstreams that declare any of `endpoints`.
 fn endpoint_condition(endpoints: &[Endpoint]) -> sea_orm::Condition {
     endpoints
@@ -268,20 +306,9 @@ async fn test_endpoint(
     prompt: &str,
 ) -> Option<String> {
     let outcome = match endpoint {
-        Endpoint::OpenAiChatCompletions => {
-            test_openai(&upstream.base_url, &upstream.api_key, model, prompt).await
-        }
-        Endpoint::AnthropicMessages => {
-            test_anthropic(
-                &upstream.base_url,
-                &upstream.api_key,
-                model,
-                upstream.idle_timeout,
-                upstream.timeout,
-                prompt,
-            )
-            .await
-        }
+        Endpoint::OpenAiChatCompletions => test_openai(upstream, model, prompt).await,
+        Endpoint::OpenAiResponses => test_openai_responses(upstream, model, prompt).await,
+        Endpoint::AnthropicMessages => test_anthropic(upstream, model, prompt).await,
     };
     match outcome {
         Ok(output) => {
@@ -306,56 +333,129 @@ fn summarize_failures(results: &[UpstreamLlmTestResult]) -> Option<String> {
     (!failures.is_empty()).then(|| failures.join("; "))
 }
 
-/// Test an OpenAI-compatible upstream through rig.
+/// Test an OpenAI Chat Completions upstream.
 async fn test_openai(
-    base_url: &str,
-    api_key: &str,
+    upstream: &upstream_llms::Model,
     model: &str,
     prompt: &str,
 ) -> std::result::Result<String, String> {
-    let agent = AgentBuilder::new(
-        OpenAIConfig::new(api_key.to_owned())
-            .with_base_url(base_url)
-            .client()
-            .chat(model),
-    )
-    .build();
-    agent
-        .prompt(prompt.to_owned())
-        .await
-        .map(|rsp| rsp.output().to_string())
-        .map_err(|err| err.to_string())
-}
-
-/// Test an Anthropic upstream with the same URL, auth and timeouts as the
-/// gateway.
-async fn test_anthropic(
-    base_url: &str,
-    api_key: &str,
-    model: &str,
-    idle_timeout: i32,
-    timeout: i32,
-    prompt: &str,
-) -> std::result::Result<String, String> {
-    let client = upstream_client(idle_timeout, timeout).map_err(|err| error_chain(&err))?;
-    let response = client
-        .post(crate::core::gateway::messages_url(base_url))
-        .bearer_auth(api_key)
-        .header("anthropic-version", TEST_ANTHROPIC_VERSION)
-        .json(&serde_json::json!({
+    let value = send_test_request(
+        upstream,
+        Endpoint::OpenAiChatCompletions,
+        &serde_json::json!({
             "model": model,
             "max_tokens": TEST_MAX_TOKENS,
             "messages": [{"role": "user", "content": prompt}],
-        }))
-        .send()
-        .await
+        }),
+        &[],
+    )
+    .await?;
+    Ok(chat_text(&value))
+}
+
+/// Text of the first OpenAI Chat Completions choice.
+fn chat_text(value: &serde_json::Value) -> String {
+    value
+        .get("choices")
+        .and_then(|choices| choices.as_array())
+        .and_then(|choices| choices.first())
+        .and_then(|choice| choice.get("message"))
+        .and_then(|message| message.get("content"))
+        .and_then(|content| content.as_str())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// URL of the self-test request for `endpoint`.
+fn test_url(upstream: &upstream_llms::Model, endpoint: Endpoint) -> String {
+    endpoint_url(upstream.base_url(endpoint), endpoint)
+}
+
+/// Send `body` to `endpoint` of `upstream` and parse the JSON response.
+async fn send_test_request(
+    upstream: &upstream_llms::Model,
+    endpoint: Endpoint,
+    body: &serde_json::Value,
+    headers: &[(&str, &str)],
+) -> std::result::Result<serde_json::Value, String> {
+    let client = upstream_client(upstream.idle_timeout, upstream.timeout)
         .map_err(|err| error_chain(&err))?;
+    let mut request = client
+        .post(test_url(upstream, endpoint))
+        .bearer_auth(&upstream.api_key)
+        .json(body);
+    for (name, value) in headers {
+        request = request.header(*name, *value);
+    }
+    let response = request.send().await.map_err(|err| error_chain(&err))?;
     let status = response.status();
     let body = response.text().await.map_err(|err| error_chain(&err))?;
     if !status.is_success() {
         return Err(format!("status {status}: {body}"));
     }
-    let value: serde_json::Value = serde_json::from_str(&body).map_err(|err| error_chain(&err))?;
+    serde_json::from_str(&body).map_err(|err| error_chain(&err))
+}
+
+/// Test an OpenAI Responses upstream.
+async fn test_openai_responses(
+    upstream: &upstream_llms::Model,
+    model: &str,
+    prompt: &str,
+) -> std::result::Result<String, String> {
+    let value = send_test_request(
+        upstream,
+        Endpoint::OpenAiResponses,
+        &serde_json::json!({
+            "model": model,
+            "input": prompt,
+            "max_output_tokens": TEST_MAX_TOKENS,
+        }),
+        &[],
+    )
+    .await?;
+    Ok(responses_text(&value))
+}
+
+/// Join the `output_text` content blocks of a Responses body.
+fn responses_text(value: &serde_json::Value) -> String {
+    if let Some(text) = value.get("output_text").and_then(|text| text.as_str()) {
+        return text.to_owned();
+    }
+    value
+        .get("output")
+        .and_then(|output| output.as_array())
+        .map(|items| {
+            items
+                .iter()
+                .filter(|item| item.get("type").and_then(|kind| kind.as_str()) == Some("message"))
+                .filter_map(|item| item.get("content").and_then(|content| content.as_array()))
+                .flatten()
+                .filter(|block| {
+                    block.get("type").and_then(|kind| kind.as_str()) == Some("output_text")
+                })
+                .filter_map(|block| block.get("text").and_then(|text| text.as_str()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Test an Anthropic upstream.
+async fn test_anthropic(
+    upstream: &upstream_llms::Model,
+    model: &str,
+    prompt: &str,
+) -> std::result::Result<String, String> {
+    let value = send_test_request(
+        upstream,
+        Endpoint::AnthropicMessages,
+        &serde_json::json!({
+            "model": model,
+            "max_tokens": TEST_MAX_TOKENS,
+            "messages": [{"role": "user", "content": prompt}],
+        }),
+        &[("anthropic-version", ANTHROPIC_VERSION)],
+    )
+    .await?;
     Ok(message_text(&value))
 }
 
@@ -379,8 +479,11 @@ fn message_text(value: &serde_json::Value) -> String {
 mod tests {
     use sea_orm::sea_query::{Alias, PostgresQueryBuilder, Query};
 
-    use super::{UpstreamLlmTestResult, endpoint_condition, message_text, summarize_failures};
-    use crate::core::entity::upstream_llms::Endpoint;
+    use super::{
+        UpstreamLlmTestResult, chat_text, endpoint_condition, message_text, responses_text,
+        summarize_failures, test_url, validate_bases,
+    };
+    use crate::core::entity::upstream_llms::{self, Endpoint, Endpoints};
 
     #[test]
     fn endpoint_condition_uses_postgres_placeholders() {
@@ -453,5 +556,76 @@ mod tests {
         });
         assert_eq!(message_text(&value), "ab");
         assert_eq!(message_text(&serde_json::json!({})), "");
+    }
+
+    #[test]
+    fn self_test_uses_the_base_and_path_of_each_endpoint() {
+        let upstream = upstream_llms::Model {
+            openai_base: "https://openai.example/v1".to_owned(),
+            anthropic_base: "https://anthropic.example".to_owned(),
+            ..Default::default()
+        };
+        assert_eq!(
+            test_url(&upstream, Endpoint::OpenAiChatCompletions),
+            "https://openai.example/v1/chat/completions"
+        );
+        assert_eq!(
+            test_url(&upstream, Endpoint::OpenAiResponses),
+            "https://openai.example/v1/responses"
+        );
+        assert_eq!(
+            test_url(&upstream, Endpoint::AnthropicMessages),
+            "https://anthropic.example/messages"
+        );
+    }
+
+    #[test]
+    fn extracts_chat_completion_text() {
+        let value = serde_json::json!({
+            "choices": [{"message": {"role": "assistant", "content": "LLM_TEST_OK"}}],
+        });
+        assert_eq!(chat_text(&value), "LLM_TEST_OK");
+        assert_eq!(chat_text(&serde_json::json!({})), "");
+    }
+
+    #[test]
+    fn joins_responses_output_text_blocks() {
+        let value = serde_json::json!({
+            "output": [
+                {"type": "reasoning", "content": [{"type": "output_text", "text": "skip"}]},
+                {
+                    "type": "message",
+                    "content": [
+                        {"type": "output_text", "text": "LLM_"},
+                        {"type": "output_text", "text": "TEST_OK"},
+                    ],
+                },
+            ],
+        });
+        assert_eq!(responses_text(&value), "LLM_TEST_OK");
+        assert_eq!(
+            responses_text(&serde_json::json!({"output_text": "direct"})),
+            "direct"
+        );
+        assert_eq!(responses_text(&serde_json::json!({})), "");
+    }
+
+    #[test]
+    fn validates_bases_against_declared_endpoints() {
+        let openai = Endpoints(vec![
+            Endpoint::OpenAiChatCompletions,
+            Endpoint::OpenAiResponses,
+        ]);
+        assert!(validate_bases(&openai, "https://openai", "").is_ok());
+        assert!(validate_bases(&openai, "", "https://anthropic").is_err());
+        assert!(validate_bases(&openai, " ", "https://anthropic").is_err());
+
+        let anthropic = Endpoints(vec![Endpoint::AnthropicMessages]);
+        assert!(validate_bases(&anthropic, "", "https://anthropic").is_ok());
+        assert!(validate_bases(&anthropic, "https://openai", "").is_err());
+
+        let mixed = Endpoints(vec![Endpoint::OpenAiResponses, Endpoint::AnthropicMessages]);
+        assert!(validate_bases(&mixed, "https://openai", "https://anthropic").is_ok());
+        assert!(validate_bases(&mixed, "https://openai", " ").is_err());
     }
 }

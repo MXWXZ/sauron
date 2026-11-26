@@ -58,7 +58,11 @@ pub(super) fn policy_version(policy: &router_policies::Model) -> String {
     let mut hasher = Sha256::new();
     hasher.update(policy.priority.to_le_bytes());
     hasher.update([u8::from(policy.enable)]);
-    for value in [&policy.condition, &policy.policy] {
+    for value in [
+        policy.condition.as_str(),
+        policy.policy.as_str(),
+        policy.conversion.as_str(),
+    ] {
         hasher.update((value.len() as u64).to_le_bytes());
         hasher.update(value.as_bytes());
     }
@@ -144,7 +148,7 @@ pub(super) async fn delete(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::entity::router_policies;
+    use crate::core::entity::router_policies::{self, ConversionMode};
 
     fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
         let mut headers = HeaderMap::new();
@@ -263,6 +267,9 @@ mod tests {
         assert_ne!(version, policy_version(&changed));
         changed = policy.clone();
         changed.enable = false;
+        assert_ne!(version, policy_version(&changed));
+        changed = policy.clone();
+        changed.conversion = ConversionMode::Never;
         assert_ne!(version, policy_version(&changed));
     }
 }

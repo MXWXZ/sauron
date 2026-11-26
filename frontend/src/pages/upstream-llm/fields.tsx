@@ -38,6 +38,7 @@ import {
   ENDPOINTS,
   MAX_BASE_URL_LENGTH,
   MAX_NAME_LENGTH,
+  endpointProvider,
   type UpstreamLlmCreateInput,
   type UpstreamLlmData,
   type UpstreamLlmEndpoint,
@@ -63,7 +64,10 @@ export type UpstreamLlmDraft = {
   /** Set when the user edits the badge box; a background detail refetch
    *  replaces the schema object and must not count as a user change. */
   modelSchemaDirty: boolean
-  baseUrl: string
+  /** Base URL of the OpenAI-compatible endpoints. */
+  openaiBase: string
+  /** Base URL of the Anthropic `messages` endpoint. */
+  anthropicBase: string
   apiKey: string
   /** Idle timeout, in seconds, as entered. */
   idleTimeout: string
@@ -88,7 +92,8 @@ export const DEFAULT_MAX_COOLDOWN = 600
 /** Create-form default for the concurrency cap (unlimited). */
 export const DEFAULT_MAX_CONCURRENCY = 0
 /** Shared content sizing for the create and edit dialogs. */
-export const UPSTREAM_LLM_DIALOG_CLASS = "sm:max-w-2xl"
+export const UPSTREAM_LLM_DIALOG_CLASS =
+  "sm:max-w-2xl [--form-row-label-width:9rem]"
 
 /** Parse a duration in seconds; a positive signed 32-bit integer, or `null`. */
 function parseSeconds(value: string) {
@@ -105,11 +110,16 @@ function parseDraft(draft: UpstreamLlmDraft) {
     draft.maxConcurrency === ""
       ? 0
       : parseNonNegativeInt(draft.maxConcurrency, MAX_INT32)
+  const needsOpenAI = draft.endpoints.some(
+    (endpoint) => endpointProvider(endpoint) === "openai"
+  )
+  const needsAnthropic = draft.endpoints.includes("anthropic.messages")
   if (
     draft.name === "" ||
     draft.endpoints.length === 0 ||
     Object.keys(draft.modelSchema).length === 0 ||
-    draft.baseUrl === "" ||
+    (needsOpenAI && draft.openaiBase.trim() === "") ||
+    (needsAnthropic && draft.anthropicBase.trim() === "") ||
     idleTimeout === null ||
     timeout === null ||
     maxRetry === null ||
@@ -130,7 +140,8 @@ export function cloneDraft(llm: UpstreamLlmData): UpstreamLlmDraft {
     endpoints: [...llm.endpoints],
     modelSchema: llm.model_schema,
     modelSchemaDirty: false,
-    baseUrl: llm.base_url,
+    openaiBase: llm.openai_base,
+    anthropicBase: llm.anthropic_base,
     apiKey: llm.api_key,
     idleTimeout: String(llm.idle_timeout),
     timeout: String(llm.timeout),
@@ -158,7 +169,8 @@ export function draftToCreateInput(
     name: draft.name,
     endpoints: draft.endpoints,
     model_schema: draft.modelSchema,
-    base_url: draft.baseUrl,
+    openai_base: draft.openaiBase,
+    anthropic_base: draft.anthropicBase,
     api_key: draft.apiKey,
     idle_timeout: parsed.idleTimeout,
     timeout: parsed.timeout,
@@ -204,9 +216,6 @@ export function draftToUpdateInput(
   if (draft.modelSchemaDirty) {
     input.model_schema = draft.modelSchema
   }
-  if (draft.baseUrl !== llm.base_url) {
-    input.base_url = draft.baseUrl
-  }
   if (draft.apiKey !== llm.api_key) {
     input.api_key = draft.apiKey
   }
@@ -231,7 +240,18 @@ export function draftToUpdateInput(
   if (!sameQuota(draft.quota, llm.quota)) {
     input.quota = quotaDraftToApi(draft.quota)
   }
-  return Object.keys(input).length > 0 ? input : null
+  if (
+    Object.keys(input).length === 0 &&
+    draft.openaiBase === llm.openai_base &&
+    draft.anthropicBase === llm.anthropic_base
+  ) {
+    return null
+  }
+  // Whenever anything is submitted, send both bases so the backend validates
+  // the merged state; an unused base is submitted as "".
+  input.openai_base = draft.openaiBase
+  input.anthropic_base = draft.anthropicBase
+  return input
 }
 
 /** Integer input with a unit suffix and a help hint. */
@@ -357,11 +377,23 @@ export function UpstreamLlmFields({
   const id = useId()
   const [showApiKey, setShowApiKey] = useState(false)
   // A dialog-local override of the derived Model URL; never submitted.
-  // Editing the base URL clears it, so the URL follows the base again.
+  // Editing either base clears it, so the URL follows the bases again.
   const [modelsUrlOverride, setModelsUrlOverride] = useState<string | null>(
     null
   )
-  const modelsUrl = modelsUrlOverride ?? modelsEndpointUrl(draft.baseUrl)
+  const needsOpenAI = draft.endpoints.some(
+    (endpoint) => endpointProvider(endpoint) === "openai"
+  )
+  const needsAnthropic = draft.endpoints.includes("anthropic.messages")
+  // Derive the model-list URL from the base of the selected protocol; a mixed
+  // upstream uses the OpenAI base, and an empty endpoint list falls back to
+  // whichever base is filled in.
+  const modelBase = needsOpenAI
+    ? draft.openaiBase
+    : needsAnthropic
+      ? draft.anthropicBase
+      : draft.openaiBase || draft.anthropicBase
+  const modelsUrl = modelsUrlOverride ?? modelsEndpointUrl(modelBase)
   const currency = useBillingCurrency()
   const pricingValid = useMemo(
     () => pricingDraftValid(draft.pricing),
@@ -410,17 +442,43 @@ export function UpstreamLlmFields({
             onChange={(endpoints) => onChange({ endpoints })}
           />
           <FormRow
-            htmlFor={`${id}-base-url`}
-            label={<Trans>Base URL</Trans>}
-            required
+            htmlFor={`${id}-openai-base`}
+            label={<Trans>OpenAI Base</Trans>}
+            required={needsOpenAI}
+            hint={{
+              label: t`OpenAI Base`,
+              content: <Trans>Used for chat/completions and responses.</Trans>,
+            }}
           >
             <Input
-              id={`${id}-base-url`}
+              id={`${id}-openai-base`}
               maxLength={MAX_BASE_URL_LENGTH}
-              aria-required
-              value={draft.baseUrl}
+              placeholder="https://api.openai.com/v1"
+              aria-required={needsOpenAI}
+              value={draft.openaiBase}
               onChange={(e) => {
-                onChange({ baseUrl: e.target.value })
+                onChange({ openaiBase: e.target.value })
+                setModelsUrlOverride(null)
+              }}
+            />
+          </FormRow>
+          <FormRow
+            htmlFor={`${id}-anthropic-base`}
+            label={<Trans>Anthropic Base</Trans>}
+            required={needsAnthropic}
+            hint={{
+              label: t`Anthropic Base`,
+              content: <Trans>Used for messages.</Trans>,
+            }}
+          >
+            <Input
+              id={`${id}-anthropic-base`}
+              maxLength={MAX_BASE_URL_LENGTH}
+              placeholder="https://api.anthropic.com"
+              aria-required={needsAnthropic}
+              value={draft.anthropicBase}
+              onChange={(e) => {
+                onChange({ anthropicBase: e.target.value })
                 setModelsUrlOverride(null)
               }}
             />

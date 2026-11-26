@@ -472,7 +472,7 @@ export function UpstreamLlmsPage() {
                 sort={sort}
                 onSort={cycleSort}
               />
-              <TableHead className="w-36">
+              <TableHead className="w-44">
                 <Trans>Actions</Trans>
               </TableHead>
             </TableRow>

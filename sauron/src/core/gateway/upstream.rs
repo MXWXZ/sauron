@@ -25,6 +25,7 @@ use actix_cloud::{
 };
 use actix_cloud_extra::HyUuid;
 use futures_util::{Stream, StreamExt as _, stream};
+use nazgul::{ConversionOptions, Direction, Loss, StreamConverter};
 use sea_orm::{DatabaseConnection, prelude::Decimal};
 use serde_json::Value;
 
@@ -32,13 +33,13 @@ use crate::{
     api::Sauron,
     core::{
         billing,
-        conversion::Conversion,
+        conversion::{self, Conversion},
         entity::{
             billing::{Pricing, VirtualKeyQuota},
             upstream_llms::{self, Endpoint, Provider},
         },
         gateway::{
-            error::{GatewayError, error_protocol},
+            error::{GatewayError, sse_error_event},
             logging::RequestLogContext,
             session::{self, SessionRoute},
         },
@@ -89,11 +90,57 @@ pub(super) enum ForwardOutcome {
     /// The upstream returned a success response whose body is streamed to the
     /// client; the log is completed when the body ends.
     Streaming(HttpResponse),
-    /// The upstream returned a non-success response; `error` carries its body.
+    /// The upstream returned a non-success response; `error` carries its raw
+    /// body.
     Failure {
         response: HttpResponse,
         error: String,
     },
+}
+
+/// Error of a failed forwarding attempt.
+pub(super) struct ForwardError {
+    pub error: GatewayError,
+    /// Whether the upstream was contacted; uncounted failures (input
+    /// conversion) must not touch the breaker or `last_error`.
+    pub counted: bool,
+}
+
+impl ForwardError {
+    /// Failure after the upstream was contacted; counted towards the breaker.
+    fn counted(error: GatewayError) -> Self {
+        Self {
+            error,
+            counted: true,
+        }
+    }
+
+    /// Failure before the upstream was contacted.
+    fn uncounted(error: GatewayError) -> Self {
+        Self {
+            error,
+            counted: false,
+        }
+    }
+
+    /// Transport failure while talking to the upstream.
+    fn upstream(err: &dyn std::error::Error) -> Self {
+        Self::counted(GatewayError::Upstream(error_chain(err)))
+    }
+
+    /// Protocol conversion failure before the upstream was contacted.
+    fn conversion(err: impl std::fmt::Display) -> Self {
+        Self::uncounted(GatewayError::InvalidRequest(format!(
+            "protocol conversion failed: {err}"
+        )))
+    }
+
+    /// Protocol conversion failure after the upstream responded.
+    fn output_conversion(err: impl std::fmt::Display) -> Self {
+        Self::counted(GatewayError::Upstream(format!(
+            "protocol conversion failed: {err}"
+        )))
+    }
 }
 
 /// Token usage and stop reason of a provider response.
@@ -142,11 +189,37 @@ impl MessageUsage {
         );
     }
 
+    /// Apply an OpenAI Responses `usage` object.
+    fn apply_openai_responses_usage(&mut self, usage: &Value) {
+        update_token(&mut self.input_tokens, usage.get("input_tokens"));
+        update_token(&mut self.output_tokens, usage.get("output_tokens"));
+        update_token(
+            &mut self.cached_tokens,
+            usage
+                .get("input_tokens_details")
+                .and_then(|details| details.get("cached_tokens")),
+        );
+    }
+
+    /// Apply the usage and status of an OpenAI Responses response object.
+    fn apply_openai_responses_response(&mut self, response: &Value) {
+        if let Some(usage) = response.get("usage") {
+            self.apply_openai_responses_usage(usage);
+        }
+        if let Some(reason) = response
+            .pointer("/incomplete_details/reason")
+            .and_then(Value::as_str)
+            .or_else(|| response.get("status").and_then(Value::as_str))
+        {
+            self.stop_reason = Some(reason.to_owned());
+        }
+    }
+
     /// Extract usage and stop reason from a non-streaming response.
-    fn from_message(provider: Provider, value: &Value) -> Self {
+    fn from_message(endpoint: Endpoint, value: &Value) -> Self {
         let mut usage = Self::default();
-        match provider {
-            Provider::Anthropic => {
+        match endpoint {
+            Endpoint::AnthropicMessages => {
                 if let Some(object) = value.get("usage") {
                     usage.apply_anthropic_usage(object);
                 }
@@ -155,7 +228,8 @@ impl MessageUsage {
                     .and_then(Value::as_str)
                     .map(str::to_owned);
             }
-            Provider::OpenAI => usage.apply_openai_chunk(value),
+            Endpoint::OpenAiChatCompletions => usage.apply_openai_chunk(value),
+            Endpoint::OpenAiResponses => usage.apply_openai_responses_response(value),
         }
         usage
     }
@@ -229,15 +303,15 @@ impl MessageUsage {
 /// Incremental parser of provider SSE usage events.
 struct UsageParser {
     buffer: Vec<u8>,
-    provider: Provider,
+    endpoint: Endpoint,
     usage: MessageUsage,
 }
 
 impl UsageParser {
-    fn new(provider: Provider) -> Self {
+    fn new(endpoint: Endpoint) -> Self {
         Self {
             buffer: Vec::new(),
-            provider,
+            endpoint,
             usage: MessageUsage::default(),
         }
     }
@@ -246,12 +320,12 @@ impl UsageParser {
     fn feed(&mut self, chunk: &[u8]) {
         let Self {
             buffer,
-            provider,
+            endpoint,
             usage,
         } = self;
         buffer.extend_from_slice(chunk);
         take_complete_events(buffer, |event| {
-            process_usage(*provider, usage, event);
+            process_usage(*endpoint, usage, event);
         });
     }
 
@@ -262,11 +336,14 @@ impl UsageParser {
 }
 
 /// Parse one complete SSE event into `usage`.
-fn process_usage(provider: Provider, usage: &mut MessageUsage, event: &[u8]) {
-    let event = String::from_utf8_lossy(event);
-    match provider {
-        Provider::Anthropic => process_anthropic_usage(usage, &event),
-        Provider::OpenAI => process_openai_usage(usage, &event),
+fn process_usage(endpoint: Endpoint, usage: &mut MessageUsage, event: &[u8]) {
+    let Ok(event) = std::str::from_utf8(event) else {
+        return;
+    };
+    match endpoint {
+        Endpoint::AnthropicMessages => process_anthropic_usage(usage, event),
+        Endpoint::OpenAiChatCompletions => process_openai_usage(usage, event),
+        Endpoint::OpenAiResponses => process_openai_responses_usage(usage, event),
     }
 }
 
@@ -310,6 +387,26 @@ fn process_openai_usage(usage: &mut MessageUsage, event: &str) {
     }
 }
 
+/// Parse OpenAI Responses SSE events for the terminal `response` snapshot.
+fn process_openai_responses_usage(usage: &mut MessageUsage, event: &str) {
+    for line in event.lines() {
+        let Some(data) = line.strip_prefix("data:") else {
+            continue;
+        };
+        let data = data.trim();
+        if data.is_empty() || !data.contains("\"usage\"") {
+            continue;
+        }
+        let Ok(value) = serde_json::from_str::<Value>(data) else {
+            continue;
+        };
+        let Some(response) = value.get("response") else {
+            continue;
+        };
+        usage.apply_openai_responses_response(response);
+    }
+}
+
 /// Whether an OpenAI chunk may carry usage or a non-null finish reason.
 ///
 /// Most content chunks contain only null values for both fields, so this
@@ -349,15 +446,18 @@ fn event_boundary(buffer: &[u8]) -> Option<(usize, usize)> {
     })
 }
 
+/// Anthropic API version used when the client did not provide one.
+pub(crate) const ANTHROPIC_VERSION: &str = "2023-06-01";
+
 /// Forward `request` to its upstream and return the upstream outcome.
 ///
 /// Routing chooses the upstream endpoint through [`crate::core::conversion`];
-/// identity conversion is used until nazgul is wired in.
+/// only non-native conversions pass through nazgul.
 pub(super) async fn forward(
     sauron: &Sauron,
     global: &GlobalState,
     request: ForwardRequest<'_>,
-) -> Result<ForwardOutcome, GatewayError> {
+) -> Result<ForwardOutcome, ForwardError> {
     forward_http(sauron, global, request).await
 }
 
@@ -371,11 +471,11 @@ async fn forward_http(
     sauron: &Sauron,
     global: &GlobalState,
     request: ForwardRequest<'_>,
-) -> Result<ForwardOutcome, GatewayError> {
+) -> Result<ForwardOutcome, ForwardError> {
     let ForwardRequest {
         upstream,
         model,
-        mut payload,
+        payload,
         conversion,
         headers,
         stream,
@@ -386,10 +486,24 @@ async fn forward_http(
         session,
     } = request;
     let upstream_endpoint = conversion.upstream;
+    let stream_usage = conversion::stream_usage(&payload, conversion.request);
+    let options = conversion::options(stream_usage);
+    let (payload, hide_usage) = if conversion.is_native() {
+        let mut payload = payload;
+        let hide_usage = prepare_payload(upstream_endpoint, &mut payload, stream);
+        (payload_bytes(payload, model), hide_usage)
+    } else {
+        let mut payload = payload;
+        // Rewrite the model before conversion; nazgul preserves it across
+        // formats, and its Chat encoder already forces stream usage.
+        payload["model"] = Value::String(model.to_owned());
+        let (body, losses) =
+            convert_input(payload, conversion, &options).map_err(ForwardError::conversion)?;
+        log.add_losses(losses);
+        (body.into_bytes(), false)
+    };
     let client = upstream_client(upstream.idle_timeout, upstream.timeout)
-        .map_err(|err| GatewayError::Upstream(error_chain(&err)))?;
-    let hide_usage = prepare_payload(upstream_endpoint, &mut payload, stream);
-    let payload = payload_bytes(payload, model);
+        .map_err(|err| ForwardError::upstream(&err))?;
     let payload_len = payload.len();
     let (sent_tx, sent_rx) = oneshot::channel();
     let body = reqwest::Body::wrap_stream(stream::once({
@@ -407,7 +521,10 @@ async fn forward_http(
         }
     }));
     let mut request = client
-        .post(endpoint_url(&upstream.base_url, upstream_endpoint.path()))
+        .post(endpoint_url(
+            upstream.base_url(upstream_endpoint),
+            upstream_endpoint,
+        ))
         .header(reqwest::header::CONTENT_TYPE, "application/json")
         .header(reqwest::header::CONTENT_LENGTH, payload_len.to_string())
         .header(
@@ -415,10 +532,20 @@ async fn forward_http(
             format!("Bearer {}", upstream.api_key),
         )
         .body(body);
+    if !conversion.is_native() {
+        // Keep the body uncompressed so nazgul can decode it and the response
+        // can drop `content-encoding`.
+        request = request.header(reqwest::header::ACCEPT_ENCODING, "identity");
+    }
     for name in forward_headers(upstream_endpoint.provider()) {
         if let Some(value) = headers.get(*name) {
             request = request.header(*name, value);
         }
+    }
+    if upstream_endpoint.provider() == Provider::Anthropic
+        && !headers.contains_key("anthropic-version")
+    {
+        request = request.header("anthropic-version", ANTHROPIC_VERSION);
     }
     let send = request.send().await;
     // The request body records and persists `sent` as soon as hyper takes it
@@ -427,7 +554,7 @@ async fn forward_http(
         // The body was never polled; fall back to the response time.
         mark_sent(sauron, global, log).await;
     }
-    let mut response = send.map_err(|err| GatewayError::Upstream(error_chain(&err)))?;
+    let mut response = send.map_err(|err| ForwardError::upstream(&err))?;
 
     let status = StatusCode::from_u16(response.status().as_u16())
         .expect("upstream returned an invalid status code");
@@ -436,13 +563,21 @@ async fn forward_http(
         .get(reqwest::header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
         .is_some_and(|value| value.starts_with("text/event-stream"));
-    let mut builder = response_builder(status, response.headers());
+    let mut builder = response_builder(status, response.headers(), !conversion.is_native());
     if !status.is_success() {
         let body = response
             .bytes()
             .await
-            .map_err(|err| GatewayError::Upstream(error_chain(&err)))?;
+            .map_err(|err| ForwardError::upstream(&err))?;
         let error = String::from_utf8_lossy(&body).into_owned();
+        let body = match convert_error_body(&body, conversion, &options) {
+            Some((converted, converted_losses)) => {
+                builder.insert_header((header::CONTENT_TYPE, "application/json"));
+                log.add_losses(converted_losses);
+                converted
+            }
+            None => body,
+        };
         log.body_response(&body).await;
         return Ok(ForwardOutcome::Failure {
             response: builder.body(body),
@@ -453,7 +588,7 @@ async fn forward_http(
     let Some(first) = response
         .chunk()
         .await
-        .map_err(|err| GatewayError::Upstream(error_chain(&err)))?
+        .map_err(|err| ForwardError::upstream(&err))?
     else {
         return Ok(ForwardOutcome::Success {
             response: builder.body(Bytes::new()),
@@ -462,7 +597,20 @@ async fn forward_http(
     };
     mark_outputting(sauron, global, log).await;
 
-    if stream {
+    if stream && (sse || conversion.is_native()) {
+        let converter = if sse && !conversion.is_native() {
+            Some(
+                StreamConverter::new(
+                    Direction::Output,
+                    conversion.upstream.into(),
+                    conversion.request.into(),
+                    options,
+                )
+                .map_err(ForwardError::output_conversion)?,
+            )
+        } else {
+            None
+        };
         let first = stream::once(async move { Ok::<_, reqwest::Error>(first) });
         let stream = first.chain(response.bytes_stream());
         let stream = CompletionStream::new(
@@ -471,6 +619,7 @@ async fn forward_http(
             sse,
             conversion,
             hide_usage,
+            converter,
             StreamCompletion {
                 session,
                 upstream: upstream.clone(),
@@ -483,7 +632,7 @@ async fn forward_http(
                 vkey_quota: vkey_quota.clone(),
             },
         );
-        // Log the bytes actually sent to the client, after protocol filtering.
+        // Log the bytes actually sent to the client, after protocol conversion.
         let body_log = log.body_handle();
         let stream = stream.then(move |item| {
             let body_log = body_log.clone();
@@ -500,7 +649,7 @@ async fn forward_http(
     let rest = response
         .bytes()
         .await
-        .map_err(|err| GatewayError::Upstream(error_chain(&err)))?;
+        .map_err(|err| ForwardError::upstream(&err))?;
     let body = if rest.is_empty() {
         first
     } else {
@@ -510,13 +659,100 @@ async fn forward_http(
         Bytes::from(body)
     };
     let usage = serde_json::from_slice::<Value>(&body)
-        .map(|value| MessageUsage::from_message(upstream_endpoint.provider(), &value))
+        .map(|value| MessageUsage::from_message(upstream_endpoint, &value))
         .unwrap_or_default();
+    let (body, response_losses, is_stream) =
+        convert_output(body, conversion, &options).map_err(ForwardError::output_conversion)?;
+    if !conversion.is_native() {
+        builder.insert_header((
+            header::CONTENT_TYPE,
+            if is_stream {
+                "text/event-stream"
+            } else {
+                "application/json"
+            },
+        ));
+    }
+    log.add_losses(response_losses);
     log.body_response(&body).await;
     Ok(ForwardOutcome::Success {
         response: builder.body(body),
         usage,
     })
+}
+
+/// Convert a client request body to the upstream protocol.
+///
+/// Only called for non-native conversions; the caller has already rewritten
+/// `model`, which nazgul preserves across formats.
+fn convert_input(
+    payload: Value,
+    conversion: Conversion,
+    options: &ConversionOptions,
+) -> Result<(String, Vec<Loss>), String> {
+    let body = serde_json::to_string(&payload).map_err(|err| err.to_string())?;
+    let output = nazgul::convert_with_options(
+        Direction::Input,
+        conversion.request.into(),
+        conversion.upstream.into(),
+        &body,
+        options,
+    )
+    .map_err(|err| err.to_string())?;
+    Ok((output.body, output.losses))
+}
+
+/// Convert an upstream body from `conversion.upstream` to the client protocol.
+fn convert_body(
+    body: &str,
+    conversion: Conversion,
+    options: &ConversionOptions,
+) -> Result<(Bytes, Vec<Loss>, bool), String> {
+    let output = nazgul::convert_with_options(
+        Direction::Output,
+        conversion.upstream.into(),
+        conversion.request.into(),
+        body,
+        options,
+    )
+    .map_err(|err| err.to_string())?;
+    Ok((Bytes::from(output.body), output.losses, output.is_stream))
+}
+
+/// Convert an upstream response body to the client protocol.
+///
+/// Returns the converted body, its losses and whether it is an SSE stream.
+fn convert_output(
+    body: Bytes,
+    conversion: Conversion,
+    options: &ConversionOptions,
+) -> Result<(Bytes, Vec<Loss>, bool), String> {
+    if conversion.is_native() || body.is_empty() {
+        return Ok((body, Vec::new(), false));
+    }
+    let body =
+        std::str::from_utf8(&body).map_err(|_| "response body is not valid UTF-8".to_owned())?;
+    convert_body(body, conversion, options)
+}
+
+/// Convert a non-success upstream body, keeping the raw body when it is not a
+/// recognizable JSON error.
+fn convert_error_body(
+    body: &[u8],
+    conversion: Conversion,
+    options: &ConversionOptions,
+) -> Option<(Bytes, Vec<Loss>)> {
+    if conversion.is_native() || body.is_empty() {
+        return None;
+    }
+    let body = std::str::from_utf8(body).ok()?;
+    let trimmed = body.trim_start();
+    if !(trimmed.starts_with('{') || trimmed.starts_with('[')) {
+        return None;
+    }
+    convert_body(body, conversion, options)
+        .ok()
+        .map(|(body, losses, _)| (body, losses))
 }
 
 /// Stream forwarding the upstream body that completes `log` when it ends.
@@ -537,6 +773,8 @@ struct CompletionStream<S> {
     count_failure: bool,
     error: Option<String>,
     usage: UsageParser,
+    /// Protocol converter for non-native streams; `None` for native streams.
+    converter: Option<StreamConverter>,
     filter: Option<UsageEventFilter>,
     pending: VecDeque<Bytes>,
     completion: StreamCompletion,
@@ -566,6 +804,7 @@ impl<S> CompletionStream<S> {
         sse: bool,
         conversion: Conversion,
         hide_usage: bool,
+        converter: Option<StreamConverter>,
         completion: StreamCompletion,
     ) -> Self {
         completion.log.defer_completion();
@@ -578,11 +817,23 @@ impl<S> CompletionStream<S> {
             conversion,
             count_failure: false,
             error: None,
-            usage: UsageParser::new(conversion.upstream.provider()),
-            filter: (sse && hide_usage).then(UsageEventFilter::new),
+            usage: UsageParser::new(conversion.upstream),
+            converter,
+            // The forced usage chunk is only meaningful for native Chat streams;
+            // a converter needs the raw chunk to map usage to the target protocol.
+            filter: (sse && hide_usage && conversion.is_native()).then(UsageEventFilter::new),
             pending: VecDeque::new(),
             completion,
         }
+    }
+
+    /// Record a conversion failure and return the client-protocol error event.
+    fn conversion_error(&mut self, err: impl std::fmt::Display) -> Bytes {
+        let message = format!("protocol conversion failed: {err}");
+        self.error = Some(message.clone());
+        self.count_failure = true;
+        self.upstream_done = true;
+        sse_error_event(self.conversion.request, &message)
     }
 
     fn complete(&mut self) {
@@ -590,6 +841,9 @@ impl<S> CompletionStream<S> {
             return;
         }
         self.done = true;
+        if let Some(converter) = self.converter.as_mut() {
+            self.completion.log.add_losses(converter.take_losses());
+        }
         let status_code = self.status_code;
         let count_failure = self.count_failure;
         let error = self.error.take();
@@ -651,7 +905,7 @@ impl<S> CompletionStream<S> {
                     CompletedLog {
                         status_code: Some(status_code),
                         error,
-                        // Populated once nazgul conversion is wired in.
+                        // Filled from the request log context on completion.
                         losses: None,
                         stop_reason: usage.stop_reason,
                         input_tokens: usage.input_tokens,
@@ -715,6 +969,22 @@ where
                     if this.sse {
                         this.usage.feed(&chunk);
                     }
+                    if let Some(converter) = this.converter.as_mut() {
+                        match converter.push(&chunk) {
+                            Ok(output) => {
+                                if output.is_empty() {
+                                    // The converter buffered a partial source
+                                    // event; poll for more data.
+                                    continue;
+                                }
+                                return Poll::Ready(Some(Ok(Bytes::from(output))));
+                            }
+                            Err(err) => {
+                                let event = this.conversion_error(err);
+                                return Poll::Ready(Some(Ok(event)));
+                            }
+                        }
+                    }
                     if let Some(filter) = this.filter.as_mut() {
                         filter.push(&chunk, &mut this.pending);
                         if let Some(chunk) = this.pending.pop_front() {
@@ -734,7 +1004,7 @@ where
                         // Turn the broken stream into a protocol error event
                         // so the client can tell the reply failed.
                         let message = this.error.clone().unwrap_or_default();
-                        let event = sse_error_event(this.conversion.upstream.provider(), &message);
+                        let event = sse_error_event(this.conversion.request, &message);
                         return Poll::Ready(Some(Ok(event)));
                     } else {
                         return Poll::Ready(Some(Err(err)));
@@ -742,6 +1012,19 @@ where
                 }
                 Poll::Ready(None) => {
                     this.upstream_done = true;
+                    if let Some(converter) = this.converter.as_mut() {
+                        match converter.finish() {
+                            Ok(output) => {
+                                if !output.is_empty() {
+                                    this.pending.push_back(Bytes::from(output));
+                                }
+                            }
+                            Err(err) => {
+                                let event = this.conversion_error(err);
+                                this.pending.push_back(event);
+                            }
+                        }
+                    }
                     if let Some(filter) = this.filter.as_mut() {
                         filter.finish(&mut this.pending);
                     }
@@ -887,7 +1170,10 @@ fn forward_headers(provider: Provider) -> &'static [&'static str] {
 /// Returns whether the gateway added the option on the client's behalf; the
 /// streaming response then hides the extra usage again.
 fn prepare_payload(endpoint: Endpoint, payload: &mut Value, stream: bool) -> bool {
-    if endpoint != Endpoint::OpenAiChatCompletions || !stream {
+    if endpoint != Endpoint::OpenAiChatCompletions
+        || !stream
+        || conversion::include_usage_requested(payload)
+    {
         return false;
     }
     let Some(object) = payload.as_object_mut() else {
@@ -902,9 +1188,6 @@ fn prepare_payload(endpoint: Endpoint, payload: &mut Value, stream: bool) -> boo
             true
         }
         Some(Value::Object(options)) => {
-            if options.get("include_usage").and_then(Value::as_bool) == Some(true) {
-                return false;
-            }
             options.insert("include_usage".to_owned(), Value::Bool(true));
             true
         }
@@ -912,31 +1195,12 @@ fn prepare_payload(endpoint: Endpoint, payload: &mut Value, stream: bool) -> boo
     }
 }
 
-/// Build the SSE error event of `provider` for `message`.
-fn sse_error_event(provider: Provider, message: &str) -> Bytes {
-    let body = error_protocol(provider).body(&GatewayError::Upstream(message.to_owned()));
-    let prefix: &[u8] = match provider {
-        Provider::Anthropic => b"event: error\ndata: ",
-        Provider::OpenAI => b"data: ",
-    };
-    let mut event = Vec::with_capacity(prefix.len() + body.len() + 2);
-    event.extend_from_slice(prefix);
-    event.extend_from_slice(&body);
-    event.extend_from_slice(b"\n\n");
-    Bytes::from(event)
-}
-
-/// URL of the Messages endpoint of `base_url`.
-pub(crate) fn messages_url(base_url: &str) -> String {
-    endpoint_url(base_url, Endpoint::AnthropicMessages.path())
-}
-
 /// URL of `endpoint` under `base_url`.
 ///
 /// The base URL is only normalized by trimming trailing `/`; whether the API
 /// prefix (`/v1`) is part of it is up to the configured upstream.
-fn endpoint_url(base_url: &str, endpoint: &str) -> String {
-    format!("{}/{}", base_url.trim_end_matches('/'), endpoint)
+pub(crate) fn endpoint_url(base_url: &str, endpoint: Endpoint) -> String {
+    format!("{}/{}", base_url.trim_end_matches('/'), endpoint.path())
 }
 
 /// Build an HTTP client bounded by the upstream `idle_timeout` and `timeout`.
@@ -979,13 +1243,19 @@ const SKIP_RESPONSE_HEADERS: [&str; 11] = [
 ];
 
 /// Build a response carrying the forwardable upstream headers.
+///
+/// `skip_content_encoding` is set when the body is re-serialized by a protocol
+/// conversion; the upstream encoding no longer applies.
 fn response_builder(
     status: StatusCode,
     headers: &reqwest::header::HeaderMap,
+    skip_content_encoding: bool,
 ) -> HttpResponseBuilder {
     let mut response = HttpResponse::build(status);
     for (name, value) in headers {
-        if SKIP_RESPONSE_HEADERS.contains(&name.as_str()) {
+        if SKIP_RESPONSE_HEADERS.contains(&name.as_str())
+            || (skip_content_encoding && name.as_str() == "content-encoding")
+        {
             continue;
         }
         let (Ok(name), Ok(value)) = (
@@ -1061,63 +1331,44 @@ mod tests {
         http::{StatusCode, header},
         web::Bytes,
     };
+    use serde_json::Value;
 
     use super::{
-        MessageUsage, UsageEventFilter, UsageParser, append_usage_filtered, endpoint_url,
-        error_chain, forward_headers, messages_url, payload_bytes, prepare_payload,
-        response_builder, sse_error_event,
+        Conversion, MessageUsage, UsageEventFilter, UsageParser, append_usage_filtered,
+        convert_error_body, convert_input, convert_output, endpoint_url, error_chain,
+        forward_headers, payload_bytes, prepare_payload, response_builder,
     };
-    use crate::core::entity::upstream_llms::{Endpoint, Provider};
-
-    #[test]
-    fn forwards_to_the_messages_endpoint() {
-        let cases = [
-            (
-                "https://api.anthropic.com",
-                "https://api.anthropic.com/messages",
-            ),
-            (
-                "https://api.anthropic.com/",
-                "https://api.anthropic.com/messages",
-            ),
-            (
-                "https://api.anthropic.com/v1",
-                "https://api.anthropic.com/v1/messages",
-            ),
-            (
-                "https://api.anthropic.com/v1/",
-                "https://api.anthropic.com/v1/messages",
-            ),
-            (
-                "http://localhost:8000/v1",
-                "http://localhost:8000/v1/messages",
-            ),
-        ];
-        for (base_url, expected) in cases {
-            assert_eq!(messages_url(base_url), expected, "{base_url}");
-        }
-    }
+    use crate::core::{
+        conversion,
+        entity::upstream_llms::{Endpoint, Provider},
+        gateway::error::sse_error_event,
+    };
 
     #[test]
     fn builds_upstream_endpoints() {
         let cases = [
             (
-                "chat/completions",
+                Endpoint::OpenAiChatCompletions,
                 "https://api.openai.com",
                 "https://api.openai.com/chat/completions",
             ),
             (
-                "chat/completions",
+                Endpoint::OpenAiChatCompletions,
                 "https://api.openai.com/",
                 "https://api.openai.com/chat/completions",
             ),
             (
-                "chat/completions",
+                Endpoint::OpenAiChatCompletions,
                 "https://api.openai.com/v1",
                 "https://api.openai.com/v1/chat/completions",
             ),
             (
-                "messages",
+                Endpoint::OpenAiResponses,
+                "https://api.openai.com/v1",
+                "https://api.openai.com/v1/responses",
+            ),
+            (
+                Endpoint::AnthropicMessages,
                 "https://api.anthropic.com/v1",
                 "https://api.anthropic.com/v1/messages",
             ),
@@ -1242,7 +1493,7 @@ mod tests {
                 "cache_read_input_tokens": 5,
             },
         });
-        let usage = MessageUsage::from_message(Provider::Anthropic, &value);
+        let usage = MessageUsage::from_message(Endpoint::AnthropicMessages, &value);
         assert_eq!(usage.stop_reason.as_deref(), Some("end_turn"));
         assert_eq!(usage.input_tokens, Some(12));
         assert_eq!(usage.output_tokens, Some(34));
@@ -1261,7 +1512,7 @@ mod tests {
                 "prompt_tokens_details": {"cached_tokens": 5},
             },
         });
-        let usage = MessageUsage::from_message(Provider::OpenAI, &value);
+        let usage = MessageUsage::from_message(Endpoint::OpenAiChatCompletions, &value);
         assert_eq!(usage.stop_reason.as_deref(), Some("stop"));
         assert_eq!(usage.input_tokens, Some(12));
         assert_eq!(usage.output_tokens, Some(34));
@@ -1270,7 +1521,7 @@ mod tests {
 
     #[test]
     fn parses_usage_from_stream_events() {
-        let mut parser = UsageParser::new(Provider::Anthropic);
+        let mut parser = UsageParser::new(Endpoint::AnthropicMessages);
         parser.feed(
             b"event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\
               \"usage\":{\"input_tokens\":7,\"cache_read_input_tokens\":2}}}\n\n",
@@ -1291,7 +1542,7 @@ mod tests {
 
     #[test]
     fn parses_usage_from_openai_stream_events() {
-        let mut parser = UsageParser::new(Provider::OpenAI);
+        let mut parser = UsageParser::new(Endpoint::OpenAiChatCompletions);
         // A content chunk followed by the final usage-only chunk split across
         // two feeds, then the terminator.
         parser.feed(
@@ -1312,7 +1563,7 @@ mod tests {
 
     #[test]
     fn parses_openai_finish_reason_from_a_content_chunk() {
-        let mut parser = UsageParser::new(Provider::OpenAI);
+        let mut parser = UsageParser::new(Endpoint::OpenAiChatCompletions);
         parser.feed(
             b"data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}],\
               \"usage\":null}\n\n",
@@ -1399,7 +1650,7 @@ mod tests {
             "chunked".parse().unwrap(),
         );
 
-        let response = response_builder(StatusCode::OK, &headers).body(Bytes::new());
+        let response = response_builder(StatusCode::OK, &headers, false).body(Bytes::new());
         assert!(response.headers().contains_key(header::CONTENT_TYPE));
         assert!(response.headers().contains_key("retry-after"));
         assert!(!response.headers().contains_key(header::CONTENT_LENGTH));
@@ -1408,7 +1659,7 @@ mod tests {
 
     #[test]
     fn renders_an_anthropic_sse_error_event() {
-        let event = sse_error_event(Provider::Anthropic, "boom");
+        let event = sse_error_event(Endpoint::AnthropicMessages, "boom");
         let text = std::str::from_utf8(&event).unwrap();
         let data = text
             .strip_prefix("event: error\ndata: ")
@@ -1423,7 +1674,7 @@ mod tests {
 
     #[test]
     fn renders_an_openai_sse_error_event() {
-        let event = sse_error_event(Provider::OpenAI, "boom");
+        let event = sse_error_event(Endpoint::OpenAiChatCompletions, "boom");
         let text = std::str::from_utf8(&event).unwrap();
         let data = text
             .strip_prefix("data: ")
@@ -1434,5 +1685,134 @@ mod tests {
         assert_eq!(value["error"]["type"], "api_error");
         assert_eq!(value["error"]["message"], "boom");
         assert_eq!(value["error"]["param"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn extracts_usage_from_buffered_responses_message() {
+        let value = serde_json::json!({
+            "object": "response",
+            "status": "completed",
+            "usage": {
+                "input_tokens": 12,
+                "output_tokens": 34,
+                "input_tokens_details": {"cached_tokens": 5},
+            },
+        });
+        let usage = MessageUsage::from_message(Endpoint::OpenAiResponses, &value);
+        assert_eq!(usage.stop_reason.as_deref(), Some("completed"));
+        assert_eq!(usage.input_tokens, Some(12));
+        assert_eq!(usage.output_tokens, Some(34));
+        assert_eq!(usage.cached_tokens, Some(5));
+    }
+
+    #[test]
+    fn parses_usage_from_responses_stream_events() {
+        let mut parser = UsageParser::new(Endpoint::OpenAiResponses);
+        parser.feed(
+            b"event: response.completed\ndata: {\"type\":\"response.completed\",\
+              \"response\":{\"status\":\"completed\",\"usage\":{\"input_tokens\":7,\
+              \"output_tokens\":9,\"input_tokens_details\":{\"cached_tokens\":2}}}}\n\n",
+        );
+
+        let usage = parser.take_usage();
+        assert_eq!(usage.stop_reason.as_deref(), Some("completed"));
+        assert_eq!(usage.input_tokens, Some(7));
+        assert_eq!(usage.output_tokens, Some(9));
+        assert_eq!(usage.cached_tokens, Some(2));
+    }
+
+    #[test]
+    fn renders_a_responses_sse_error_event() {
+        let event = sse_error_event(Endpoint::OpenAiResponses, "boom");
+        let text = std::str::from_utf8(&event).unwrap();
+        let data = text
+            .strip_prefix("event: error\ndata: ")
+            .unwrap()
+            .strip_suffix("\n\n")
+            .unwrap();
+        let value: serde_json::Value = serde_json::from_str(data).unwrap();
+        assert_eq!(value["type"], "error");
+        assert_eq!(value["code"], "server_error");
+        assert_eq!(value["message"], "boom");
+        assert_eq!(value["param"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn drops_content_encoding_when_converting() {
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.insert(reqwest::header::CONTENT_ENCODING, "gzip".parse().unwrap());
+        let response = response_builder(StatusCode::OK, &headers, true).body(Bytes::new());
+        assert!(!response.headers().contains_key(header::CONTENT_ENCODING));
+    }
+
+    #[test]
+    fn converts_requests_to_the_upstream_protocol() {
+        let payload = serde_json::json!({
+            "model": "m",
+            "messages": [{"role": "user", "content": "hi"}],
+        });
+        let conversion = Conversion {
+            request: Endpoint::OpenAiChatCompletions,
+            upstream: Endpoint::AnthropicMessages,
+        };
+        let options = conversion::options(nazgul::StreamUsage::Omit);
+        let (converted, losses) = convert_input(payload, conversion, &options).unwrap();
+        let converted: Value = serde_json::from_str(&converted).unwrap();
+        assert_eq!(converted["model"], "m");
+        assert!(converted["max_tokens"].is_number());
+        assert!(
+            losses
+                .iter()
+                .any(|loss| loss.kind == nazgul::LossKind::Synthesized)
+        );
+    }
+
+    #[test]
+    fn converts_buffered_responses_to_the_client_protocol() {
+        let body = serde_json::to_vec(&serde_json::json!({
+            "id": "chatcmpl-1",
+            "object": "chat.completion",
+            "created": 0,
+            "model": "m",
+            "choices": [{
+                "index": 0,
+                "message": {"role": "assistant", "content": "hi"},
+                "finish_reason": "stop",
+            }],
+            "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+        }))
+        .unwrap();
+        let conversion = Conversion {
+            request: Endpoint::AnthropicMessages,
+            upstream: Endpoint::OpenAiChatCompletions,
+        };
+        let options = conversion::options(nazgul::StreamUsage::Omit);
+        let (body, _, is_stream) = convert_output(Bytes::from(body), conversion, &options).unwrap();
+        assert!(!is_stream);
+        let value: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(value["type"], "message");
+    }
+
+    #[test]
+    fn converts_error_bodies_to_the_client_protocol() {
+        let body = br#"{"error":{"message":"bad","type":"invalid_request_error","param":null,"code":null}}"#;
+        let conversion = Conversion {
+            request: Endpoint::AnthropicMessages,
+            upstream: Endpoint::OpenAiChatCompletions,
+        };
+        let options = conversion::options(nazgul::StreamUsage::Omit);
+        let (body, _) = convert_error_body(body, conversion, &options).unwrap();
+        let value: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(value["type"], "error");
+    }
+
+    #[test]
+    fn keeps_non_json_error_bodies_raw() {
+        let conversion = Conversion {
+            request: Endpoint::AnthropicMessages,
+            upstream: Endpoint::OpenAiChatCompletions,
+        };
+        let options = conversion::options(nazgul::StreamUsage::Omit);
+        assert!(convert_error_body(b"<html>boom</html>", conversion, &options).is_none());
     }
 }

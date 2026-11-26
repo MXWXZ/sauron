@@ -4,10 +4,9 @@
 //! parsing, loss assertions, fixtures and independent wire-format validators.
 //! It is used by the protocol/spec/streaming tests.
 //!
-//! The two independent validator modules are located next to this module in
-//! `audit_spec.rs` and `audit_sdk.rs`. They are included only by their own test
-//! targets and are intentionally independent of the shared validators so they
-//! can catch mistakes in them.
+//! Two independent validator modules live alongside this module. They are
+//! included only by their own test targets and are intentionally independent of
+//! the shared validators so they can catch mistakes in them.
 //!
 //! The validators in this module are independent reference implementations of
 //! the official wire formats:

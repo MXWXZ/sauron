@@ -7,6 +7,7 @@ import type { BaseQuota, QuotaUsage } from "@/lib/quota.ts"
 /** Gateway endpoints accepted by the backend, as stable wire ids. */
 export const ENDPOINTS = [
   "openai.chat_completions",
+  "openai.responses",
   "anthropic.messages",
 ] as const
 
@@ -34,6 +35,7 @@ export function endpointProvider(
 /** Compact endpoint labels shown by endpoint badges. */
 export const ENDPOINT_LABELS: Record<UpstreamLlmEndpoint, string> = {
   "openai.chat_completions": "chat",
+  "openai.responses": "responses",
   "anthropic.messages": "messages",
 }
 
@@ -109,7 +111,12 @@ export type UpstreamLlmData = {
   name: string
   /** Gateway endpoints supported by the upstream. */
   endpoints: UpstreamLlmEndpoint[]
-  base_url: string
+  /** Base URL of the OpenAI-compatible endpoints (`chat/completions` and
+   *  `responses`); empty when no OpenAI endpoint is declared. */
+  openai_base: string
+  /** Base URL of the Anthropic-compatible `messages` endpoint; empty when
+   *  `anthropic.messages` is not declared. */
+  anthropic_base: string
   /** API key; may be empty for providers that need no credentials. */
   api_key: string
   /** Maximum idle time between two response chunks, in seconds. */
@@ -153,7 +160,10 @@ export type UpstreamLlmCreateInput = {
   name: string
   endpoints: UpstreamLlmEndpoint[]
   model_schema: ModelSchemas
-  base_url: string
+  /** Base URL for the OpenAI endpoints; required when any is declared. */
+  openai_base?: string
+  /** Base URL for the Anthropic `messages` endpoint; required when declared. */
+  anthropic_base?: string
   /** API key; may be empty for providers that need no credentials. */
   api_key: string
   /** Maximum idle time between two response chunks, in seconds. */
@@ -177,7 +187,11 @@ export type UpstreamLlmUpdateInput = {
   name?: string
   endpoints?: UpstreamLlmEndpoint[]
   model_schema?: ModelSchemas
-  base_url?: string
+  /** Base URL for the OpenAI endpoints; omitted keeps the current value. */
+  openai_base?: string
+  /** Base URL for the Anthropic `messages` endpoint; omitted keeps the
+   *  current value. */
+  anthropic_base?: string
   api_key?: string
   idle_timeout?: number
   timeout?: number

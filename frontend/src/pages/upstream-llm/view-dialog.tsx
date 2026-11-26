@@ -227,9 +227,28 @@ export function ViewUpstreamLlmDialog({
                     ))}
                   </span>
                 </DetailField>
-                <DetailField label={t`Base URL`}>
+                <DetailField label={t`OpenAI Base`}>
                   {detail ? (
-                    <span className="break-all">{detail.base_url}</span>
+                    detail.openai_base === "" ? (
+                      <span className="text-muted-foreground">
+                        <Trans>Not set</Trans>
+                      </span>
+                    ) : (
+                      <span className="break-all">{detail.openai_base}</span>
+                    )
+                  ) : (
+                    <LoadingValue />
+                  )}
+                </DetailField>
+                <DetailField label={t`Anthropic Base`}>
+                  {detail ? (
+                    detail.anthropic_base === "" ? (
+                      <span className="text-muted-foreground">
+                        <Trans>Not set</Trans>
+                      </span>
+                    ) : (
+                      <span className="break-all">{detail.anthropic_base}</span>
+                    )
                   ) : (
                     <LoadingValue />
                   )}

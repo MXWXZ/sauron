@@ -2,8 +2,8 @@
 //!
 //! Every expectation below is derived from the official OpenAI Chat
 //! Completions OpenAPI document and the official Anthropic Messages API
-//! reference. The helpers in `support/audit_spec.rs` are independent validators
-//! of the *target* wire protocol.
+//! reference. The independent validator helpers under `support` check the
+//! *target* wire protocol.
 
 #[path = "support/audit_spec.rs"]
 mod audit_spec;

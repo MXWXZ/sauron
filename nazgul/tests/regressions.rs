@@ -1,4 +1,4 @@
-//! Regression tests for defects found by the protocol, e2e and property audits.
+//! Regression tests for protocol-conversion defects.
 //!
 //! Every test here is offline and derived from a previously failing reproducer.
 
@@ -546,7 +546,7 @@ fn redacted_thinking_reports_the_block_type_loss() {
 }
 
 // ---------------------------------------------------------------------------
-// Round-2 regressions
+// Initial regression coverage
 // ---------------------------------------------------------------------------
 
 fn stream_data(output: &str) -> Vec<serde_json::Value> {
@@ -1784,7 +1784,7 @@ fn anthropic_standard_speed_maps_to_the_default_tier() {
 }
 
 // ---------------------------------------------------------------------------
-// Stream target validity and loss provenance (round 5)
+// Stream target validity and loss provenance
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -2102,7 +2102,7 @@ fn tool_result_breakpoint_moves_to_an_image_part() {
 }
 
 // ---------------------------------------------------------------------------
-// Stream replay and schema interoperability (round 5 live)
+// Stream replay and schema interoperability
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -2268,7 +2268,7 @@ fn flat_provider_error_bodies_are_converted() {
 }
 
 // ---------------------------------------------------------------------------
-// Anthropic 2026-10-21 surface and target limits (round 5 spec)
+// Anthropic 2026-10-21 surface and target limits
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -2797,7 +2797,7 @@ fn responses_terminal_only_stream_starts_target_streams() {
 }
 
 // ---------------------------------------------------------------------------
-// Round 6 property/conformance fixes
+// Property and conformance regressions
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -3147,7 +3147,7 @@ fn all_of_conflict_loss_points_at_the_source_branch() {
 }
 
 // ---------------------------------------------------------------------------
-// Round 6 live fixes
+// Provider-observed regressions
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -3266,7 +3266,7 @@ fn anthropic_schema_preserves_simple_patterns() {
 }
 
 // ---------------------------------------------------------------------------
-// Round 6 spec fixes
+// Specification regressions
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -3596,7 +3596,7 @@ fn prewarm_uses_a_non_whitespace_placeholder_and_shared_breakpoint() {
 }
 
 // ---------------------------------------------------------------------------
-// Round 7 property fixes
+// Additional property regressions
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -3748,7 +3748,7 @@ fn consecutive_mid_conversation_system_messages_stay_system() {
 }
 
 // ---------------------------------------------------------------------------
-// Round 7 spec fixes
+// Additional specification regressions
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -4150,7 +4150,7 @@ fn long_custom_tool_names_are_not_function_sanitized() {
 }
 
 // ---------------------------------------------------------------------------
-// Round 7 live e2e fixes
+// Additional provider-observed regressions
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -4282,7 +4282,7 @@ fn chat_null_audio_reports_no_loss() {
 }
 
 // ---------------------------------------------------------------------------
-// Round 8 fixes
+// Additional regressions
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -4764,7 +4764,7 @@ fn explicit_sampling_defaults_are_not_anthropic_losses() {
 }
 
 // ---------------------------------------------------------------------------
-// Round 9 fixes
+// Additional regressions
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -5982,7 +5982,7 @@ fn responses_text_events_omit_logprob_bytes() {
 }
 
 // ---------------------------------------------------------------------------
-// Round 10 fixes
+// Final regressions
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -6226,7 +6226,7 @@ fn anthropic_missing_message_stop_completes_chat_stream() {
 }
 
 // ---------------------------------------------------------------------------
-// Round 10 property fixes
+// Final property regressions
 // ---------------------------------------------------------------------------
 
 #[test]

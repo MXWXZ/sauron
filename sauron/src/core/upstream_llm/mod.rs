@@ -25,8 +25,6 @@ const MAX_URL_LEN: u64 = 2048;
 const TEST_EXPECTED: &str = "LLM_TEST_OK";
 /// Output token cap of the upstream test request.
 const TEST_MAX_TOKENS: u64 = 1024;
-/// `anthropic-version` header of the upstream test request.
-const TEST_ANTHROPIC_VERSION: &str = "2023-06-01";
 
 /// Quota cooldown fields returned to the frontend.
 #[derive(Debug, Serialize)]
@@ -46,8 +44,9 @@ impl From<upstream_limit::LimitState> for UpstreamLimitRespData {
 
 /// Upstream LLM list item returned to the frontend.
 ///
-/// Omits `base_url`, `api_key`, `model_schema` and `pricing`; only the model
-/// ids (the keys of `model_schema`) are returned, as `models`.
+/// Omits `openai_base`, `anthropic_base`, `api_key`, `model_schema` and
+/// `pricing`; only the model ids (the keys of `model_schema`) are returned, as
+/// `models`.
 #[derive(Debug, Serialize)]
 pub struct UpstreamLlmListRespData {
     pub id: HyUuid,
@@ -192,8 +191,16 @@ pub struct UpstreamLlmCreateReqData {
     /// Model schemas supported by the upstream.
     #[validate(custom(function = "crate::core::validate_model_schema"))]
     pub model_schema: ModelSchemas,
-    #[validate(length(min = 1, max = MAX_URL_LEN))]
-    pub base_url: String,
+    /// Base URL of the OpenAI-compatible endpoints (`chat/completions` and
+    /// `responses`); required when an OpenAI endpoint is declared.
+    #[serde(default)]
+    #[validate(length(max = MAX_URL_LEN))]
+    pub openai_base: String,
+    /// Base URL of the Anthropic-compatible `messages` endpoint; required when
+    /// `anthropic.messages` is declared.
+    #[serde(default)]
+    #[validate(length(max = MAX_URL_LEN))]
+    pub anthropic_base: String,
     /// API key; may be empty.
     pub api_key: String,
     /// Maximum idle time between two response chunks, in seconds.
@@ -231,8 +238,13 @@ pub struct UpstreamLlmUpdateReqData {
     /// Model schemas supported by the upstream.
     #[validate(custom(function = "crate::core::validate_model_schema"))]
     pub model_schema: Option<ModelSchemas>,
-    #[validate(length(min = 1, max = MAX_URL_LEN))]
-    pub base_url: Option<String>,
+    /// Base URL of the OpenAI-compatible endpoints (`chat/completions` and
+    /// `responses`).
+    #[validate(length(max = MAX_URL_LEN))]
+    pub openai_base: Option<String>,
+    /// Base URL of the Anthropic-compatible `messages` endpoint.
+    #[validate(length(max = MAX_URL_LEN))]
+    pub anthropic_base: Option<String>,
     /// API key; may be empty.
     pub api_key: Option<String>,
     /// Maximum idle time between two response chunks, in seconds.
@@ -275,7 +287,8 @@ mod tests {
             "name": "upstream",
             "endpoints": ["openai.chat_completions"],
             "model_schema": {"m": {"id": "m"}},
-            "base_url": "https://example.com",
+            "openai_base": "https://example.com",
+            "anthropic_base": "",
             "api_key": "",
             "idle_timeout": 1,
             "timeout": 1,

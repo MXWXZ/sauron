@@ -3,7 +3,10 @@ use actix_cloud_extra::HyUuid;
 use serde::{Deserialize, Serialize};
 use validator::Validate;
 
-use crate::core::entity::{ModelSchemas, router_policies};
+use crate::core::entity::{
+    ModelSchemas,
+    router_policies::{self, ConversionMode},
+};
 
 pub mod api;
 mod repo;
@@ -25,6 +28,8 @@ pub struct RouterPolicyListRespData {
     pub models: Vec<String>,
     pub condition: String,
     pub policy: String,
+    /// How upstream endpoints are selected and converted.
+    pub conversion: ConversionMode,
     pub enable: bool,
     /// Error of the most recent evaluation, `None` when it succeeded.
     pub last_error: Option<String>,
@@ -46,6 +51,7 @@ impl From<router_policies::Model> for RouterPolicyListRespData {
                 .collect(),
             condition: val.condition,
             policy: val.policy,
+            conversion: val.conversion,
             enable: val.enable,
             last_error: val.last_error,
             created_at: val.created_at,
@@ -92,6 +98,9 @@ pub struct RouterPolicyCreateReqData {
     /// CEL policy expression.
     #[validate(length(min = 1))]
     pub policy: String,
+    /// How upstream endpoints are selected and converted.
+    #[serde(default)]
+    pub conversion: ConversionMode,
 }
 
 /// Batch delete payload accepted by `POST /router-policies/batch-delete`.
@@ -125,5 +134,7 @@ pub struct RouterPolicyUpdateReqData {
     /// CEL policy expression.
     #[validate(length(min = 1))]
     pub policy: Option<String>,
+    /// How upstream endpoints are selected and converted.
+    pub conversion: Option<ConversionMode>,
     pub enable: Option<bool>,
 }

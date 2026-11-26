@@ -16,6 +16,7 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { formatDateTime } from "@/lib/format.ts"
 import { routerPolicyDetailQuery, type RouterPolicyListItem } from "./api.ts"
+import { CONVERSION_LABELS } from "./conversion.ts"
 
 /**
  * Read-only router-policy detail dialog: renders the optional placeholder row
@@ -88,6 +89,9 @@ export function ViewRouterPolicyDialog({
               <span className="font-mono text-xs whitespace-pre-wrap">
                 {summary.policy}
               </span>
+            </DetailField>
+            <DetailField label={t`Conversion`}>
+              {i18n._(CONVERSION_LABELS[summary.conversion])}
             </DetailField>
             <DetailField label={t`Status`}>
               <StatusCell lastError={summary.last_error} />

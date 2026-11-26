@@ -94,6 +94,7 @@ function EditRouterPolicyForm({
     modelSchemaDirty: false,
     condition: policy.condition,
     policy: policy.policy,
+    conversion: policy.conversion,
   })
 
   const mutation = useMutation({

@@ -56,7 +56,8 @@ enum UpstreamLlms {
     ID,
     Name,
     Endpoints,
-    BaseUrl,
+    OpenAiBase,
+    AnthropicBase,
     ApiKey,
     IdleTimeout,
     Timeout,
@@ -81,6 +82,7 @@ enum RouterPolicies {
     ModelSchema,
     Condition,
     Policy,
+    Conversion,
     Enable,
     LastError,
     CreatedAt,
@@ -215,7 +217,8 @@ impl MigrationTrait for Migration {
                     .col(pk_uuid(UpstreamLlms::ID))
                     .col(string_len_uniq(UpstreamLlms::Name, 256))
                     .col(json_binary(UpstreamLlms::Endpoints).default(Expr::cust("'[]'::jsonb")))
-                    .col(string_len(UpstreamLlms::BaseUrl, 2048))
+                    .col(string_len(UpstreamLlms::OpenAiBase, 2048))
+                    .col(string_len(UpstreamLlms::AnthropicBase, 2048))
                     .col(string(UpstreamLlms::ApiKey))
                     .col(integer(UpstreamLlms::IdleTimeout))
                     .col(integer(UpstreamLlms::Timeout))
@@ -271,6 +274,7 @@ impl MigrationTrait for Migration {
                     .col(json_binary(RouterPolicies::ModelSchema))
                     .col(string(RouterPolicies::Condition))
                     .col(string(RouterPolicies::Policy))
+                    .col(string_len(RouterPolicies::Conversion, 16).default("native_first"))
                     .col(boolean(RouterPolicies::Enable).default(true))
                     .col(string_null(RouterPolicies::LastError).default("Unknown"))
                     .col(timestamp_with_time_zone(RouterPolicies::CreatedAt))
@@ -278,6 +282,10 @@ impl MigrationTrait for Migration {
                     .check(Check::named(
                         "ck_router_policies_model_schema_object",
                         Expr::cust("jsonb_typeof(model_schema) = 'object'"),
+                    ))
+                    .check(Check::named(
+                        "ck_router_policies_conversion",
+                        Expr::cust("conversion IN ('never', 'native_first', 'always')"),
                     ))
                     .to_owned(),
             )

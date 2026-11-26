@@ -9,4 +9,4 @@ mod upstream;
 
 pub(crate) use logging::log_request;
 pub use scheduler::Scheduler;
-pub(crate) use upstream::{error_chain, messages_url, upstream_client};
+pub(crate) use upstream::{ANTHROPIC_VERSION, endpoint_url, error_chain, upstream_client};
