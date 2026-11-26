@@ -1,3 +1,5 @@
+import { roundMoney } from "@/lib/money.ts"
+
 // Formatters are expensive to construct, so keep one per locale.
 const dateTimeFormats = new Map<string, Intl.DateTimeFormat>()
 const dateTimeSecondsFormats = new Map<string, Intl.DateTimeFormat>()
@@ -6,6 +8,8 @@ const secondFormats = new Map<string, Intl.NumberFormat>()
 const integerFormats = new Map<string, Intl.NumberFormat>()
 const tokenDecimalFormats = new Map<string, Intl.NumberFormat>()
 const latencySecondFormats = new Map<string, Intl.NumberFormat>()
+const percentFormats = new Map<string, Intl.NumberFormat>()
+const amountFormats = new Map<string, Intl.NumberFormat>()
 
 /** Get the cached formatter for `locale`, building it on first use. */
 function cached<T>(cache: Map<string, T>, locale: string, build: () => T) {
@@ -129,9 +133,39 @@ export function formatInteger(locale: string, value: number) {
   ).format(value)
 }
 
+/** Ratio as a percentage, e.g. 0.982 → "98.2%". */
+export function formatPercent(locale: string, value: number) {
+  return cached(
+    percentFormats,
+    locale,
+    () =>
+      new Intl.NumberFormat(locale, {
+        style: "percent",
+        maximumFractionDigits: 1,
+      })
+  ).format(value)
+}
+
 /**
- * Token count shortened with a k/m suffix from 1000 on, e.g. 1234 → "1.2 k"
- * and 1_500_000 → "1.5 m".
+ * Decimal amount rounded half-up to two fraction digits, e.g. "12.345" →
+ * "12.35"; the exact decimal string is rounded before formatting.
+ */
+export function formatAmount(locale: string, value: string) {
+  const rounded = roundMoney(value, 2)
+  return cached(
+    amountFormats,
+    locale,
+    () =>
+      new Intl.NumberFormat(locale, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })
+  ).format(Number(rounded))
+}
+
+/**
+ * Token count shortened with a k/m/b suffix from 1000 on, e.g. 1234 → "1.2 k",
+ * 1_500_000 → "1.5 m" and 2_500_000_000 → "2.5 b".
  */
 export function formatTokenCount(locale: string, value: number) {
   if (Math.abs(value) < 1000) {
@@ -146,16 +180,17 @@ export function formatTokenCount(locale: string, value: number) {
   if (Math.abs(kilo) < 1000) {
     return `${format.format(kilo)} k`
   }
-  return `${format.format(value / 1_000_000)} m`
+  const mega = Math.round((value / 1_000_000) * 10) / 10
+  if (Math.abs(mega) < 1000) {
+    return `${format.format(mega)} m`
+  }
+  return `${format.format(value / 1_000_000_000)} b`
 }
 
-/**
- * Latency in milliseconds, switching to seconds from 1000 ms on. The unit
- * stays literal `ms`/`s` in every locale.
- */
+/** Latency in milliseconds; switches to the literal unit `s` from 1000 ms. */
 export function formatLatency(locale: string, ms: number) {
   if (Math.abs(ms) < 1000) {
-    return `${formatInteger(locale, ms)} ms`
+    return `${formatInteger(locale, Math.round(ms))} ms`
   }
   return `${cached(
     latencySecondFormats,

@@ -7,7 +7,7 @@ use actix_cloud::{
 use actix_cloud_extra::utils::StringUtil as _;
 use sea_orm::{
     ColumnTrait,
-    sea_query::{ExprTrait, SimpleExpr, extension::postgres::PgExpr},
+    sea_query::{Alias, ExprTrait, SimpleExpr, extension::postgres::PgExpr},
 };
 
 use crate::{
@@ -100,16 +100,33 @@ fn parse_query(query: &str) -> Option<Vec<Vec<&str>>> {
     (!groups.is_empty()).then_some(groups)
 }
 
+/// Build `expr ILIKE '%<term>%'` for one search term.
+pub(crate) fn ilike_expr(expr: SimpleExpr, term: &str) -> SimpleExpr {
+    // PostgreSQL's default LIKE escape character is the backslash used by
+    // `like_escape`. An explicit ESCAPE clause cannot be used: sea-query 1.0
+    // only drops the parentheses around it for LIKE, producing invalid
+    // `col ILIKE (pattern ESCAPE E'\\')` SQL.
+    expr.ilike(ilike_pattern(term))
+}
+
 /// Build `col ILIKE '%<term>%'` for one search term.
 pub(crate) fn ilike_term<T>(col: &T, term: &str) -> SimpleExpr
 where
     T: ColumnTrait,
 {
-    // PostgreSQL's default LIKE escape character is the backslash used by
-    // `like_escape`. An explicit ESCAPE clause cannot be used: sea-query 1.0
-    // only drops the parentheses around it for LIKE, producing invalid
-    // `col ILIKE (pattern ESCAPE E'\\')` SQL.
-    SimpleExpr::col(col.as_column_ref()).ilike(ilike_pattern(term))
+    ilike_expr(SimpleExpr::col(col.as_column_ref()), term)
+}
+
+/// Build `col::text ILIKE '%<term>%'` for one search term, so UUID ids can be
+/// searched with the same `q` grammar as names.
+pub(crate) fn ilike_id<T>(col: &T, term: &str) -> SimpleExpr
+where
+    T: ColumnTrait,
+{
+    ilike_expr(
+        SimpleExpr::col(col.as_column_ref()).cast_as(Alias::new("text")),
+        term,
+    )
 }
 
 /// Escape `term` and wrap it in `%` wildcards for a case-insensitive `LIKE`.
@@ -143,6 +160,7 @@ pub mod request_log;
 pub mod route_cache;
 pub mod router_policy;
 pub mod setting;
+pub mod statistics;
 pub mod upstream_health;
 pub mod upstream_limit;
 pub mod upstream_llm;
@@ -175,6 +193,26 @@ pub fn new_api() -> Vec<Router> {
         Router {
             path: "/request-logs/{id}".into(),
             route: web::get().to(request_log::api::get_request_log),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/statistics/summary".into(),
+            route: web::get().to(statistics::api::get_summary),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/statistics/upstreams".into(),
+            route: web::get().to(statistics::api::get_upstreams),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/statistics/virtual-keys".into(),
+            route: web::get().to(statistics::api::get_virtual_keys),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/statistics/series".into(),
+            route: web::get().to(statistics::api::get_series),
             checker: admin.clone(),
         },
         Router {
@@ -390,7 +428,7 @@ mod tests {
     use sea_orm::sea_query::{Alias, ExprTrait, PostgresQueryBuilder, Query, SimpleExpr};
 
     use super::{
-        ilike_query, ilike_term, json_key_term_expr, new_gateway_api, parse_query,
+        ilike_id, ilike_query, ilike_term, json_key_term_expr, new_gateway_api, parse_query,
         validate_model_schema,
     };
     use crate::core::entity::{ModelSchema, ModelSchemas, upstream_llms, virtual_keys};
@@ -416,6 +454,14 @@ mod tests {
         let sql = render(name_expr(&value).unwrap());
         assert!(sql.contains(r#""name" ILIKE"#), "{sql}");
         assert!(!sql.contains("ESCAPE"), "{sql}");
+    }
+
+    #[test]
+    fn id_ilike_expr_casts_uuid_to_text() {
+        let sql = render(ilike_id(&virtual_keys::Column::Id, "abc"));
+        assert!(sql.contains("CAST"), "{sql}");
+        assert!(sql.contains("text"), "{sql}");
+        assert!(sql.contains("ILIKE"), "{sql}");
     }
 
     #[test]

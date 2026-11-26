@@ -36,6 +36,16 @@ function moneyToScaled(value: string) {
   return BigInt(whole) * MONEY_SCALE + BigInt(fraction.padEnd(9, "0"))
 }
 
+/** Round a valid money string half-up to `digits` fraction digits. */
+export function roundMoney(value: string, digits = 2) {
+  const unit = 10n ** BigInt(digits)
+  const factor = 10n ** BigInt(9 - digits)
+  const scaled = (moneyToScaled(value) + factor / 2n) / factor
+  const whole = scaled / unit
+  const fraction = String(scaled % unit).padStart(digits, "0")
+  return digits === 0 ? `${whole}` : `${whole}.${fraction}`
+}
+
 /**
  * Bar percentage (clamped to `[0, 100]`) and whether `used` reached `limit`.
  * Uses exact scaled integers, never floating-point money.

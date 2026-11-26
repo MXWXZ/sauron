@@ -2,7 +2,7 @@ import { msg } from "@lingui/core/macro"
 import { useLingui } from "@lingui/react"
 import { Trans } from "@lingui/react/macro"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
-import { CornerDownRight, RefreshCw, RotateCcw } from "lucide-react"
+import { CornerDownRight, RotateCcw } from "lucide-react"
 import {
   Fragment,
   memo,
@@ -12,6 +12,10 @@ import {
   useState,
 } from "react"
 
+import {
+  AUTO_REFRESH_MS,
+  AutoRefreshControls,
+} from "@/components/auto-refresh.tsx"
 import { IconButton } from "@/components/icon-button.tsx"
 import { MoneyValue } from "@/components/money-value.tsx"
 import {
@@ -28,7 +32,6 @@ import { TruncatedTooltip } from "@/components/truncated-tooltip.tsx"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Switch } from "@/components/ui/switch"
 import {
   Table,
   TableBody,
@@ -99,7 +102,6 @@ import {
   statusCodeVariant,
 } from "./tones.ts"
 
-const AUTO_REFRESH_MS = 5000
 const COLS = 9
 
 /** Common status codes offered in the filter; any 3-digit code can be typed. */
@@ -555,21 +557,10 @@ export function RequestLogsPage() {
                 variant="ghost"
               />
             )}
-            <Switch
-              id="request-logs-auto-refresh"
-              checked={autoRefresh}
-              onCheckedChange={setAutoRefresh}
-            />
-            <label
-              htmlFor="request-logs-auto-refresh"
-              className="text-sm text-muted-foreground"
-            >
-              <Trans>Auto refresh (5s)</Trans>
-            </label>
-            <IconButton
-              icon={RefreshCw}
-              label={i18n._(msg`Refresh`)}
-              onClick={() => query.refetch()}
+            <AutoRefreshControls
+              autoRefresh={autoRefresh}
+              onAutoRefreshChange={setAutoRefresh}
+              onRefresh={() => query.refetch()}
             />
           </div>
         </div>
@@ -603,7 +594,7 @@ export function RequestLogsPage() {
                 <Trans>Error</Trans>
               </TableHead>
               <TableHead className="w-32">
-                <Trans>Latency</Trans>
+                <Trans>Total duration</Trans>
               </TableHead>
               <TableHead className="w-40">
                 <Trans>Tokens</Trans>

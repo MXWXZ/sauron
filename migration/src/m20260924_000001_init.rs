@@ -381,13 +381,15 @@ impl MigrationTrait for Migration {
                             Expr::case(
                                 Expr::col(RequestLogs::InputTokens)
                                     .is_null()
-                                    .and(Expr::col(RequestLogs::OutputTokens).is_null()),
+                                    .and(Expr::col(RequestLogs::OutputTokens).is_null())
+                                    .and(Expr::col(RequestLogs::CachedTokens).is_null()),
                                 Expr::cust("NULL"),
                             )
                             .finally(
                                 Expr::col(RequestLogs::InputTokens)
                                     .if_null(0)
-                                    .add(Expr::col(RequestLogs::OutputTokens).if_null(0)),
+                                    .add(Expr::col(RequestLogs::OutputTokens).if_null(0))
+                                    .add(Expr::col(RequestLogs::CachedTokens).if_null(0)),
                             ),
                             true,
                         ),
@@ -504,6 +506,16 @@ impl MigrationTrait for Migration {
                     .col(RequestLogs::VirtualKeyId)
                     .col(RequestLogs::CreatedAt)
                     .and_where(Expr::col(RequestLogs::ParentId).is_null())
+                    .if_not_exists()
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_index(
+                Index::create()
+                    .name("idx_request_logs_created_at")
+                    .table(RequestLogs::Table)
+                    .col(RequestLogs::CreatedAt)
                     .if_not_exists()
                     .to_owned(),
             )

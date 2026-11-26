@@ -13,7 +13,7 @@ use sea_orm::{
 use crate::core::{
     entity::upstream_llms::{self, Endpoint, Provider},
     gateway::{ANTHROPIC_VERSION, endpoint_url, error_chain, upstream_client},
-    ilike_query, ilike_term, json_key_term_expr,
+    ilike_id, ilike_query, ilike_term, json_key_term_expr,
     upstream_llm::{
         TEST_EXPECTED, TEST_MAX_TOKENS, UpstreamLlmCreateReqData, UpstreamLlmListQuery,
         UpstreamLlmTestResult, UpstreamLlmUpdateReqData, repo::UpstreamLlmRepo,
@@ -62,7 +62,7 @@ where
         Self { db }
     }
 
-    /// List upstream LLMs, newest first by default; `q` matches names and
+    /// List upstream LLMs, newest first by default; `q` matches names, ids and
     /// model ids, `endpoint`/`enable` filter, and `sort` accepts `created_at`.
     pub async fn list(
         &self,
@@ -79,10 +79,12 @@ where
         let cond = Condition::new_all()
             .add_option(q.as_ref().and_then(|q| {
                 ilike_query(q, |term| {
-                    ilike_term(&upstream_llms::Column::Name, term).or(json_key_term_expr(
-                        &upstream_llms::Column::ModelSchema,
-                        term,
-                    ))
+                    ilike_term(&upstream_llms::Column::Name, term)
+                        .or(json_key_term_expr(
+                            &upstream_llms::Column::ModelSchema,
+                            term,
+                        ))
+                        .or(ilike_id(&upstream_llms::Column::Id, term))
                 })
             }))
             .add_option(endpoint.as_deref().map(endpoint_condition))

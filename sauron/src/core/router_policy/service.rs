@@ -9,7 +9,7 @@ use sea_orm::{ConnectionTrait, DbErr, Order, SqlErr, prelude::*, sea_query::Expr
 use crate::core::{
     cel::CelEngine,
     entity::router_policies,
-    ilike_query, ilike_term, json_key_term_expr,
+    ilike_id, ilike_query, ilike_term, json_key_term_expr,
     router_policy::{
         RouterPolicyCreateReqData, RouterPolicyListQuery, RouterPolicyUpdateReqData,
         repo::RouterPolicyRepo,
@@ -173,15 +173,18 @@ where
 }
 
 /// Build the filter and sort condition shared by the policy list endpoints.
+/// `q` matches names, ids and model ids.
 pub(crate) fn list_condition(filter: RouterPolicyListQuery) -> Condition {
     let RouterPolicyListQuery { q, enable, sort } = filter;
     let cond = Condition::new_all()
         .add_option(q.as_ref().and_then(|q| {
             ilike_query(q, |term| {
-                ilike_term(&router_policies::Column::Name, term).or(json_key_term_expr(
-                    &router_policies::Column::ModelSchema,
-                    term,
-                ))
+                ilike_term(&router_policies::Column::Name, term)
+                    .or(json_key_term_expr(
+                        &router_policies::Column::ModelSchema,
+                        term,
+                    ))
+                    .or(ilike_id(&router_policies::Column::Id, term))
             })
         }))
         .add_option(enable.map(|enable| router_policies::Column::Enable.is_in(enable)))

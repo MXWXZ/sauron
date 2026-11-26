@@ -5,11 +5,11 @@ use actix_cloud_extra::{
     api::{Condition, PaginationParam},
 };
 use anyhow::Result;
-use sea_orm::{ConnectionTrait, DbErr, Order, SqlErr, prelude::*};
+use sea_orm::{ConnectionTrait, DbErr, Order, SqlErr, prelude::*, sea_query::ExprTrait};
 
 use crate::core::{
     entity::{billing::VirtualKeyQuota, router_policies, virtual_keys},
-    ilike_query, ilike_term,
+    ilike_id, ilike_query, ilike_term,
     router_policy::{
         RouterPolicyListQuery,
         service::{RouterPolicyService, list_condition},
@@ -58,7 +58,7 @@ where
         Ok(VirtualKeyRepo::find_by_key(self.db, key).await?)
     }
 
-    /// List virtual keys, newest first by default; `q` matches names
+    /// List virtual keys, newest first by default; `q` matches names and ids
     /// case-insensitively, `enable` filters the enable state, and `sort`
     /// accepts `priority`/`created_at` with an optional `-` prefix.
     pub async fn list(
@@ -67,19 +67,21 @@ where
         page: PaginationParam,
     ) -> Result<(Vec<virtual_keys::Model>, u64), VirtualKeyServiceError> {
         let VirtualKeyListQuery { q, enable, sort } = filter;
-        let cond =
-            Condition::new_all()
-                .add_option(q.as_ref().and_then(|q| {
-                    ilike_query(q, |term| ilike_term(&virtual_keys::Column::Name, term))
-                }))
-                .add_option(enable.map(|enable| virtual_keys::Column::Enable.is_in(enable)))
-                .parse_sort_option(
-                    &sort,
-                    vec![
-                        virtual_keys::Column::CreatedAt.into(),
-                        virtual_keys::Column::Priority.into(),
-                    ],
-                );
+        let cond = Condition::new_all()
+            .add_option(q.as_ref().and_then(|q| {
+                ilike_query(q, |term| {
+                    ilike_term(&virtual_keys::Column::Name, term)
+                        .or(ilike_id(&virtual_keys::Column::Id, term))
+                })
+            }))
+            .add_option(enable.map(|enable| virtual_keys::Column::Enable.is_in(enable)))
+            .parse_sort_option(
+                &sort,
+                vec![
+                    virtual_keys::Column::CreatedAt.into(),
+                    virtual_keys::Column::Priority.into(),
+                ],
+            );
         // Keep the default order when no valid sort was requested.
         let cond = if cond.order.is_empty() {
             cond.add_sort(virtual_keys::Column::CreatedAt.into_expr(), Order::Desc)

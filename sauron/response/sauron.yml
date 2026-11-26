@@ -37,3 +37,9 @@ RouterPolicyInvalidCel:
 SettingMaxRequestBodyBufferTooLarge:
   code: 5001
   message: "response.setting.max_request_body_buffer_too_large"
+StatisticsRangeInvalid:
+  code: 6001
+  message: "response.statistics.range_invalid"
+StatisticsTooManyPoints:
+  code: 6002
+  message: "response.statistics.too_many_points"
