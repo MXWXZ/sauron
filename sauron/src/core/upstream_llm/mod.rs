@@ -6,7 +6,7 @@ use validator::Validate;
 use crate::core::{
     entity::{
         ModelSchemas,
-        billing::{Pricing, Quota, QuotaUsage},
+        billing::{Pricing, Quota, QuotaRespData, QuotaUsage},
         upstream_llms::{self, Endpoint, Endpoints},
     },
     upstream_health::UpstreamHealth,
@@ -45,9 +45,10 @@ impl From<upstream_limit::LimitState> for UpstreamLimitRespData {
 /// Upstream LLM list item returned to the frontend.
 ///
 /// Omits `openai_base`, `anthropic_base`, `api_key`, `model_schema`,
-/// `pricing`, `quota`, `max_retry`, `max_cooldown`, `max_concurrency` and
+/// `pricing`, `max_retry`, `max_cooldown`, `max_concurrency` and
 /// `updated_at`; only the model ids (the keys of `model_schema`) are returned,
-/// as `models`.
+/// as `models`. `quota` carries the quota configuration merged with the
+/// current usage.
 #[derive(Debug, Serialize)]
 pub struct UpstreamLlmListRespData {
     pub id: HyUuid,
@@ -65,8 +66,8 @@ pub struct UpstreamLlmListRespData {
     /// Current cache-only quota cooldown.
     #[serde(flatten)]
     pub limit: UpstreamLimitRespData,
-    /// Current daily and monthly usage.
-    pub quota_usage: QuotaUsage,
+    /// Quota configuration merged with the current usage.
+    pub quota: QuotaRespData,
     pub created_at: DateTime<Utc>,
 }
 
@@ -77,6 +78,7 @@ impl UpstreamLlmListRespData {
         limit: upstream_limit::LimitState,
         quota_usage: QuotaUsage,
     ) -> Self {
+        let quota = QuotaRespData::new(&upstream.quota, &quota_usage);
         Self {
             id: upstream.id,
             name: upstream.name,
@@ -91,25 +93,53 @@ impl UpstreamLlmListRespData {
             last_error: upstream.last_error,
             health,
             limit: limit.into(),
-            quota_usage,
+            quota,
             created_at: upstream.created_at,
         }
     }
 }
 
-/// Upstream LLM detail returned by the detail/create/update endpoints.
+/// Upstream LLM detail returned by the detail/create/update/reset endpoints.
 ///
-/// Flattens the persisted entity and adds the cache-only breaker and quota
-/// cooldown state plus current usage.
+/// Mirrors the persisted entity with `quota` merged into its current usage,
+/// and adds the cache-only breaker and quota cooldown state.
 #[derive(Debug, Serialize)]
 pub struct UpstreamLlmRespData {
-    #[serde(flatten)]
-    pub upstream: upstream_llms::Model,
+    pub id: HyUuid,
+    pub name: String,
+    /// Gateway endpoints supported by the upstream.
+    pub endpoints: Endpoints,
+    /// Base URL of the OpenAI-compatible endpoints.
+    pub openai_base: String,
+    /// Base URL of the Anthropic-compatible `messages` endpoint.
+    pub anthropic_base: String,
+    pub api_key: String,
+    /// Maximum idle time between two response chunks, in seconds.
+    pub idle_timeout: i32,
+    /// Total timeout of a request to the upstream, in seconds.
+    pub timeout: i32,
+    /// Concurrency limit passed to the scheduler; `0` means unlimited.
+    pub max_concurrency: i32,
+    /// Per-model pricing configuration.
+    pub pricing: Pricing,
+    /// Quota configuration merged with the current usage.
+    pub quota: QuotaRespData,
+    /// Consecutive failed upstream requests allowed before cooldown.
+    pub max_retry: i32,
+    /// Maximum exponential cooldown, in seconds.
+    pub max_cooldown: i32,
+    pub enable: bool,
+    pub last_error: Option<String>,
+    /// Model schemas supported by the upstream.
+    pub model_schema: ModelSchemas,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    /// Current cache-only breaker state.
     #[serde(flatten)]
     pub health: UpstreamHealth,
+    /// Current cache-only quota cooldown.
     #[serde(flatten)]
     pub limit: UpstreamLimitRespData,
-    pub quota_usage: QuotaUsage,
 }
 
 impl UpstreamLlmRespData {
@@ -119,11 +149,28 @@ impl UpstreamLlmRespData {
         limit: upstream_limit::LimitState,
         quota_usage: QuotaUsage,
     ) -> Self {
+        let quota = QuotaRespData::new(&upstream.quota, &quota_usage);
         Self {
-            upstream,
+            id: upstream.id,
+            name: upstream.name,
+            endpoints: upstream.endpoints,
+            openai_base: upstream.openai_base,
+            anthropic_base: upstream.anthropic_base,
+            api_key: upstream.api_key,
+            idle_timeout: upstream.idle_timeout,
+            timeout: upstream.timeout,
+            max_concurrency: upstream.max_concurrency,
+            pricing: upstream.pricing,
+            quota,
+            max_retry: upstream.max_retry,
+            max_cooldown: upstream.max_cooldown,
+            enable: upstream.enable,
+            last_error: upstream.last_error,
+            model_schema: upstream.model_schema,
+            created_at: upstream.created_at,
+            updated_at: upstream.updated_at,
             health,
             limit: limit.into(),
-            quota_usage,
         }
     }
 }

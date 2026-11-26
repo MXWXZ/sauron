@@ -16,7 +16,11 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { formatDateTime } from "@/lib/format.ts"
 import { useBillingCurrency } from "../settings/api.ts"
-import { virtualKeyDetailQuery, type VirtualKeyListItem } from "./api.ts"
+import {
+  getVirtualKey,
+  virtualKeyQueryKey,
+  type VirtualKeyData,
+} from "./api.ts"
 
 /**
  * Read-only virtual-key detail dialog: renders the optional placeholder row
@@ -33,16 +37,16 @@ export function ViewVirtualKeyDialog({
   onOpenChange: (open: boolean) => void
   vkId: string
   /** List row rendered until the fresh detail loads. */
-  placeholder?: VirtualKeyListItem
+  placeholder?: VirtualKeyData
 }) {
   const { i18n, t } = useLingui()
   const currency = useBillingCurrency()
   const { data, isError, isPending } = useQuery({
-    ...virtualKeyDetailQuery(vkId),
+    queryKey: virtualKeyQueryKey(vkId),
+    queryFn: async () => (await getVirtualKey(vkId)).data,
     enabled: open,
-    // Render the list row until the fresh fetch lands; the quota configuration
-    // is detail-only and appears with the fresh data.
-    placeholderData: placeholder ? { ...placeholder, quota: null } : undefined,
+    // Render the placeholder row until the fresh fetch lands.
+    placeholderData: placeholder,
   })
   const detail = data
 
@@ -85,14 +89,12 @@ export function ViewVirtualKeyDialog({
             </DetailField>
             <DetailField label={t`Quota`}>
               <div className="flex flex-col gap-1.5">
-                <QuotaUsageDetails
-                  usage={detail.quota_usage}
-                  currency={currency}
-                />
-                {(detail.quota?.daily || detail.quota?.monthly) && (
+                <QuotaUsageDetails quota={detail.quota} currency={currency} />
+                {(detail.quota.daily.limit !== null ||
+                  detail.quota.monthly.limit !== null) && (
                   <span>
                     {t`Over limit`}:{" "}
-                    {detail.quota?.over_limit === "degrade" ? (
+                    {detail.quota.over_limit === "degrade" ? (
                       <>
                         {t`Degrade`}
                         {detail.quota.degraded_priority !== null &&

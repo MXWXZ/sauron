@@ -12,7 +12,7 @@ use validator::Validate;
 use crate::core::{
     auth,
     entity::{
-        billing::{QuotaUsage, VirtualKeyQuota},
+        billing::{QuotaUsage, VirtualKeyQuota, VirtualKeyQuotaRespData},
         virtual_keys,
     },
     route_cache,
@@ -61,47 +61,31 @@ pub struct VirtualKeyBatchDeleteReqData {
     pub ids: Vec<HyUuid>,
 }
 
-/// Virtual key returned by the detail/create/update/reset endpoints, together
-/// with its current quota usage.
+/// Virtual key returned by the list/detail/create/update/reset endpoints,
+/// with its quota configuration merged into its current usage.
 #[derive(Debug, Serialize)]
 pub struct VirtualKeyRespData {
-    #[serde(flatten)]
-    pub vkey: virtual_keys::Model,
-    pub quota_usage: QuotaUsage,
-}
-
-impl VirtualKeyRespData {
-    pub fn new(vkey: virtual_keys::Model, quota_usage: QuotaUsage) -> Self {
-        Self { vkey, quota_usage }
-    }
-}
-
-/// Virtual key list item returned by `GET /virtual-keys`.
-///
-/// Omits the quota configuration (`quota`); the list only carries the current
-/// `quota_usage`.
-#[derive(Debug, Serialize)]
-pub struct VirtualKeyListRespData {
     pub id: HyUuid,
     pub name: String,
     pub key: String,
     pub priority: i32,
     pub enable: bool,
-    /// Current daily and monthly usage.
-    pub quota_usage: QuotaUsage,
+    /// Quota configuration merged with the current usage.
+    pub quota: VirtualKeyQuotaRespData,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
 
-impl VirtualKeyListRespData {
+impl VirtualKeyRespData {
     pub fn new(vkey: virtual_keys::Model, quota_usage: QuotaUsage) -> Self {
+        let quota = VirtualKeyQuotaRespData::new(&vkey.quota, &quota_usage);
         Self {
             id: vkey.id,
             name: vkey.name,
             key: vkey.key,
             priority: vkey.priority,
             enable: vkey.enable,
-            quota_usage,
+            quota,
             created_at: vkey.created_at,
             updated_at: vkey.updated_at,
         }

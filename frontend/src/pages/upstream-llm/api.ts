@@ -2,7 +2,7 @@ import { queryOptions } from "@tanstack/react-query"
 
 import type { ModelSchemas } from "@/components/model-schema/types.ts"
 import { ApiError, apiRequest } from "@/lib/api"
-import type { BaseQuota, QuotaUsage } from "@/lib/quota.ts"
+import type { BaseQuota, QuotaData } from "@/lib/quota.ts"
 
 /** Gateway endpoints accepted by the backend, as stable wire ids. */
 export const ENDPOINTS = [
@@ -82,7 +82,8 @@ export type UpstreamLlmListItem = {
   endpoints: UpstreamLlmEndpoint[]
   /** Model ids supported by the upstream. */
   models: string[]
-  quota_usage: QuotaUsage
+  /** Quota configuration merged with the current usage. */
+  quota: QuotaData
   /** Quota cooldown deadline, RFC3339 UTC; separate from `cooldown_until`. */
   limit_cooldown_until: string | null
   /** Reason of the quota cooldown; currently "quota". */
@@ -121,9 +122,10 @@ export type UpstreamLlmData = {
   max_cooldown: number
   /** Maximum concurrent requests; 0 means unlimited. */
   max_concurrency: number
+  /** Per-model pricing configuration. */
   pricing: UpstreamPricing | null
-  quota: UpstreamQuota | null
-  quota_usage: QuotaUsage
+  /** Quota configuration merged with the current usage. */
+  quota: QuotaData
   /** Quota cooldown deadline, RFC3339 UTC; separate from `cooldown_until`. */
   limit_cooldown_until: string | null
   /** Reason of the quota cooldown; currently "quota". */
@@ -213,7 +215,7 @@ export function toUpstreamLlmListItem(
     models: Object.keys(llm.model_schema),
     enable: llm.enable,
     last_error: llm.last_error,
-    quota_usage: llm.quota_usage,
+    quota: llm.quota,
     limit_cooldown_until: llm.limit_cooldown_until,
     limit_reason: llm.limit_reason,
     failure_count: llm.failure_count,

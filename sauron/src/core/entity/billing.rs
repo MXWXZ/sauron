@@ -509,6 +509,103 @@ pub struct QuotaUsage {
     pub monthly: PeriodUsage,
 }
 
+/// Daily quota configuration merged with its current usage, as returned by
+/// the API.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct DailyQuotaRespData {
+    /// Configured limit; `None` when the period is not configured.
+    pub limit: Option<Amount>,
+    /// Configured reset time of day; `None` when the period is not
+    /// configured.
+    pub reset: Option<ClockTime>,
+    /// Amount used in the current period.
+    pub used: Amount,
+    /// When the current period resets; `None` when the period is not
+    /// configured.
+    pub reset_at: Option<DateTime<Utc>>,
+}
+
+impl DailyQuotaRespData {
+    fn merge(quota: Option<&DailyQuota>, usage: &PeriodUsage) -> Self {
+        Self {
+            limit: quota.map(|quota| quota.limit),
+            reset: quota.map(|quota| quota.reset),
+            used: usage.used,
+            reset_at: quota.map(|_| usage.reset_at),
+        }
+    }
+}
+
+/// Monthly quota configuration merged with its current usage, as returned by
+/// the API.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct MonthlyQuotaRespData {
+    /// Configured limit; `None` when the period is not configured.
+    pub limit: Option<Amount>,
+    /// Configured reset day; `None` when the period is not configured.
+    pub reset_day: Option<u8>,
+    /// Configured reset time of day; `None` when the period is not
+    /// configured.
+    pub reset: Option<ClockTime>,
+    /// Amount used in the current period.
+    pub used: Amount,
+    /// When the current period resets; `None` when the period is not
+    /// configured.
+    pub reset_at: Option<DateTime<Utc>>,
+}
+
+impl MonthlyQuotaRespData {
+    fn merge(quota: Option<&MonthlyQuota>, usage: &PeriodUsage) -> Self {
+        Self {
+            limit: quota.map(|quota| quota.limit),
+            reset_day: quota.map(|quota| quota.reset_day),
+            reset: quota.map(|quota| quota.reset),
+            used: usage.used,
+            reset_at: quota.map(|_| usage.reset_at),
+        }
+    }
+}
+
+/// Quota configuration of one upstream merged with its current usage.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct QuotaRespData {
+    pub daily: DailyQuotaRespData,
+    pub monthly: MonthlyQuotaRespData,
+}
+
+impl QuotaRespData {
+    /// Merge the quota configuration `quota` with its current `usage`.
+    pub fn new(quota: &Quota, usage: &QuotaUsage) -> Self {
+        Self {
+            daily: DailyQuotaRespData::merge(quota.daily.as_ref(), &usage.daily),
+            monthly: MonthlyQuotaRespData::merge(quota.monthly.as_ref(), &usage.monthly),
+        }
+    }
+}
+
+/// Quota configuration of one virtual key merged with its current usage.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct VirtualKeyQuotaRespData {
+    pub daily: DailyQuotaRespData,
+    pub monthly: MonthlyQuotaRespData,
+    /// Action taken when a daily or monthly limit is reached.
+    pub over_limit: OverLimit,
+    /// Priority used when `over_limit` is `degrade`.
+    pub degraded_priority: Option<i32>,
+}
+
+impl VirtualKeyQuotaRespData {
+    /// Merge the quota configuration `quota` with its current `usage`.
+    pub fn new(quota: &VirtualKeyQuota, usage: &QuotaUsage) -> Self {
+        Self {
+            daily: DailyQuotaRespData::merge(quota.daily.as_ref(), &usage.daily),
+            monthly: MonthlyQuotaRespData::merge(quota.monthly.as_ref(), &usage.monthly),
+            over_limit: quota.over_limit,
+            degraded_priority: quota.degraded_priority,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use actix_cloud::chrono::TimeZone as _;
@@ -661,5 +758,51 @@ mod tests {
             ..Default::default()
         };
         assert!(quota.validate().is_ok());
+    }
+
+    #[test]
+    fn merged_quota_reports_configuration_and_usage() {
+        let quota = VirtualKeyQuota {
+            daily: Some(DailyQuota {
+                limit: Amount::parse("10").unwrap(),
+                reset: ClockTime::parse("08:00").unwrap(),
+            }),
+            monthly: None,
+            over_limit: OverLimit::Degrade,
+            degraded_priority: Some(5),
+        };
+        let usage = QuotaUsage {
+            daily: PeriodUsage {
+                used: Amount::parse("3.5").unwrap(),
+                limit: Some(Amount::parse("10").unwrap()),
+                reset_at: at(2026, 11, 27, 8, 0),
+            },
+            monthly: PeriodUsage {
+                used: Amount::parse("0.5").unwrap(),
+                limit: None,
+                reset_at: at(2026, 12, 1, 0, 0),
+            },
+        };
+
+        assert_eq!(
+            serde_json::to_value(VirtualKeyQuotaRespData::new(&quota, &usage)).unwrap(),
+            serde_json::json!({
+                "daily": {
+                    "limit": "10",
+                    "reset": "08:00",
+                    "used": "3.5",
+                    "reset_at": "2026-11-27T08:00:00Z",
+                },
+                "monthly": {
+                    "limit": null,
+                    "reset_day": null,
+                    "reset": null,
+                    "used": "0.5",
+                    "reset_at": null,
+                },
+                "over_limit": "degrade",
+                "degraded_priority": 5,
+            })
+        );
     }
 }

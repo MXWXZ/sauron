@@ -21,20 +21,41 @@ export type BaseQuota = {
   monthly?: MonthlyQuota | null
 }
 
-/** One quota period's usage as returned by the backend. */
-export type QuotaUsageBucket = {
-  /** Amount used in the current default period, always present. */
-  used: string
-  /** Configured limit, `null` when this period is unlimited. */
-  limit: string | null
-  /** When the current period resets, RFC3339 UTC. */
-  reset_at: string
+/** Shape shared by a stored quota configuration and the merged API quota. */
+export type QuotaLike = {
+  daily?: {
+    limit: string | null
+    reset: string | null
+  } | null
+  monthly?: {
+    limit: string | null
+    reset_day: number | null
+    reset: string | null
+  } | null
 }
 
-/** Always-present daily and monthly usage. */
-export type QuotaUsage = {
-  daily: QuotaUsageBucket
-  monthly: QuotaUsageBucket
+/** Merged quota period returned by the API (configuration + usage). */
+export type QuotaPeriod = {
+  /** Configured limit; `null` when the period is not configured. */
+  limit: string | null
+  /** Configured UTC `HH:MM` reset time; `null` when not configured. */
+  reset: string | null
+  /** Amount used in the current period, always present. */
+  used: string
+  /** When the current period resets; `null` when not configured. */
+  reset_at: string | null
+}
+
+/** Merged monthly quota period. */
+export type MonthlyQuotaPeriod = QuotaPeriod & {
+  /** Configured reset day; `null` when the period is not configured. */
+  reset_day: number | null
+}
+
+/** Merged daily/monthly quota returned by the API. */
+export type QuotaData = {
+  daily: QuotaPeriod
+  monthly: MonthlyQuotaPeriod
 }
 
 export const DEFAULT_QUOTA_RESET = "00:00"
@@ -66,24 +87,38 @@ function shiftResetDay(day: number, shift: number) {
 
 /** Seed the draft in the user's timezone, tolerating null/missing groups. */
 export function quotaDraftFromApi(
-  quota: BaseQuota | null | undefined
+  quota: QuotaLike | null | undefined
 ): QuotaDraft {
   const offset = getUserUtcOffsetMinutes()
-  const dailyReset = quota?.daily
-    ? utcTimeToLocal(quota.daily.reset, offset)
-    : null
-  const monthlyReset = quota?.monthly
-    ? utcTimeToLocal(quota.monthly.reset, offset)
-    : null
+  const dailyLimit = quota?.daily?.limit ?? null
+  const dailyResetTime = quota?.daily?.reset ?? null
+  const monthlyLimit = quota?.monthly?.limit ?? null
+  const monthlyResetDay = quota?.monthly?.reset_day ?? null
+  const monthlyResetTime = quota?.monthly?.reset ?? null
+  const dailyReset =
+    dailyLimit !== null && dailyResetTime !== null
+      ? utcTimeToLocal(dailyResetTime, offset)
+      : null
+  const monthlyReset =
+    monthlyLimit !== null && monthlyResetTime !== null
+      ? utcTimeToLocal(monthlyResetTime, offset)
+      : null
   return {
-    dailyLimit: quota?.daily?.limit ?? "",
+    dailyLimit:
+      dailyLimit !== null && dailyResetTime !== null ? dailyLimit : "",
     dailyReset: dailyReset?.time ?? DEFAULT_QUOTA_RESET,
-    monthlyLimit: quota?.monthly?.limit ?? "",
-    monthlyResetDay: quota?.monthly
-      ? String(
-          shiftResetDay(quota.monthly.reset_day, monthlyReset?.dayShift ?? 0)
-        )
-      : "1",
+    monthlyLimit:
+      monthlyLimit !== null &&
+      monthlyResetDay !== null &&
+      monthlyResetTime !== null
+        ? monthlyLimit
+        : "",
+    monthlyResetDay:
+      monthlyLimit !== null &&
+      monthlyResetDay !== null &&
+      monthlyResetTime !== null
+        ? String(shiftResetDay(monthlyResetDay, monthlyReset?.dayShift ?? 0))
+        : "1",
     monthlyReset: monthlyReset?.time ?? DEFAULT_QUOTA_RESET,
   }
 }
@@ -136,26 +171,33 @@ export function quotaDraftValid(draft: QuotaDraft) {
   return true
 }
 
-/** Normalized daily/monthly quota; absent groups become `null`. */
-export function normalizeQuota(quota: BaseQuota | null | undefined) {
+/** Normalized daily/monthly quota; absent/unconfigured groups become `null`. */
+export function normalizeQuota(quota: QuotaLike | null | undefined) {
+  const dailyLimit = quota?.daily?.limit ?? null
+  const dailyReset = quota?.daily?.reset ?? null
+  const monthlyLimit = quota?.monthly?.limit ?? null
+  const monthlyResetDay = quota?.monthly?.reset_day ?? null
+  const monthlyReset = quota?.monthly?.reset ?? null
   return {
-    daily: quota?.daily
-      ? { limit: quota.daily.limit, reset: quota.daily.reset }
-      : null,
-    monthly: quota?.monthly
-      ? {
-          limit: quota.monthly.limit,
-          reset_day: quota.monthly.reset_day,
-          reset: quota.monthly.reset,
-        }
-      : null,
+    daily:
+      dailyLimit !== null && dailyReset !== null
+        ? { limit: dailyLimit, reset: dailyReset }
+        : null,
+    monthly:
+      monthlyLimit !== null && monthlyResetDay !== null && monthlyReset !== null
+        ? {
+            limit: monthlyLimit,
+            reset_day: monthlyResetDay,
+            reset: monthlyReset,
+          }
+        : null,
   }
 }
 
 /** Whether the draft still describes the saved quota. */
 export function sameQuota(
   draft: QuotaDraft,
-  quota: BaseQuota | null | undefined
+  quota: QuotaLike | null | undefined
 ) {
   return (
     JSON.stringify(normalizeQuota(quotaDraftToApi(draft))) ===

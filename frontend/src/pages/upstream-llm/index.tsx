@@ -541,10 +541,7 @@ export function UpstreamLlmsPage() {
                   </TableCell>
                   <TableCell>
                     <span className="flex justify-center">
-                      <QuotaUsageBars
-                        usage={llm.quota_usage}
-                        currency={currency}
-                      />
+                      <QuotaUsageBars quota={llm.quota} currency={currency} />
                     </span>
                   </TableCell>
                   <TableCell>

@@ -4,7 +4,7 @@ import { useMutation } from "@tanstack/react-query"
 
 import { ConfirmDialog } from "@/components/confirm-dialog.tsx"
 import { toast } from "@/components/ui/toast"
-import { deleteVirtualKey, type VirtualKeyListItem } from "./api.ts"
+import { deleteVirtualKey, type VirtualKeyData } from "./api.ts"
 
 /** Delete-virtual-key confirmation dialog. */
 export function DeleteVirtualKeyDialog({
@@ -15,7 +15,7 @@ export function DeleteVirtualKeyDialog({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  vk: VirtualKeyListItem
+  vk: VirtualKeyData
   onSuccess: () => void
 }) {
   const { i18n, t } = useLingui()

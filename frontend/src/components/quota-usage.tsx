@@ -8,17 +8,11 @@ import {
 } from "@/components/ui/tooltip"
 import { formatDateTimeSeconds, getUserUtcOffsetLabel } from "@/lib/format.ts"
 import { formatMoney, moneyProgress } from "@/lib/money.ts"
-import { type QuotaUsage, type QuotaUsageBucket } from "@/lib/quota.ts"
+import { type QuotaData, type QuotaPeriod } from "@/lib/quota.ts"
 import { cn } from "@/lib/utils"
 
 /** One compact usage bar labelled D (daily) or M (monthly). */
-function UsageBar({
-  label,
-  bucket,
-}: {
-  label: string
-  bucket: QuotaUsageBucket
-}) {
+function UsageBar({ label, bucket }: { label: string; bucket: QuotaPeriod }) {
   const { percent, over } = moneyProgress(bucket.used, bucket.limit)
   return (
     <span className="flex items-center gap-1">
@@ -49,7 +43,7 @@ function BucketDetail({
   currency,
 }: {
   label: ReactNode
-  bucket: QuotaUsageBucket
+  bucket: QuotaPeriod
   currency: string
 }) {
   const { i18n } = useLingui()
@@ -67,7 +61,7 @@ function BucketDetail({
           <> / {formatMoney(bucket.limit, currency)}</>
         )}
       </span>
-      {bucket.limit !== null && (
+      {bucket.limit !== null && bucket.reset_at !== null && (
         <span>
           <Trans>Resets</Trans>:{" "}
           {formatDateTimeSeconds(i18n.locale, bucket.reset_at)} ({zone})
@@ -82,22 +76,22 @@ function BucketDetail({
  * date formatting only runs while it is open.
  */
 export function QuotaUsageDetails({
-  usage,
+  quota,
   currency,
 }: {
-  usage: QuotaUsage
+  quota: QuotaData
   currency: string
 }) {
   return (
     <span className="flex flex-col gap-1.5">
       <BucketDetail
         label={<Trans>Daily</Trans>}
-        bucket={usage.daily}
+        bucket={quota.daily}
         currency={currency}
       />
       <BucketDetail
         label={<Trans>Monthly</Trans>}
-        bucket={usage.monthly}
+        bucket={quota.monthly}
         currency={currency}
       />
     </span>
@@ -109,10 +103,10 @@ export function QuotaUsageDetails({
  * hovering shows used/limit and, when limited, the reset time.
  */
 export function QuotaUsageBars({
-  usage,
+  quota,
   currency,
 }: {
-  usage: QuotaUsage
+  quota: QuotaData
   currency: string
 }) {
   return (
@@ -120,11 +114,11 @@ export function QuotaUsageBars({
       <TooltipTrigger
         render={<span className="flex flex-col items-start gap-0.5" />}
       >
-        <UsageBar label="D" bucket={usage.daily} />
-        <UsageBar label="M" bucket={usage.monthly} />
+        <UsageBar label="D" bucket={quota.daily} />
+        <UsageBar label="M" bucket={quota.monthly} />
       </TooltipTrigger>
       <TooltipContent className="max-w-md">
-        <QuotaUsageDetails usage={usage} currency={currency} />
+        <QuotaUsageDetails quota={quota} currency={currency} />
       </TooltipContent>
     </Tooltip>
   )

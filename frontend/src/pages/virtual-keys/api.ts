@@ -1,7 +1,5 @@
-import { queryOptions } from "@tanstack/react-query"
-
 import { apiRequest } from "@/lib/api"
-import type { BaseQuota, QuotaUsage } from "@/lib/quota.ts"
+import type { BaseQuota, QuotaData } from "@/lib/quota.ts"
 import type {
   RouterPolicyListItem,
   RouterPolicyPageData,
@@ -10,48 +8,38 @@ import type {
 /** What happens to requests over the configured quota. */
 export type QuotaOverLimit = "reject" | "degrade"
 
-/** Virtual-key quota: shared limits plus the over-limit behavior. */
+/** Virtual-key quota configuration accepted by create/update. */
 export type VirtualKeyQuota = BaseQuota & {
   over_limit?: QuotaOverLimit | null
   /** Priority applied when `over_limit` is "degrade". */
   degraded_priority?: number | null
 }
 
-/** One virtual-key list row; the quota configuration is detail-only. */
-export type VirtualKeyListItem = {
+/** Virtual-key quota returned by the API: configuration merged with usage. */
+export type VirtualKeyQuotaData = QuotaData & {
+  /** Always present in responses. */
+  over_limit: QuotaOverLimit
+  /** Priority used when `over_limit` is "degrade". */
+  degraded_priority: number | null
+}
+
+/** One virtual key as returned by the list/detail/create/update endpoints. */
+export type VirtualKeyData = {
   id: string
   name: string
   key: string
   priority: number
   enable: boolean
-  quota_usage: QuotaUsage
+  /** Quota configuration merged with the current usage. */
+  quota: VirtualKeyQuotaData
   created_at: string
   updated_at: string
-}
-
-/** One virtual key as returned by the detail/create/update endpoints. */
-export type VirtualKeyData = VirtualKeyListItem & {
-  quota: VirtualKeyQuota | null
-}
-
-/** Project a detail response onto the list-row shape. */
-export function toVirtualKeyListItem(vk: VirtualKeyData): VirtualKeyListItem {
-  return {
-    id: vk.id,
-    name: vk.name,
-    key: vk.key,
-    priority: vk.priority,
-    enable: vk.enable,
-    quota_usage: vk.quota_usage,
-    created_at: vk.created_at,
-    updated_at: vk.updated_at,
-  }
 }
 
 /** One page of the virtual-key list. */
 export type VirtualKeyPageData = {
   total: number
-  data: VirtualKeyListItem[]
+  data: VirtualKeyData[]
 }
 
 /** Create payload; `key` omitted → the server generates "sk-dl-<uuid>". */
@@ -125,21 +113,9 @@ export function getVirtualKeys(
   })
 }
 
-/** Fetch one virtual key by id, including its quota configuration. */
+/** Fetch one virtual key by id, including its merged quota. */
 export function getVirtualKey(id: string) {
   return apiRequest<VirtualKeyData>(`/virtual-keys/${id}`)
-}
-
-/**
- * Shared detail query for the view and edit dialogs; a short stale window
- * avoids duplicate detail GETs when both open in a row.
- */
-export function virtualKeyDetailQuery(id: string) {
-  return queryOptions({
-    queryKey: virtualKeyQueryKey(id),
-    queryFn: async () => (await getVirtualKey(id)).data,
-    staleTime: 60_000,
-  })
 }
 
 /** Create a virtual key; returns HTTP 201 + the created item. */

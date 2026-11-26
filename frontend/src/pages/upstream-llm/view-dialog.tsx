@@ -348,10 +348,7 @@ export function ViewUpstreamLlmDialog({
               )}
             </TabsContent>
             <TabsContent value="quota" className="py-4 text-sm">
-              <QuotaUsageDetails
-                usage={summary.quota_usage}
-                currency={currency}
-              />
+              <QuotaUsageDetails quota={summary.quota} currency={currency} />
             </TabsContent>
           </Tabs>
         ) : isPending ? (

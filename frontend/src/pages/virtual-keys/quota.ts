@@ -6,8 +6,15 @@ import {
   quotaDraftToApi,
   quotaDraftValid,
   type QuotaDraft,
+  type QuotaLike,
 } from "@/lib/quota.ts"
 import type { QuotaOverLimit, VirtualKeyQuota } from "./api.ts"
+
+/** Quota shape shared by the request configuration and the merged response. */
+type VirtualKeyQuotaLike = QuotaLike & {
+  over_limit?: QuotaOverLimit | null
+  degraded_priority?: number | null
+}
 
 /** Editable virtual-key quota: shared limits plus the over-limit behavior. */
 export type VirtualKeyQuotaDraft = QuotaDraft & {
@@ -18,7 +25,7 @@ export type VirtualKeyQuotaDraft = QuotaDraft & {
 
 /** Seed the draft from a quota response, tolerating null/missing values. */
 export function quotaDraftFromVk(
-  quota: VirtualKeyQuota | null | undefined
+  quota: VirtualKeyQuotaLike | null | undefined
 ): VirtualKeyQuotaDraft {
   return {
     ...quotaDraftFromApi(quota),
@@ -63,7 +70,7 @@ export function vkQuotaDraftValid(draft: VirtualKeyQuotaDraft) {
   )
 }
 
-function normalizedVkQuota(quota: VirtualKeyQuota | null | undefined) {
+function normalizedVkQuota(quota: VirtualKeyQuotaLike | null | undefined) {
   const base = normalizeQuota(quota)
   const configured = base.daily !== null || base.monthly !== null
   const overLimit = configured ? (quota?.over_limit ?? "reject") : "reject"
@@ -80,7 +87,7 @@ function normalizedVkQuota(quota: VirtualKeyQuota | null | undefined) {
 /** Whether the draft still describes the saved quota. */
 export function sameVkQuota(
   draft: VirtualKeyQuotaDraft,
-  quota: VirtualKeyQuota | null | undefined
+  quota: VirtualKeyQuotaLike | null | undefined
 ) {
   return (
     JSON.stringify(normalizedVkQuota(vkQuotaFromDraft(draft))) ===
