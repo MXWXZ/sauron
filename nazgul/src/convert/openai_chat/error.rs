@@ -8,7 +8,10 @@ use crate::{
 };
 
 pub(crate) fn is_error(value: &Value) -> bool {
-    value.get("error").is_some_and(|error| error.is_object())
+    // Anthropic envelopes have a top-level `type: "error"`; do not mistake them
+    // for OpenAI errors so the target-dialect fallback can handle them.
+    value.get("type").and_then(Value::as_str) != Some("error")
+        && value.get("error").is_some_and(|error| error.is_object())
 }
 
 pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<ErrorBody, Error> {
@@ -20,8 +23,9 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<ErrorBody, Erro
         ctx,
     )?;
     let kind = required_string(error, "type", "/error", ctx)?;
-    let body = decode_error_body(error, kind, "Chat Completions", ctx)?;
-    ctx.unknown_fields(map, &["error"], "");
+    let mut body = decode_error_body(error, kind, "Chat Completions", ctx)?;
+    body.request_id = get_string(map, "request_id", "", ctx)?;
+    ctx.unknown_fields(map, &["error", "request_id"], "");
     Ok(body)
 }
 
@@ -30,19 +34,16 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<ErrorBody, Erro
 pub(crate) fn decode_error_body(
     error: &Map<String, Value>,
     kind: String,
-    target: &str,
+    _target: &str,
     ctx: &mut Ctx<'_>,
 ) -> Result<ErrorBody, Error> {
     let message = required_string(error, "message", "/error", ctx)?;
     let param = get_string(error, "param", "/error", ctx)?;
     let code = get_string(error, "code", "/error", ctx)?;
-    if let Some(value) = error.get("misalignment").filter(|value| !value.is_null()) {
-        ctx.losses.dropped(
-            "/error/misalignment",
-            format!("Anthropic error bodies have no {target} misalignment details"),
-            Some(value),
-        );
-    }
+    let misalignment = error
+        .get("misalignment")
+        .filter(|value| !value.is_null())
+        .cloned();
     ctx.unknown_fields(
         error,
         &["type", "message", "param", "code", "misalignment"],
@@ -54,6 +55,8 @@ pub(crate) fn decode_error_body(
         code,
         param,
         request_id: None,
+        misalignment,
+        dialect: crate::ir::ErrorDialect::OpenAi,
     })
 }
 
@@ -68,13 +71,20 @@ pub(crate) fn encode_error_body(
     ctx: &mut Ctx<'_>,
 ) -> Result<Value, Error> {
     if error.request_id.is_some() {
-        ctx.losses.dropped(
-            "/request_id",
-            format!("Anthropic `request_id` has no {target} error body field"),
-            None,
-        );
+        let description = if error.dialect == crate::ir::ErrorDialect::OpenAi {
+            format!("{target} error bodies have no top-level `request_id` field")
+        } else {
+            format!("Anthropic `request_id` has no {target} error body field")
+        };
+        ctx.losses.dropped("/request_id", description, None);
     }
-    let kind = error_type_to_openai(&error.kind, "/error/type", ctx);
+    let kind = if error.dialect == crate::ir::ErrorDialect::Anthropic {
+        error_type_to_openai(&error.kind, "/error/type", ctx)
+    } else {
+        // Chat Completions and Responses share the OpenAI error type space;
+        // preserving the type avoids gratuitous approximation.
+        error.kind.clone()
+    };
     let mut inner = Map::new();
     inner.insert("type".into(), Value::String(kind));
     inner.insert("message".into(), Value::String(error.message.clone()));
@@ -90,6 +100,9 @@ pub(crate) fn encode_error_body(
         "code".into(),
         error.code.clone().map(Value::String).unwrap_or(Value::Null),
     );
+    if let Some(misalignment) = &error.misalignment {
+        inner.insert("misalignment".into(), misalignment.clone());
+    }
     let mut map = Map::new();
     map.insert("error".into(), Value::Object(inner));
     Ok(Value::Object(map))

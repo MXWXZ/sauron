@@ -242,7 +242,7 @@ fn anthropic_default_store_does_not_enable_responses_storage() {
 fn responses_default_store_is_reported_when_anthropic_cannot_store() {
     let responses_request = json!({"model": "m", "input": "hi"});
     let (_anthropic, losses) = convert_input(RESPONSES, ANTHROPIC, &responses_request);
-    expect_losses(&losses, &[("/store", LossKind::Dropped)]);
+    expect_losses(&losses, &[("/store", LossKind::Synthesized)]);
 }
 
 // ---------------------------------------------------------------------------
@@ -704,9 +704,30 @@ fn anthropic_stream_service_tier_and_stop_sequence_are_preserved_or_reported() {
     expect_losses(
         &losses,
         &[
-            ("/stop_reason", LossKind::Approximated),
-            ("/stop_sequence", LossKind::Dropped),
+            ("/delta/stop_reason", LossKind::Approximated),
+            ("/delta/stop_sequence", LossKind::Dropped),
         ],
+    );
+}
+
+#[test]
+fn anthropic_thinking_signature_at_block_start_uses_its_source_path() {
+    let body = concat!(
+        "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"m\",\"content\":[],\"usage\":{\"input_tokens\":3,\"output_tokens\":0}}}\n\n",
+        "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"sig\"}}\n\n",
+        "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"why\"}}\n\n",
+        "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+        "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":1}}\n\n",
+        "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+    );
+    let (_, losses) = convert_stream(ANTHROPIC, RESPONSES, body, &options());
+    expect_losses(
+        &losses,
+        &[("/content_block/signature", LossKind::Approximated)],
+    );
+    assert!(
+        !losses.iter().any(|loss| loss.path == "/delta/signature"),
+        "signature came from content_block_start"
     );
 }
 
@@ -808,7 +829,8 @@ fn documented_responses_metadata_fields_are_reported_when_dropped() {
             ("/prompt_cache_options", LossKind::Dropped),
             ("/prompt_cache_diagnostics", LossKind::Dropped),
             ("/input_transformations", LossKind::Dropped),
-            ("/tool_usage", LossKind::Dropped),
+            ("/tool_usage/image_gen", LossKind::Dropped),
+            ("/tool_usage/web_search/num_requests", LossKind::Dropped),
         ],
     );
 }

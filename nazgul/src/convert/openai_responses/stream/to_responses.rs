@@ -4,7 +4,7 @@ use serde_json::{Map, Value, json};
 
 use crate::{
     ConversionOptions, Direction, Error, Format, Loss,
-    convert::{SseTranscoder, service_tier_to_openai_response, thinking_field},
+    convert::{SseTranscoder, service_tier_to_openai_response},
     ir::{StopReason, Usage},
     loss::LossCollector,
     sse::{SseEvent, event_frame},
@@ -13,7 +13,9 @@ use crate::{
     },
 };
 
-use super::super::response::{encode_status, encode_usage, response_object};
+use super::super::response::{
+    encode_cache_diagnostics, encode_status, encode_tool_usage, encode_usage, response_object,
+};
 
 fn next_sequence(sequence: &mut u64, data: &mut Value) {
     if let Some(map) = data.as_object_mut() {
@@ -55,6 +57,7 @@ enum PartKind {
 struct MessagePart {
     kind: PartKind,
     text: String,
+    logprobs: Vec<Value>,
     added: bool,
 }
 
@@ -79,6 +82,12 @@ struct ToolState {
     name: String,
     arguments: String,
     custom: bool,
+    source_path: String,
+    /// Shared direct tool caller (`{"type":"direct"}`).
+    caller: Option<Value>,
+    /// Anthropic `content_block_start` carried an empty `input` object. With
+    /// no argument deltas this is exactly `{}` and needs no synthesized loss.
+    empty_input: bool,
     done: bool,
 }
 
@@ -105,7 +114,7 @@ impl ItemState {
                             "type": "output_text",
                             "text": part.text.clone(),
                             "annotations": [],
-                            "logprobs": []
+                            "logprobs": part.logprobs.clone()
                         }),
                         PartKind::Refusal => {
                             json!({"type": "refusal", "refusal": part.text.clone()})
@@ -127,7 +136,7 @@ impl ItemState {
                 status,
             ),
             Self::Tool(tool) => {
-                if tool.custom {
+                let mut item = if tool.custom {
                     super::super::items::custom_tool_call(
                         &tool.id,
                         &tool.call_id,
@@ -143,10 +152,39 @@ impl ItemState {
                         &tool.arguments,
                         status,
                     )
+                };
+                if let Some(caller) = &tool.caller
+                    && let Some(map) = item.as_object_mut()
+                {
+                    map.insert("caller".into(), caller.clone());
                 }
+                item
             }
         }
     }
+}
+
+/// Response stream delta/done events use the reduced `ResponseLogProb` shape
+/// (`token`, `logprob`, `top_logprobs`); `bytes` only belongs to the stored
+/// content-part/LogProb snapshots.
+fn event_logprobs(entries: &[Value]) -> Value {
+    Value::Array(
+        entries
+            .iter()
+            .map(|entry| {
+                let mut map = entry.as_object().cloned().unwrap_or_default();
+                map.remove("bytes");
+                if let Some(Value::Array(tops)) = map.get_mut("top_logprobs") {
+                    for top in tops {
+                        if let Some(top) = top.as_object_mut() {
+                            top.remove("bytes");
+                        }
+                    }
+                }
+                Value::Object(map)
+            })
+            .collect(),
+    )
 }
 
 struct ResponsesEmission {
@@ -165,7 +203,12 @@ struct ResponsesEmission {
     deferred_item_done: Vec<usize>,
     incomplete: bool,
     service_tier: Option<String>,
+    moderation: Option<Value>,
+    cache_diagnostics: Option<crate::ir::CacheDiagnostics>,
+    stop_source_path: Option<String>,
     usage: Usage,
+    audio_emitted: bool,
+    audio_transcript_emitted: bool,
 }
 
 impl ResponsesEmission {
@@ -184,7 +227,12 @@ impl ResponsesEmission {
             deferred_item_done: Vec::new(),
             incomplete: false,
             service_tier: None,
+            moderation: None,
+            cache_diagnostics: None,
+            stop_source_path: None,
             usage: Usage::default(),
+            audio_emitted: false,
+            audio_transcript_emitted: false,
         }
     }
 
@@ -317,7 +365,7 @@ impl ResponsesEmission {
                     "output_index": index,
                     "content_index": part_index,
                     "text": part.text,
-                    "logprobs": []
+                    "logprobs": event_logprobs(&part.logprobs)
                 }),
             ),
             PartKind::Refusal => (
@@ -400,13 +448,13 @@ impl ResponsesEmission {
                 "type": "output_text",
                 "text": part.text,
                 "annotations": [],
-                "logprobs": []
+                "logprobs": part.logprobs
             }),
             PartKind::Refusal => json!({"type": "refusal", "refusal": part.text}),
         }
     }
 
-    fn text(&mut self, text: &str, kind: PartKind) -> String {
+    fn text(&mut self, text: &str, kind: PartKind, logprobs: &[Value]) -> String {
         let mut output = String::new();
         if self.current_message.is_none() {
             output.push_str(&self.close_reasoning());
@@ -432,6 +480,7 @@ impl ResponsesEmission {
                     message.parts.push(MessagePart {
                         kind,
                         text: String::new(),
+                        logprobs: Vec::new(),
                         added: false,
                     });
                     let part_index = message.parts.len() - 1;
@@ -480,6 +529,7 @@ impl ResponsesEmission {
             && let Some(part) = message.parts.get_mut(part_index)
         {
             part.text.push_str(text);
+            part.logprobs.extend_from_slice(logprobs);
         }
         let item_id = self.message_id(index);
         let mut data = match kind {
@@ -489,7 +539,7 @@ impl ResponsesEmission {
                 "output_index": index,
                 "content_index": part_index,
                 "delta": text,
-                "logprobs": []
+                "logprobs": event_logprobs(logprobs)
             }),
             PartKind::Refusal => json!({
                 "type": "response.refusal.delta",
@@ -608,7 +658,7 @@ impl ResponsesEmission {
         }
     }
 
-    fn close_open_items(&mut self) -> String {
+    fn close_open_items(&mut self, ctx: &mut Ctx<'_>) -> String {
         let mut output = String::new();
         for index in 0..self.items.len() {
             let kind = match &self.items[index] {
@@ -638,20 +688,29 @@ impl ResponsesEmission {
                     }
                     output.push_str(&self.item_done(index));
                 }
-                _ => output.push_str(&self.finish_tool(index)),
+                _ => output.push_str(&self.finish_tool(index, ctx)),
             }
         }
         output
     }
 
-    fn finish_tool(&mut self, index: usize) -> String {
+    fn finish_tool(&mut self, index: usize, ctx: &mut Ctx<'_>) -> String {
         let Some(ItemState::Tool(tool)) = self.items.get_mut(index) else {
             return String::new();
         };
         if tool.done {
             return String::new();
         }
+        // Non-empty arguments are a plain string in both OpenAI protocols; even
+        // invalid JSON is preserved verbatim.
         if !tool.custom && tool.arguments.is_empty() {
+            if !tool.empty_input {
+                ctx.losses.synthesized(
+                    &tool.source_path,
+                    "empty tool arguments were replaced with an empty object",
+                    None,
+                );
+            }
             tool.arguments = "{}".into();
         }
         tool.done = true;
@@ -692,27 +751,23 @@ impl ResponsesEmission {
         ctx: &mut Ctx<'_>,
     ) -> Value {
         let usage = (!self.usage.is_empty()).then(|| encode_usage(&self.usage, "/usage", ctx));
-        let service_tier = self.service_tier.clone().or_else(|| {
-            self.usage.service_tier.map(|tier| {
-                service_tier_to_openai_response(
-                    tier,
-                    &crate::util::source_path(
-                        ctx.from,
-                        "usage/service_tier",
-                        "service_tier",
-                        "service_tier",
-                    ),
-                    ctx,
-                )
-                .to_owned()
-            })
-        });
+        let service_tier = if self.service_tier.is_some() {
+            self.service_tier.clone()
+        } else {
+            crate::convert::openai_response_service_tier(
+                self.usage.service_tier,
+                self.usage.speed,
+                crate::Format::OpenAiResponses,
+                "/usage/service_tier",
+                ctx,
+            )
+        };
         let output = self
             .items
             .iter()
             .map(|item| item.render(self.incomplete))
             .collect::<Vec<_>>();
-        response_object(
+        let mut object = response_object(
             &self.id,
             &self.model,
             self.created,
@@ -721,12 +776,23 @@ impl ResponsesEmission {
             output,
             usage,
             service_tier.as_deref(),
-        )
+        );
+        if let Some(tool_usage) = encode_tool_usage(&self.usage) {
+            object["tool_usage"] = tool_usage;
+        }
+        if let Some(diagnostics) = &self.cache_diagnostics {
+            object["prompt_cache_diagnostics"] = encode_cache_diagnostics(diagnostics, ctx);
+        }
+        if let Some(moderation) = &self.moderation {
+            object["moderation"] = moderation.clone();
+        }
+        object
     }
 
     fn completed(&mut self, stop: &Option<StopReason>, ctx: &mut Ctx<'_>) -> String {
-        let stop_path =
-            crate::util::source_path(ctx.from, "stop_reason", "finish_reason", "status");
+        let stop_path = self.stop_source_path.clone().unwrap_or_else(|| {
+            crate::util::source_path(ctx.from, "stop_reason", "finish_reason", "status").to_owned()
+        });
         let has_refusal = self.items.iter().any(|item| {
             matches!(
                 item,
@@ -734,10 +800,28 @@ impl ResponsesEmission {
                     if message.parts.iter().any(|part| part.kind == PartKind::Refusal)
             )
         });
-        let (status, incomplete_reason) = encode_status(stop, &stop_path, has_refusal, ctx);
+        let has_tools = self
+            .items
+            .iter()
+            .any(|item| matches!(item, ItemState::Tool(_)));
+        let (status, incomplete_reason) =
+            encode_status(stop, &stop_path, has_refusal, has_tools, ctx);
         self.incomplete = status == "incomplete";
-        let mut output = self.close_open_items();
+        let mut output = self.close_open_items(ctx);
         output.push_str(&self.flush_deferred_item_done());
+        for (emitted, event) in [
+            (
+                self.audio_transcript_emitted,
+                "response.audio.transcript.done",
+            ),
+            (self.audio_emitted, "response.audio.done"),
+        ] {
+            if emitted {
+                let mut data = json!({"type": event, "response_id": self.id.clone()});
+                next_sequence(&mut self.sequence, &mut data);
+                output.push_str(&event_frame(event, &data.to_string()));
+            }
+        }
         let response = self.final_response(status, incomplete_reason, ctx);
         let (event, kind) = if self.incomplete {
             ("response.incomplete", "response.incomplete")
@@ -755,14 +839,14 @@ impl ResponsesEmission {
     /// generated when the upstream actually stopped early.
     fn failed(&mut self, message: &str, ctx: &mut Ctx<'_>) -> String {
         self.incomplete = true;
-        let mut output = self.close_open_items();
+        let mut output = self.close_open_items(ctx);
         output.push_str(&self.flush_deferred_item_done());
         let mut response = self.final_response("failed", None, ctx);
         if let Some(map) = response.as_object_mut() {
             map.insert(
                 "error".into(),
                 json!({
-                    "code": "stream_error",
+                    "code": "server_error",
                     "message": message,
                     "param": null,
                     "type": "api_error"
@@ -776,26 +860,65 @@ impl ResponsesEmission {
     }
 }
 
+/// Streaming state for one Chat tool call while its id/name/arguments arrive in
+/// separate chunks.
+struct PendingTool {
+    item_index: usize,
+    call_id: String,
+    name: String,
+    custom: bool,
+    buffered_arguments: String,
+    source_path: String,
+}
+
+struct ToolChunk {
+    tool_index: u64,
+    custom: bool,
+    call_id: String,
+    name: String,
+    arguments: String,
+    source_path: String,
+}
+
+impl PendingTool {
+    fn new(custom: bool) -> Self {
+        Self {
+            item_index: usize::MAX,
+            call_id: String::new(),
+            name: String::new(),
+            custom,
+            buffered_arguments: String::new(),
+            source_path: String::new(),
+        }
+    }
+}
+
 pub(crate) struct OpenAiToResponses {
     losses: LossCollector,
     emission: ResponsesEmission,
-    tools: BTreeMap<u64, (usize, String, String, bool)>,
+    tools: BTreeMap<u64, PendingTool>,
     stop: Option<StopReason>,
     started: bool,
     stopped: bool,
     reported_fields: std::collections::HashSet<&'static str>,
+    choice_index: Option<u64>,
 }
 
 impl OpenAiToResponses {
     pub(crate) fn new() -> Self {
+        let mut emission = ResponsesEmission::new();
+        // The Chat finish reason is only known at the end of the stream; defer
+        // output_item.done so its status matches the terminal response status.
+        emission.defer_item_done = true;
         Self {
             losses: LossCollector::default(),
-            emission: ResponsesEmission::new(),
+            emission,
             tools: BTreeMap::new(),
             stop: None,
             started: false,
             stopped: false,
             reported_fields: std::collections::HashSet::new(),
+            choice_index: None,
         }
     }
 
@@ -806,9 +929,36 @@ impl OpenAiToResponses {
     fn process_value(&mut self, value: &Value, ctx: &mut Ctx<'_>) -> Result<String, Error> {
         if value.get("error").is_some_and(Value::is_object) {
             let error = crate::convert::openai_chat::error::decode(value, ctx)?;
+            if error.request_id.is_some() {
+                ctx.losses.dropped(
+                    "/request_id",
+                    "OpenAI Responses stream error events have no `request_id` field",
+                    None,
+                );
+            }
+            if error.misalignment.is_some() {
+                ctx.losses.dropped(
+                    "/error/misalignment",
+                    "OpenAI Responses stream error events have no `misalignment` field",
+                    error.misalignment.as_ref(),
+                );
+            }
+            let code = match error.code {
+                Some(code) => {
+                    if code != error.kind {
+                        ctx.losses.dropped(
+                            "/error/type",
+                            "OpenAI Responses stream error events carry a single `code`; the error type was dropped",
+                            Some(&Value::String(error.kind.clone())),
+                        );
+                    }
+                    code
+                }
+                None => error.kind,
+            };
             let mut data = json!({
                 "type": "error",
-                "code": error.code.unwrap_or(error.kind),
+                "code": code,
                 "message": error.message,
                 "param": error.param
             });
@@ -834,58 +984,74 @@ impl OpenAiToResponses {
                 .map(|tier| service_tier_to_openai_response(tier, "/service_tier", ctx).to_owned());
             output.push_str(&self.emission.start(&id, &model, created, service_tier));
             self.started = true;
+        } else {
+            // A Responses object has a single id/model/service_tier; later
+            // chunks cannot change them.
+            if let Some(id) = get_string(map, "id", "", ctx)?
+                && !id.is_empty()
+                && id != self.emission.id
+                && self.reported_fields.insert("id")
+            {
+                ctx.losses.approximated(
+                    "/id",
+                    "the streamed response id changed; the first id was kept",
+                    Some(&Value::String(id)),
+                );
+            }
+            if let Some(model) = get_string(map, "model", "", ctx)?
+                && !model.is_empty()
+                && model != self.emission.model
+                && self.reported_fields.insert("model")
+            {
+                ctx.losses.approximated(
+                    "/model",
+                    "the streamed response model changed; the first model was kept",
+                    Some(&Value::String(model)),
+                );
+            }
+            if let Some(tier) = get_string(map, "service_tier", "", ctx)?
+                && let Some(tier) = crate::convert::openai_chat::response::parse_service_tier(
+                    &tier,
+                    "/service_tier",
+                    ctx,
+                )
+            {
+                let mapped = service_tier_to_openai_response(tier, "/service_tier", ctx).to_owned();
+                if self.emission.service_tier.as_deref() != Some(mapped.as_str())
+                    && self.reported_fields.insert("service_tier")
+                {
+                    ctx.losses.approximated(
+                        "/service_tier",
+                        "the streamed service tier changed; the first tier was kept",
+                        Some(&Value::String(mapped)),
+                    );
+                }
+            }
         }
         if let Some(usage) = get_object(map, "usage", "", ctx)? {
             self.emission.usage =
                 crate::convert::openai_chat::response::decode_usage(usage, "/usage", ctx)?;
         }
-        for field in ["system_fingerprint", "obfuscation", "moderation"] {
-            if let Some(value) = map.get(field).filter(|value| !value.is_null())
-                && self.reported_fields.insert(field)
-            {
-                ctx.losses.dropped(
-                    join_path("", field),
-                    format!("OpenAI Chat Completions stream field `{field}` has no Responses representation"),
-                    Some(value),
-                );
-            }
+        if let Some(value) = map
+            .get("system_fingerprint")
+            .filter(|value| !value.is_null())
+            && self.reported_fields.insert("system_fingerprint")
+        {
+            ctx.losses.dropped(
+                "/system_fingerprint",
+                "OpenAI Chat Completions stream field `system_fingerprint` has no Responses representation",
+                Some(value),
+            );
+        }
+        if let Some(value) = map.get("moderation").filter(|value| !value.is_null()) {
+            self.emission.moderation = Some(crate::convert::moderation::to_responses(
+                value,
+                "/moderation",
+                ctx,
+            ));
         }
         if let Some(choices) = get_array(map, "choices", "", ctx)? {
-            for (position, choice) in choices.iter().enumerate() {
-                let choice_path = format!("/choices/{position}");
-                let choice = as_object(choice, &choice_path, ctx)?;
-                let index = get_u64(choice, "index", &choice_path, ctx)?.unwrap_or(position as u64);
-                if index != 0 {
-                    ctx.losses.dropped(
-                        &choice_path,
-                        format!("Responses supports one output; dropped choice with index {index}"),
-                        None,
-                    );
-                    continue;
-                }
-                if let Some(logprobs) = choice.get("logprobs").filter(|value| !value.is_null()) {
-                    ctx.losses.dropped(
-                        join_path(&choice_path, "logprobs"),
-                        "Responses streamed output has no per-choice logprobs field",
-                        Some(logprobs),
-                    );
-                }
-                if let Some(delta) = get_object(choice, "delta", &choice_path, ctx)? {
-                    output.push_str(&self.process_delta(
-                        delta,
-                        &join_path(&choice_path, "delta"),
-                        ctx,
-                    )?);
-                }
-                if let Some(reason) = choice.get("finish_reason").filter(|value| !value.is_null()) {
-                    let reason = crate::convert::openai_chat::response::decode_finish_reason(
-                        Some(reason),
-                        &join_path(&choice_path, "finish_reason"),
-                        ctx,
-                    )?;
-                    self.stop = reason;
-                }
-            }
+            output.push_str(&self.handle_choices(choices, ctx)?);
         }
         ctx.unknown_fields(
             map,
@@ -906,13 +1072,109 @@ impl OpenAiToResponses {
         Ok(output)
     }
 
+    fn handle_choices(&mut self, choices: &[Value], ctx: &mut Ctx<'_>) -> Result<String, Error> {
+        let mut output = String::new();
+        if self.choice_index.is_none() {
+            let mut first = None;
+            let mut zero = None;
+            for (position, choice) in choices.iter().enumerate() {
+                let index = choice
+                    .get("index")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(position as u64);
+                first.get_or_insert((index, position));
+                if index == 0 {
+                    zero = Some((0, position));
+                    break;
+                }
+            }
+            if let Some((index, position)) = zero.or(first) {
+                self.choice_index = Some(index);
+                if index != 0 {
+                    ctx.losses.approximated(
+                        format!("/choices/{position}/index"),
+                        format!("no choice with index 0; used choice with index {index}"),
+                        None,
+                    );
+                }
+            }
+        }
+        for (position, choice) in choices.iter().enumerate() {
+            let choice_path = format!("/choices/{position}");
+            let choice = as_object(choice, &choice_path, ctx)?;
+            let index = get_u64(choice, "index", &choice_path, ctx)?.unwrap_or(position as u64);
+            if self.choice_index.is_some_and(|selected| index != selected) {
+                ctx.losses.dropped(
+                    &choice_path,
+                    format!("Responses supports one output; dropped choice with index {index}"),
+                    None,
+                );
+                continue;
+            }
+            let logprobs_map = get_object(choice, "logprobs", &choice_path, ctx)?;
+            if let Some(logprobs) = logprobs_map {
+                let logprobs_path = join_path(&choice_path, "logprobs");
+                for field in ["refusal", "audio"] {
+                    if let Some(value) = logprobs
+                        .get(field)
+                        .filter(|value| value.as_array().is_some_and(|items| !items.is_empty()))
+                    {
+                        ctx.losses.dropped(
+                            join_path(&logprobs_path, field),
+                            "this logprobs channel has no Responses representation",
+                            Some(value),
+                        );
+                    }
+                }
+                ctx.unknown_fields(logprobs, &["content", "refusal", "audio"], &logprobs_path);
+            }
+            let logprobs: Vec<Value> = logprobs_map
+                .and_then(|logprobs| logprobs.get("content"))
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            let logprobs_path = join_path(&choice_path, "logprobs/content");
+            if let Some(delta) = get_object(choice, "delta", &choice_path, ctx)? {
+                output.push_str(&self.process_delta(
+                    delta,
+                    &join_path(&choice_path, "delta"),
+                    &logprobs,
+                    &logprobs_path,
+                    ctx,
+                )?);
+            }
+            if let Some(reason) = choice.get("finish_reason").filter(|value| !value.is_null()) {
+                let reason = crate::convert::openai_chat::response::decode_finish_reason(
+                    Some(reason),
+                    &join_path(&choice_path, "finish_reason"),
+                    ctx,
+                )?;
+                if self.stop.is_some() && reason.is_some() && self.stop != reason {
+                    ctx.losses.approximated(
+                        join_path(&choice_path, "finish_reason"),
+                        "the streamed finish reason changed; the latest value was kept",
+                        None,
+                    );
+                }
+                if reason.is_some() {
+                    self.emission.stop_source_path = Some(join_path(&choice_path, "finish_reason"));
+                }
+                self.stop = reason;
+            }
+        }
+        Ok(output)
+    }
+
     fn process_delta(
         &mut self,
         delta: &Map<String, Value>,
         path: &str,
+        logprobs: &[Value],
+        logprobs_path: &str,
         ctx: &mut Ctx<'_>,
     ) -> Result<String, Error> {
         let mut output = String::new();
+        let mut content_emitted = false;
         if let Some(role) = get_string(delta, "role", path, ctx)?
             && role != "assistant"
         {
@@ -925,22 +1187,72 @@ impl OpenAiToResponses {
         if let Some(content) = get_string(delta, "content", path, ctx)?
             && !content.is_empty()
         {
-            output.push_str(&self.emission.text(&content, PartKind::Text));
+            content_emitted = true;
+            let logprobs =
+                crate::convert::logprobs::align_to_text(&content, logprobs, logprobs_path, ctx);
+            // Normalize only after alignment: `to_responses` turns a null
+            // `bytes` field into an empty array, which would break byte-based
+            // alignment by falling back to the token text.
+            let logprobs = crate::convert::logprobs::to_responses(&logprobs, logprobs_path, ctx);
+            output.push_str(&self.emission.text(&content, PartKind::Text, &logprobs));
         }
         if let Some(refusal) = get_string(delta, "refusal", path, ctx)?
             && !refusal.is_empty()
         {
-            output.push_str(&self.emission.text(&refusal, PartKind::Refusal));
+            output.push_str(&self.emission.text(&refusal, PartKind::Refusal, &[]));
+        }
+        if let Some(audio) = get_object(delta, "audio", path, ctx)? {
+            let audio_path = join_path(path, "audio");
+            if let Some(data) = get_string(audio, "data", &audio_path, ctx)?
+                && !data.is_empty()
+            {
+                let mut event = json!({
+                    "type": "response.audio.delta",
+                    "response_id": self.emission.id.clone(),
+                    "delta": data
+                });
+                next_sequence(&mut self.emission.sequence, &mut event);
+                self.emission.audio_emitted = true;
+                output.push_str(&event_frame("response.audio.delta", &event.to_string()));
+            }
+            if let Some(transcript) = get_string(audio, "transcript", &audio_path, ctx)?
+                && !transcript.is_empty()
+            {
+                let mut event = json!({
+                    "type": "response.audio.transcript.delta",
+                    "response_id": self.emission.id.clone(),
+                    "delta": transcript
+                });
+                next_sequence(&mut self.emission.sequence, &mut event);
+                self.emission.audio_transcript_emitted = true;
+                output.push_str(&event_frame(
+                    "response.audio.transcript.delta",
+                    &event.to_string(),
+                ));
+            }
+            for field in ["id", "expires_at"] {
+                if let Some(value) = audio.get(field).filter(|value| !value.is_null()) {
+                    ctx.losses.dropped(
+                        join_path(&audio_path, field),
+                        format!("Responses audio stream events have no `{field}` field"),
+                        Some(value),
+                    );
+                }
+            }
+            ctx.unknown_fields(
+                audio,
+                &["id", "data", "expires_at", "transcript"],
+                &audio_path,
+            );
         }
         let options = ctx.options;
-        if thinking_field(options).is_some()
-            && let Some((reasoning, _)) = crate::convert::read_reasoning(delta, options, path, ctx)
+        if let Some((reasoning, _)) = crate::convert::read_reasoning(delta, options, path, ctx)
             && !reasoning.is_empty()
         {
             output.push_str(&self.emission.reasoning(&reasoning));
         }
         if let Some(calls) = delta.get("tool_calls").filter(|value| !value.is_null()) {
-            output.push_str(&self.tool_calls(calls, &join_path(path, "tool_calls"), ctx)?);
+            output.push_str(&self.tool_calls(calls, &join_path(path, "tool_calls"), false, ctx)?);
         }
         if let Some(function_call) = get_object(delta, "function_call", path, ctx)? {
             let call_path = join_path(path, "function_call");
@@ -953,21 +1265,16 @@ impl OpenAiToResponses {
                     "legacy streamed function_call has no call id; a synthetic id was emitted",
                     None,
                 );
+                // Argument fragments are validated only after concatenation at
+                // stream end; individual deltas may split a JSON value.
                 let calls = json!([{
                     "index": 0,
-                    "id": "call_legacy_0",
+                    "id": crate::util::synthetic_tool_id("call_legacy", &call_path),
                     "type": "function",
                     "function": {"name": name, "arguments": arguments}
                 }]);
-                output.push_str(&self.tool_calls(&calls, &call_path, ctx)?);
+                output.push_str(&self.tool_calls(&calls, &call_path, true, ctx)?);
             }
-        }
-        if let Some(audio) = delta.get("audio").filter(|value| !value.is_null()) {
-            ctx.losses.dropped(
-                join_path(path, "audio"),
-                "Responses has no audio delta content",
-                Some(audio),
-            );
         }
         ctx.unknown_fields_with_thinking(
             delta,
@@ -983,70 +1290,201 @@ impl OpenAiToResponses {
             ],
             path,
         );
+        if !logprobs.is_empty() && !content_emitted {
+            ctx.losses.dropped(
+                logprobs_path,
+                "logprobs do not align with emitted text content; they were dropped",
+                Some(&Value::Array(logprobs.to_vec())),
+            );
+        }
         Ok(output)
+    }
+
+    fn parse_tool_chunk(
+        &mut self,
+        call: &Map<String, Value>,
+        call_path: &str,
+        fallback_index: u64,
+        legacy: bool,
+        ctx: &mut Ctx<'_>,
+    ) -> Result<Option<ToolChunk>, Error> {
+        let tool_index = get_u64(call, "index", call_path, ctx)?.unwrap_or(fallback_index);
+        let kind = get_string(call, "type", call_path, ctx)?;
+        // Streaming deltas normally set `type` only on the chunk that
+        // introduces the call. Remember the kind so later chunks (which carry
+        // only `function.arguments` or `custom.input`) are read from the right
+        // object. If a later chunk disagrees, keep the first kind: the item and
+        // its delta events must stay consistent.
+        let existing_custom = self.tools.get(&tool_index).map(|entry| entry.custom);
+        let custom = match kind.as_deref() {
+            Some("function") | Some("custom") => {
+                let chunk_custom = kind.as_deref() == Some("custom");
+                if let Some(existing) = existing_custom
+                    && existing != chunk_custom
+                {
+                    ctx.losses.approximated(
+                        call_path,
+                        "streamed tool call type changed; the first type was kept",
+                        Some(&Value::Object(call.clone())),
+                    );
+                    existing
+                } else {
+                    chunk_custom
+                }
+            }
+            None => existing_custom.unwrap_or_else(|| call.get("custom").is_some()),
+            Some(other) => {
+                ctx.losses.dropped(
+                    call_path,
+                    format!("unsupported streamed tool call type `{other}`"),
+                    Some(&Value::Object(call.clone())),
+                );
+                return Ok(None);
+            }
+        };
+        let call_id = get_string(call, "id", call_path, ctx)?.unwrap_or_default();
+        let call_id = if call_id.is_empty() {
+            call_id
+        } else {
+            crate::util::sanitize_openai_responses_call_id(
+                &call_id,
+                &join_path(call_path, "id"),
+                ctx,
+            )
+        };
+        let (mut name, arguments) = if custom {
+            match get_object(call, "custom", call_path, ctx)? {
+                Some(custom) => {
+                    let custom_path = join_path(call_path, "custom");
+                    (
+                        get_string(custom, "name", &custom_path, ctx)?.unwrap_or_default(),
+                        get_string(custom, "input", &custom_path, ctx)?.unwrap_or_default(),
+                    )
+                }
+                None => (String::new(), String::new()),
+            }
+        } else {
+            match get_object(call, "function", call_path, ctx)? {
+                Some(function) => {
+                    let function_path = join_path(call_path, "function");
+                    (
+                        get_string(function, "name", &function_path, ctx)?.unwrap_or_default(),
+                        get_string(function, "arguments", &function_path, ctx)?.unwrap_or_default(),
+                    )
+                }
+                None => (String::new(), String::new()),
+            }
+        };
+        if !name.is_empty() {
+            let name_path = if legacy {
+                join_path(call_path, "name")
+            } else {
+                join_path(
+                    call_path,
+                    if custom {
+                        "custom/name"
+                    } else {
+                        "function/name"
+                    },
+                )
+            };
+            name = crate::util::sanitize_openai_responses_function_name(&name, &name_path, ctx);
+        }
+        Ok(Some(ToolChunk {
+            tool_index,
+            custom,
+            call_id,
+            name,
+            arguments,
+            source_path: call_path.to_owned(),
+        }))
     }
 
     fn tool_calls(
         &mut self,
         value: &Value,
         path: &str,
+        legacy: bool,
         ctx: &mut Ctx<'_>,
     ) -> Result<String, Error> {
         let calls = crate::util::as_array(value, path, ctx)?;
         let mut output = String::new();
         for (position, call) in calls.iter().enumerate() {
-            let call_path = join_path(path, &position.to_string());
-            let call = as_object(call, &call_path, ctx)?;
-            let tool_index = get_u64(call, "index", &call_path, ctx)?.unwrap_or(position as u64);
-            let kind =
-                get_string(call, "type", &call_path, ctx)?.unwrap_or_else(|| "function".into());
-            let custom = kind == "custom";
-            if kind != "function" && !custom {
-                ctx.losses.dropped(
-                    &call_path,
-                    format!("unsupported streamed tool call type `{kind}`"),
-                    Some(&Value::Object(call.clone())),
-                );
-                continue;
-            }
-            let call_id = get_string(call, "id", &call_path, ctx)?.unwrap_or_default();
-            let (name, arguments) = if custom {
-                let custom = get_object(call, "custom", &call_path, ctx)?.ok_or_else(|| {
-                    ctx.invalid(&call_path, "custom tool call is missing `custom`")
-                })?;
-                let custom_path = join_path(&call_path, "custom");
-                (
-                    get_string(custom, "name", &custom_path, ctx)?.unwrap_or_default(),
-                    get_string(custom, "input", &custom_path, ctx)?.unwrap_or_default(),
-                )
+            let call_path = if legacy {
+                path.to_owned()
             } else {
-                match get_object(call, "function", &call_path, ctx)? {
-                    Some(function) => {
-                        let function_path = join_path(&call_path, "function");
-                        (
-                            get_string(function, "name", &function_path, ctx)?.unwrap_or_default(),
-                            get_string(function, "arguments", &function_path, ctx)?
-                                .unwrap_or_default(),
-                        )
-                    }
-                    None => (String::new(), String::new()),
-                }
+                join_path(path, &position.to_string())
             };
+            let call = as_object(call, &call_path, ctx)?;
+            let Some(chunk) =
+                self.parse_tool_chunk(call, &call_path, position as u64, legacy, ctx)?
+            else {
+                continue;
+            };
+            let tool_index = chunk.tool_index;
+            let custom = chunk.custom;
+            let call_id = chunk.call_id;
+            let name = chunk.name;
+            let arguments = chunk.arguments;
+            let source_path = chunk.source_path;
+            if let Some(existing) = self
+                .tools
+                .get(&tool_index)
+                .filter(|entry| entry.item_index != usize::MAX)
+            {
+                if !call_id.is_empty() && existing.call_id != call_id {
+                    ctx.losses.approximated(
+                        join_path(&call_path, "id"),
+                        "streamed tool call id changed after the item was emitted; the first id was kept",
+                        None,
+                    );
+                }
+                if !name.is_empty() && existing.name != name {
+                    let name_path = if legacy {
+                        join_path(&call_path, "name")
+                    } else {
+                        join_path(
+                            &call_path,
+                            if custom {
+                                "custom/name"
+                            } else {
+                                "function/name"
+                            },
+                        )
+                    };
+                    ctx.losses.approximated(
+                        name_path,
+                        "streamed tool call name changed after the item was emitted; the first name was kept",
+                        None,
+                    );
+                }
+            }
             let entry = self
                 .tools
                 .entry(tool_index)
-                .or_insert_with(|| (usize::MAX, String::new(), String::new(), false));
-            if !call_id.is_empty() {
-                entry.1 = call_id;
+                .or_insert_with(|| PendingTool::new(custom));
+            if entry.source_path.is_empty() {
+                entry.source_path = source_path;
             }
-            if !name.is_empty() {
-                entry.2 = name;
+            if entry.item_index == usize::MAX {
+                entry.custom = custom;
+                // Chat streams may send argument fragments before the chunk
+                // that carries `id`/`name`. Buffer them until the call can be
+                // opened, otherwise the prefix would be lost silently.
+                entry.buffered_arguments.push_str(&arguments);
             }
-            entry.3 = entry.3 || custom;
-            let ready = entry.0 != usize::MAX || (!entry.1.is_empty() && !entry.2.is_empty());
-            if ready && entry.0 == usize::MAX {
+            if !call_id.is_empty() && entry.item_index == usize::MAX {
+                entry.call_id = call_id;
+            }
+            if !name.is_empty() && entry.item_index == usize::MAX {
+                entry.name = name;
+            }
+            let ready = entry.item_index != usize::MAX
+                || (!entry.call_id.is_empty() && !entry.name.is_empty());
+            let mut opened = false;
+            if ready && entry.item_index == usize::MAX {
                 let item_index = self.emission.items.len();
-                let item_id = if entry.3 {
+                let item_id = if entry.custom {
                     format!("ctc_{}", self.emission.item_counter)
                 } else {
                     format!("fc_{}", self.emission.item_counter)
@@ -1055,39 +1493,64 @@ impl OpenAiToResponses {
                 output.push_str(&self.emission.open_tool());
                 self.emission.items.push(ItemState::Tool(ToolState {
                     id: item_id,
-                    call_id: entry.1.clone(),
-                    name: entry.2.clone(),
+                    call_id: entry.call_id.clone(),
+                    name: entry.name.clone(),
                     arguments: String::new(),
-                    custom: entry.3,
+                    custom: entry.custom,
+                    source_path: if legacy {
+                        join_path(&call_path, "arguments")
+                    } else {
+                        join_path(
+                            &call_path,
+                            if entry.custom {
+                                "custom/input"
+                            } else {
+                                "function/arguments"
+                            },
+                        )
+                    },
+                    empty_input: false,
+                    caller: None,
                     done: false,
                 }));
-                entry.0 = item_index;
+                entry.item_index = item_index;
+                opened = true;
                 output.push_str(&self.emission.item_added(item_index));
             }
-            if entry.0 == usize::MAX {
+            let item_index = entry.item_index;
+            if item_index == usize::MAX {
                 continue;
             }
-            let item_index = entry.0;
-            if arguments.is_empty() {
+            let payload = if opened {
+                std::mem::take(&mut entry.buffered_arguments)
+            } else {
+                String::new()
+            };
+            if opened && let Some(ItemState::Tool(tool)) = self.emission.items.get_mut(item_index) {
+                tool.arguments = payload.clone();
+            }
+            let payload = if opened { payload } else { arguments };
+            if payload.is_empty() {
                 continue;
             }
             let item_id = self.emission.message_id(item_index);
-            if let Some(ItemState::Tool(tool)) = self.emission.items.get_mut(item_index) {
-                tool.arguments.push_str(&arguments);
+            if !opened && let Some(ItemState::Tool(tool)) = self.emission.items.get_mut(item_index)
+            {
+                tool.arguments.push_str(&payload);
             }
             let mut data = if custom {
                 json!({
                     "type": "response.custom_tool_call_input.delta",
                     "item_id": item_id,
                     "output_index": item_index,
-                    "delta": arguments
+                    "delta": payload
                 })
             } else {
                 json!({
                     "type": "response.function_call_arguments.delta",
                     "item_id": item_id,
                     "output_index": item_index,
-                    "delta": arguments
+                    "delta": payload
                 })
             };
             next_sequence(&mut self.emission.sequence, &mut data);
@@ -1106,6 +1569,20 @@ impl OpenAiToResponses {
             return Err(Error::InvalidSse(
                 "OpenAI stream ended before a response could be created".into(),
             ));
+        }
+        for (tool_index, entry) in &self.tools {
+            if entry.item_index == usize::MAX {
+                let path = if entry.source_path.is_empty() {
+                    format!("/choices/0/delta/tool_calls/{tool_index}")
+                } else {
+                    entry.source_path.clone()
+                };
+                ctx.losses.dropped(
+                    path,
+                    "tool call never received both an id and a name; it was dropped",
+                    None,
+                );
+            }
         }
         let Some(stop) = self.stop.clone() else {
             ctx.losses.synthesized(
@@ -1155,9 +1632,24 @@ impl SseTranscoder for OpenAiToResponses {
             Format::OpenAiResponses,
             options,
         );
+        let obfuscation = match value.get("obfuscation").filter(|value| !value.is_null()) {
+            Some(Value::String(value)) => Some(Value::String(value.clone())),
+            Some(other) => {
+                ctx.losses.invalid(
+                    "/obfuscation",
+                    "stream obfuscation must be a string; it was dropped",
+                    Some(other),
+                );
+                None
+            }
+            None => None,
+        };
         let result = self.process_value(&value, &mut ctx);
         self.merge_ctx(ctx);
-        result
+        result.map(|output| match obfuscation {
+            Some(obfuscation) => crate::sse::attach_obfuscation(output, &obfuscation),
+            None => output,
+        })
     }
 
     fn finish(&mut self, options: &ConversionOptions) -> Result<String, Error> {
@@ -1205,6 +1697,7 @@ pub(crate) struct AnthropicToResponses {
     started: bool,
     stopped: bool,
     pending_signature: Option<String>,
+    pending_signature_path: Option<String>,
 }
 
 impl AnthropicToResponses {
@@ -1221,6 +1714,7 @@ impl AnthropicToResponses {
             started: false,
             stopped: false,
             pending_signature: None,
+            pending_signature_path: None,
         }
     }
 
@@ -1257,12 +1751,18 @@ impl AnthropicToResponses {
             "ping" => Ok(String::new()),
             "error" => {
                 let error = crate::convert::anthropic_messages::error::decode(value, ctx)?;
-                let message = error.message;
-                let code = error.kind;
+                if error.request_id.is_some() {
+                    ctx.losses.dropped(
+                        "/request_id",
+                        "Responses error events have no request_id field",
+                        None,
+                    );
+                }
+                let code = crate::convert::error_type_to_openai(&error.kind, "/error/type", ctx);
                 let mut data = json!({
                     "type": "error",
                     "code": code,
-                    "message": message,
+                    "message": error.message,
                     "param": Value::Null
                 });
                 next_sequence(&mut self.emission.sequence, &mut data);
@@ -1290,6 +1790,10 @@ impl AnthropicToResponses {
         }
         let message = get_object(map, "message", "", ctx)?
             .ok_or_else(|| ctx.invalid("/message", "message_start is missing `message`"))?;
+        crate::convert::anthropic_messages::stream::report_ignored_message_start_fields(
+            message, ctx,
+        );
+        ctx.unknown_fields(map, &["type", "message"], "");
         let id = required_string(message, "id", "/message", ctx)?;
         let model = required_string(message, "model", "/message", ctx)?;
         let created = ctx.options.timestamp_now();
@@ -1305,6 +1809,10 @@ impl AnthropicToResponses {
                 ctx,
             )?;
         }
+        self.emission.cache_diagnostics =
+            crate::convert::anthropic_messages::response::decode_cache_diagnostics(
+                message, "/message", ctx,
+            )?;
         self.started = true;
         Ok(self.emission.start(&id, &model, created, None))
     }
@@ -1350,98 +1858,13 @@ impl AnthropicToResponses {
             );
         }
         match kind.as_str() {
-            "text" => {
-                if let Some(text) = get_string(block, "text", "/content_block", ctx)?
-                    && !text.is_empty()
-                {
-                    output.push_str(&self.emission.text(&text, PartKind::Text));
-                }
-            }
-            "thinking" => {
-                output.push_str(&self.emission.open_reasoning());
-                if let Some(text) = get_string(block, "thinking", "/content_block", ctx)?
-                    && !text.is_empty()
-                {
-                    output.push_str(&self.emission.reasoning(&text));
-                }
-                self.pending_signature = get_string(block, "signature", "/content_block", ctx)?;
-            }
+            "text" => output.push_str(&self.handle_block_text(block, ctx)?),
+            "thinking" => output.push_str(&self.handle_block_thinking(block, ctx)?),
             "redacted_thinking" => {
-                let data = required_string(block, "data", "/content_block", ctx)?;
-                output.push_str(&self.emission.open_reasoning());
-                if let Some(index) = self.emission.current_reasoning
-                    && let Some(ItemState::Reasoning(reasoning)) =
-                        self.emission.items.get_mut(index)
-                {
-                    reasoning.encrypted = Some(data);
-                }
-                output.push_str(&self.emission.close_reasoning());
+                output.push_str(&self.handle_block_redacted(block, ctx)?);
             }
             "tool_use" => {
-                for field in ["caller", "toolset_name"] {
-                    if let Some(value) = block.get(field).filter(|value| !value.is_null()) {
-                        ctx.losses.dropped(
-                            format!("/content_block/{field}"),
-                            format!("Responses tool calls have no `{field}` field"),
-                            Some(value),
-                        );
-                    }
-                }
-                let id = required_string(block, "id", "/content_block", ctx)?;
-                let name = required_string(block, "name", "/content_block", ctx)?;
-                let name = crate::util::sanitize_openai_responses_function_name(
-                    &name,
-                    "/content_block/name",
-                    ctx,
-                );
-                let arguments = match block.get("input") {
-                    None | Some(Value::Null) => String::new(),
-                    Some(Value::Object(map)) if map.is_empty() => String::new(),
-                    Some(input @ Value::Object(_)) => {
-                        serde_json::to_string(input).unwrap_or_default()
-                    }
-                    Some(input) => {
-                        ctx.losses.invalid(
-                            "/content_block/input",
-                            "Anthropic tool_use input must be an object; it was replaced with an empty object",
-                            Some(input),
-                        );
-                        String::new()
-                    }
-                };
-                let item_index = self.emission.items.len();
-                let item_id = format!("fc_{}", self.emission.item_counter);
-                self.emission.item_counter += 1;
-                let prefilled = !arguments.is_empty();
-                self.tool_prefilled.insert(index, prefilled);
-                output.push_str(&self.emission.open_tool());
-                self.emission.items.push(ItemState::Tool(ToolState {
-                    id: item_id,
-                    call_id: id,
-                    name,
-                    arguments,
-                    custom: false,
-                    done: false,
-                }));
-                self.tools.insert(index, item_index);
-                output.push_str(&self.emission.item_added(item_index));
-                if prefilled {
-                    let arguments = match &self.emission.items[item_index] {
-                        ItemState::Tool(tool) => tool.arguments.as_str(),
-                        _ => "",
-                    };
-                    let mut data = json!({
-                        "type": "response.function_call_arguments.delta",
-                        "item_id": self.emission.message_id(item_index),
-                        "output_index": item_index,
-                        "delta": arguments
-                    });
-                    next_sequence(&mut self.emission.sequence, &mut data);
-                    output.push_str(&event_frame(
-                        "response.function_call_arguments.delta",
-                        &data.to_string(),
-                    ));
-                }
+                output.push_str(&self.handle_block_tool(index, block, ctx)?);
             }
             other => {
                 ctx.losses.dropped(
@@ -1450,6 +1873,150 @@ impl AnthropicToResponses {
                     Some(&Value::Object(block.clone())),
                 );
             }
+        }
+        Ok(output)
+    }
+
+    fn handle_block_text(
+        &mut self,
+        block: &Map<String, Value>,
+        ctx: &mut Ctx<'_>,
+    ) -> Result<String, Error> {
+        let mut output = String::new();
+        if let Some(text) = get_string(block, "text", "/content_block", ctx)?
+            && !text.is_empty()
+        {
+            output.push_str(&self.emission.text(&text, PartKind::Text, &[]));
+        }
+        Ok(output)
+    }
+
+    fn handle_block_thinking(
+        &mut self,
+        block: &Map<String, Value>,
+        ctx: &mut Ctx<'_>,
+    ) -> Result<String, Error> {
+        let mut output = self.emission.open_reasoning();
+        if let Some(text) = get_string(block, "thinking", "/content_block", ctx)?
+            && !text.is_empty()
+        {
+            output.push_str(&self.emission.reasoning(&text));
+        }
+        self.pending_signature = get_string(block, "signature", "/content_block", ctx)?;
+        self.pending_signature_path = self
+            .pending_signature
+            .as_ref()
+            .map(|_| "/content_block/signature".to_owned());
+        Ok(output)
+    }
+
+    fn handle_block_redacted(
+        &mut self,
+        block: &Map<String, Value>,
+        ctx: &mut Ctx<'_>,
+    ) -> Result<String, Error> {
+        ctx.losses.approximated(
+            "/content_block",
+            "Anthropic redacted_thinking was represented as a Responses reasoning item; the block type cannot be distinguished from encrypted reasoning",
+            None,
+        );
+        let data = required_string(block, "data", "/content_block", ctx)?;
+        let mut output = self.emission.open_reasoning();
+        if let Some(index) = self.emission.current_reasoning
+            && let Some(ItemState::Reasoning(reasoning)) = self.emission.items.get_mut(index)
+        {
+            reasoning.encrypted = Some(data);
+        }
+        output.push_str(&self.emission.close_reasoning());
+        Ok(output)
+    }
+
+    fn handle_block_tool(
+        &mut self,
+        index: u64,
+        block: &Map<String, Value>,
+        ctx: &mut Ctx<'_>,
+    ) -> Result<String, Error> {
+        if let Some(value) = block.get("toolset_name").filter(|value| !value.is_null()) {
+            ctx.losses.dropped(
+                "/content_block/toolset_name",
+                "Responses tool calls have no `toolset_name` field",
+                Some(value),
+            );
+        }
+        let caller = match block.get("caller").filter(|value| !value.is_null()) {
+            Some(value @ Value::Object(object))
+                if object.get("type").and_then(Value::as_str) == Some("direct") =>
+            {
+                Some(value.clone())
+            }
+            Some(value) => {
+                ctx.losses.dropped(
+                    "/content_block/caller",
+                    "only direct tool callers are shared by the Responses API",
+                    Some(value),
+                );
+                None
+            }
+            None => None,
+        };
+        let id = required_string(block, "id", "/content_block", ctx)?;
+        let name = required_string(block, "name", "/content_block", ctx)?;
+        let name =
+            crate::util::sanitize_openai_responses_function_name(&name, "/content_block/name", ctx);
+        let mut empty_input = false;
+        let arguments = match block.get("input") {
+            None | Some(Value::Null) => String::new(),
+            Some(Value::Object(map)) if map.is_empty() => {
+                empty_input = true;
+                String::new()
+            }
+            Some(input @ Value::Object(_)) => serde_json::to_string(input).unwrap_or_default(),
+            Some(input) => {
+                ctx.losses.invalid(
+                    "/content_block/input",
+                    "Anthropic tool_use input must be an object; it was replaced with an empty object",
+                    Some(input),
+                );
+                "{}".to_owned()
+            }
+        };
+        let item_index = self.emission.items.len();
+        let item_id = format!("fc_{}", self.emission.item_counter);
+        self.emission.item_counter += 1;
+        let prefilled = !arguments.is_empty();
+        self.tool_prefilled.insert(index, prefilled);
+        let mut output = self.emission.open_tool();
+        let call_id = crate::util::sanitize_openai_responses_call_id(&id, "/content_block/id", ctx);
+        self.emission.items.push(ItemState::Tool(ToolState {
+            id: item_id,
+            call_id,
+            name,
+            arguments,
+            custom: false,
+            source_path: "/content_block".into(),
+            caller,
+            empty_input,
+            done: false,
+        }));
+        self.tools.insert(index, item_index);
+        output.push_str(&self.emission.item_added(item_index));
+        if prefilled {
+            let arguments = match &self.emission.items[item_index] {
+                ItemState::Tool(tool) => tool.arguments.as_str(),
+                _ => "",
+            };
+            let mut data = json!({
+                "type": "response.function_call_arguments.delta",
+                "item_id": self.emission.message_id(item_index),
+                "output_index": item_index,
+                "delta": arguments
+            });
+            next_sequence(&mut self.emission.sequence, &mut data);
+            output.push_str(&event_frame(
+                "response.function_call_arguments.delta",
+                &data.to_string(),
+            ));
         }
         Ok(output)
     }
@@ -1468,7 +2035,7 @@ impl AnthropicToResponses {
         let output = match kind.as_str() {
             "text_delta" => {
                 let text = required_string(delta, "text", "/delta", ctx)?;
-                self.emission.text(&text, PartKind::Text)
+                self.emission.text(&text, PartKind::Text, &[])
             }
             "thinking_delta" => {
                 let text = required_string(delta, "thinking", "/delta", ctx)?;
@@ -1476,6 +2043,10 @@ impl AnthropicToResponses {
             }
             "signature_delta" => {
                 self.pending_signature = get_string(delta, "signature", "/delta", ctx)?;
+                self.pending_signature_path = self
+                    .pending_signature
+                    .as_ref()
+                    .map(|_| "/delta/signature".to_owned());
                 String::new()
             }
             "input_json_delta" => {
@@ -1499,6 +2070,7 @@ impl AnthropicToResponses {
                 }
                 if let Some(ItemState::Tool(tool)) = self.emission.items.get_mut(item_index) {
                     tool.arguments.push_str(&partial);
+                    tool.source_path = "/delta/partial_json".into();
                 }
                 let item_id = self.emission.message_id(item_index);
                 let mut data = json!({
@@ -1542,12 +2114,19 @@ impl AnthropicToResponses {
         match self.blocks.remove(&index) {
             Some(BlockKind::Text) => output.push_str(&self.emission.close_message_part()),
             Some(BlockKind::Thinking) => {
+                let signature = self.pending_signature.take();
+                let signature_path = self.pending_signature_path.take();
                 if let Some(reasoning_index) = self.emission.current_reasoning
                     && let Some(ItemState::Reasoning(reasoning)) =
                         self.emission.items.get_mut(reasoning_index)
-                    && let Some(signature) = self.pending_signature.take()
+                    && let Some(signature) = signature
                     && !signature.is_empty()
                 {
+                    ctx.losses.approximated(
+                        signature_path.as_deref().unwrap_or("/delta/signature"),
+                        "provider-scoped Anthropic thinking signatures are copied as OpenAI encrypted_content; the target provider may reject them",
+                        Some(&Value::String(signature.clone())),
+                    );
                     reasoning.encrypted = Some(signature);
                 }
                 output.push_str(&self.emission.close_reasoning());
@@ -1555,7 +2134,7 @@ impl AnthropicToResponses {
             Some(BlockKind::Tool) => {
                 self.tool_prefilled.remove(&index);
                 if let Some(item_index) = self.tools.get(&index).copied() {
-                    output.push_str(&self.emission.finish_tool(item_index));
+                    output.push_str(&self.emission.finish_tool(item_index, ctx));
                 }
             }
             Some(BlockKind::Other) | None => {}
@@ -1571,7 +2150,9 @@ impl AnthropicToResponses {
         self.require_started(ctx)?;
         let delta = get_object(map, "delta", "", ctx)?
             .ok_or_else(|| ctx.invalid("/delta", "message_delta is missing `delta`"))?;
+        crate::convert::anthropic_messages::stream::report_ignored_message_delta_fields(delta, ctx);
         if let Some(reason) = get_string(delta, "stop_reason", "/delta", ctx)? {
+            self.emission.stop_source_path = Some("/delta/stop_reason".into());
             self.stop = Some(
                 crate::convert::anthropic_messages::response::parse_stop_reason(
                     &reason,
@@ -1582,7 +2163,7 @@ impl AnthropicToResponses {
         }
         if let Some(sequence) = get_string(delta, "stop_sequence", "/delta", ctx)? {
             ctx.losses.dropped(
-                "/stop_sequence",
+                "/delta/stop_sequence",
                 "Responses have no matched stop-sequence field",
                 Some(&Value::String(sequence)),
             );
@@ -1595,6 +2176,20 @@ impl AnthropicToResponses {
                         "/usage/service_tier",
                         ctx,
                     );
+            }
+            if let Some(speed) = get_string(usage, "speed", "/usage", ctx)? {
+                self.emission.usage.speed = match speed.as_str() {
+                    "standard" => Some(crate::ir::Speed::Standard),
+                    "fast" => Some(crate::ir::Speed::Fast),
+                    other => {
+                        ctx.losses.dropped(
+                            "/usage/speed",
+                            format!("unknown Anthropic usage speed `{other}`"),
+                            None,
+                        );
+                        None
+                    }
+                };
             }
             if let Some(value) = get_u64(usage, "input_tokens", "/usage", ctx)? {
                 self.emission.usage.input_tokens = Some(value);
@@ -1630,6 +2225,9 @@ impl AnthropicToResponses {
                     ctx,
                 )?;
             }
+            crate::convert::anthropic_messages::stream::report_ignored_delta_usage_fields(
+                usage, "/usage", ctx,
+            );
         }
         Ok(String::new())
     }

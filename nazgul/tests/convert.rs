@@ -26,13 +26,20 @@ fn openai_request_to_anthropic_basic() {
             "stream": true
         }"#,
     );
-    assert!(result.losses.is_empty(), "losses: {:?}", result.losses);
+    assert!(
+        result
+            .losses
+            .iter()
+            .any(|loss| loss.path == "/temperature" && loss.kind == LossKind::Dropped),
+        "losses: {:?}",
+        result.losses
+    );
     let body = json_body(&result);
     assert_eq!(body["model"], "m");
     assert_eq!(body["max_tokens"], 100);
     assert_eq!(body["system"][0]["text"], "sys");
     assert_eq!(body["messages"][0]["content"][0]["text"], "hi");
-    assert_eq!(body["temperature"], 0.5);
+    assert!(body.get("temperature").is_none());
     assert_eq!(body["stop_sequences"], json!(["END"]));
     assert_eq!(body["stream"], true);
 }
@@ -210,7 +217,7 @@ fn image_and_document_mapping() {
 }
 
 #[test]
-fn plain_text_document_maps_to_openai_file_data() {
+fn plain_text_document_maps_to_openai_text_part() {
     let anthropic = r#"{
         "model": "m",
         "max_tokens": 10,
@@ -229,9 +236,9 @@ fn plain_text_document_maps_to_openai_file_data() {
         anthropic,
     );
     let body = json_body(&result);
-    let file = &body["messages"][0]["content"][0]["file"];
-    assert_eq!(file["filename"], "notes.txt");
-    assert_eq!(file["file_data"], "data:text/plain;base64,aGVsbG8=");
+    // Chat Completions accepts only PDF file parts; text documents become
+    // ordinary text content parts.
+    assert_eq!(body["messages"][0]["content"], "hello");
 }
 
 #[test]

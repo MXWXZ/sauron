@@ -272,19 +272,15 @@ pub fn convert_with_options(
 
     if direction == Direction::Input {
         let value = parse_json(from, direction, body)?;
+        if let Some((output, losses)) = convert_error_payload(direction, from, to, &value, options)?
+        {
+            let mut ctx = Ctx::new(direction, from, to, options);
+            ctx.losses.merge(losses);
+            return finish_json(output, direction, from, ctx, options);
+        }
         let mut ctx = Ctx::new(direction, from, to, options);
-        let output = if convert::is_error_body(from, &value) {
-            let error = convert::decode_error(from, &value, &mut ctx)?;
-            convert::encode_error(to, &error, &mut ctx)?
-        } else if convert::is_error_body(to, &value) {
-            // Some providers answer with the other protocol's error envelope; the
-            // payload already is valid target output, so re-encode it in place.
-            let error = convert::decode_error(to, &value, &mut ctx)?;
-            convert::encode_error(to, &error, &mut ctx)?
-        } else {
-            let request = convert::decode_request(from, &value, &mut ctx)?;
-            convert::encode_request(to, &request, &mut ctx)?
-        };
+        let request = convert::decode_request(from, &value, &mut ctx)?;
+        let output = convert::encode_request(to, &request, &mut ctx)?;
         return finish_json(output, direction, from, ctx, options);
     }
 
@@ -300,19 +296,14 @@ pub fn convert_with_options(
     }
 
     let value = parse_json(from, direction, body)?;
+    if let Some((output, losses)) = convert_error_payload(direction, from, to, &value, options)? {
+        let mut ctx = Ctx::new(direction, from, to, options);
+        ctx.losses.merge(losses);
+        return finish_json(output, direction, from, ctx, options);
+    }
     let mut ctx = Ctx::new(direction, from, to, options);
-    let output = if convert::is_error_body(from, &value) {
-        let error = convert::decode_error(from, &value, &mut ctx)?;
-        convert::encode_error(to, &error, &mut ctx)?
-    } else if convert::is_error_body(to, &value) {
-        // See the input direction: pass a foreign error envelope through the
-        // target codec instead of misparsing it as a message.
-        let error = convert::decode_error(to, &value, &mut ctx)?;
-        convert::encode_error(to, &error, &mut ctx)?
-    } else {
-        let response = convert::decode_response(from, &value, &mut ctx)?;
-        convert::encode_response(to, &response, &mut ctx)?
-    };
+    let response = convert::decode_response(from, &value, &mut ctx)?;
+    let output = convert::encode_response(to, &response, &mut ctx)?;
     finish_json(output, direction, from, ctx, options)
 }
 
@@ -441,6 +432,133 @@ fn parse_json(
         direction,
         format,
         source,
+    })
+}
+
+/// Convert an error body, trying each plausible dialect until one decodes.
+///
+/// The source dialect is preferred, then the target dialect (a payload already
+/// valid for the target can be re-encoded in place), then the remaining known
+/// dialects. A decode failure never stops the fallback chain.
+fn convert_error_payload(
+    direction: Direction,
+    from: Format,
+    to: Format,
+    value: &serde_json::Value,
+    options: &ConversionOptions,
+) -> Result<Option<(serde_json::Value, Vec<Loss>)>, Error> {
+    let dialects = [from, to, Format::AnthropicMessages, Format::OpenAiResponses];
+    let mut first_error = None;
+    for (index, dialect) in dialects.iter().enumerate() {
+        if dialects[..index].contains(dialect) || !convert::is_error_body(*dialect, value) {
+            continue;
+        }
+        let mut ctx = Ctx::new(direction, from, to, options);
+        match convert::decode_error(*dialect, value, &mut ctx) {
+            Ok(error) => {
+                let output = convert::encode_error(to, &error, &mut ctx)?;
+                let mut losses = ctx.losses.take();
+                if *dialect == Format::OpenAiResponses && responses_error_type_is_implicit(value) {
+                    // The type came from `code`; point type-mapping losses at
+                    // the field the source actually carried.
+                    for loss in &mut losses {
+                        if loss.path == "/error/type" {
+                            loss.path = "/error/code".into();
+                        }
+                    }
+                }
+                return Ok(Some((output, losses)));
+            }
+            Err(error) => {
+                if first_error.is_none() {
+                    first_error = Some(error);
+                }
+            }
+        }
+    }
+    if first_error.is_none()
+        && let Some(error) = flat_provider_error(value)
+    {
+        let mut ctx = Ctx::new(direction, from, to, options);
+        if let Some(map) = value.as_object() {
+            for (key, value) in map {
+                if !matches!(key.as_str(), "code" | "message" | "request_id") {
+                    ctx.losses.dropped(
+                        format!("/{key}"),
+                        format!("flat provider error field `{key}` has no target representation"),
+                        Some(value),
+                    );
+                }
+            }
+        }
+        let output = convert::encode_error(to, &error, &mut ctx)?;
+        let mut losses = ctx.losses.take();
+        for loss in &mut losses {
+            if loss.path == "/error/type" || loss.path == "/error/code" {
+                loss.path = "/code".into();
+            } else if let Some(rest) = loss.path.strip_prefix("/error/") {
+                loss.path = format!("/{rest}");
+            }
+        }
+        return Ok(Some((output, losses)));
+    }
+    match first_error {
+        Some(error) => Err(error),
+        None => Ok(None),
+    }
+}
+
+/// Whether a Responses error object omitted `type` but carried `code`.
+fn responses_error_type_is_implicit(value: &serde_json::Value) -> bool {
+    let Some(error) = value.get("error").and_then(serde_json::Value::as_object) else {
+        return false;
+    };
+    !error
+        .get("type")
+        .is_some_and(|value| !value.is_null() && value.as_str() != Some(""))
+        && error
+            .get("code")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|code| !code.is_empty())
+}
+
+/// Some OpenAI-compatible providers return a flat `{code, message}` error
+/// object even on their Anthropic endpoint. Accept that shape only when no
+/// documented envelope is present, so real protocol errors keep precedence.
+fn flat_provider_error(value: &serde_json::Value) -> Option<ir::ErrorBody> {
+    let map = value.as_object()?;
+    if map.contains_key("error")
+        || map.contains_key("object")
+        || map.contains_key("choices")
+        || map.contains_key("output")
+        || map.contains_key("model")
+        || map.get("type").is_some_and(|value| !value.is_null())
+    {
+        return None;
+    }
+    let message = map.get("message")?.as_str()?.to_owned();
+    if message.is_empty() {
+        return None;
+    }
+    let code = map
+        .get("code")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned);
+    let request_id = map
+        .get("request_id")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned);
+    if code.is_none() && request_id.is_none() {
+        return None;
+    }
+    Some(ir::ErrorBody {
+        kind: code.clone().unwrap_or_else(|| "api_error".into()),
+        message,
+        code,
+        param: None,
+        request_id,
+        misalignment: None,
+        dialect: ir::ErrorDialect::OpenAi,
     })
 }
 

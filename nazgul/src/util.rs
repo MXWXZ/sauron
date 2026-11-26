@@ -221,6 +221,22 @@ pub(crate) fn parse_tool_arguments(arguments: &str, path: &str, ctx: &mut Ctx<'_
     }
 }
 
+/// Decode tool arguments into the IR object.
+///
+/// Both OpenAI protocols carry the arguments as an opaque string, so invalid or
+/// non-object JSON is representable when the target is OpenAI and must not be
+/// reported. Anthropic requires an object, so there the usual lossy parse is
+/// used.
+pub(crate) fn decode_tool_arguments(arguments: &str, path: &str, ctx: &mut Ctx<'_>) -> Value {
+    if crate::convert::capabilities::tool_arguments_are_strings(ctx.to) {
+        return serde_json::from_str::<Value>(arguments)
+            .ok()
+            .filter(Value::is_object)
+            .unwrap_or_else(|| Value::Object(Map::new()));
+    }
+    parse_tool_arguments(arguments, path, ctx)
+}
+
 /// Reads an optional string. `null` is treated as absent.
 pub(crate) fn get_string(
     map: &Map<String, Value>,
@@ -290,6 +306,24 @@ pub(crate) fn get_f64(
     }
 }
 
+/// Read a JSON number without converting it to `f64`, preserving the exact
+/// literal when `serde_json` arbitrary precision is enabled.
+pub(crate) fn get_number(
+    map: &Map<String, Value>,
+    key: &str,
+    path: &str,
+    ctx: &Ctx<'_>,
+) -> Result<Option<serde_json::Number>, Error> {
+    match map.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Number(number)) => Ok(Some(number.clone())),
+        Some(value) => Err(ctx.invalid(
+            &join_path(path, key),
+            format!("expected number, found {}", type_name(value)),
+        )),
+    }
+}
+
 pub(crate) fn get_object<'a>(
     map: &'a Map<String, Value>,
     key: &str,
@@ -331,6 +365,13 @@ fn fnv1a64(bytes: &[u8]) -> u64 {
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
     hash
+}
+
+/// Build a deterministic synthetic tool-call id from the source location so it
+/// cannot collide with the fixed ids used by earlier versions (or with ids that
+/// only resemble them).
+pub(crate) fn synthetic_tool_id(prefix: &str, seed: &str) -> String {
+    format!("{prefix}_{:016x}", fnv1a64(seed.as_bytes()))
 }
 
 /// Returns a sanitized id when `id` is not a valid Anthropic tool id.
@@ -400,6 +441,128 @@ pub(crate) fn sanitize_openai_chat_function_name(
     )
 }
 
+/// Sanitize a Responses `call_id`, which is limited to 1-64 characters.
+///
+/// The same mapping must be applied to the call and its output; callers should
+/// build an id map before rewriting the IR.
+pub(crate) fn sanitize_openai_responses_call_id(id: &str, path: &str, ctx: &mut Ctx<'_>) -> String {
+    if !id.is_empty() && id.chars().count() <= 64 {
+        return id.to_owned();
+    }
+    let hash = fnv1a64(id.as_bytes());
+    let mut base: String = id
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .take(40)
+        .collect();
+    if base.is_empty() {
+        base.push_str("call");
+    }
+    let sanitized = format!("{base}_{hash:016x}");
+    ctx.losses.invalid(
+        path,
+        "OpenAI Responses call ids must be 1-64 characters; a deterministic sanitized id was synthesized",
+        Some(&Value::String(id.to_owned())),
+    );
+    sanitized
+}
+
+/// Whether a Chat/Responses tool argument string is a valid JSON object.
+pub(crate) fn valid_tool_arguments(arguments: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(arguments).is_ok_and(|value| value.is_object())
+}
+
+/// Source pointer of a tool or tool-call name.
+///
+/// Chat Completions nests the name under `function`/`custom`, while the other
+/// protocols put it directly on the tool/call object.
+pub(crate) fn tool_name_source_path(from: Format, path: &str, custom: bool) -> String {
+    match from {
+        Format::OpenAiChatCompletions => {
+            if path.starts_with("/functions/") || path.ends_with("/function_call") {
+                // Legacy `functions` and `function_call` entries are flat:
+                // `{name, ...}`.
+                return join_path(path, "name");
+            }
+            join_path(
+                path,
+                if custom {
+                    "custom/name"
+                } else {
+                    "function/name"
+                },
+            )
+        }
+        Format::OpenAiResponses | Format::AnthropicMessages => join_path(path, "name"),
+    }
+}
+
+/// Source pointer of a tool parameter/input schema.
+pub(crate) fn tool_parameters_source_path(from: Format, path: &str) -> String {
+    match from {
+        Format::OpenAiChatCompletions => {
+            if path.starts_with("/functions/") {
+                // Legacy `functions` entries are flat: `{parameters, ...}`.
+                join_path(path, "parameters")
+            } else {
+                join_path(path, "function/parameters")
+            }
+        }
+        Format::OpenAiResponses => join_path(path, "parameters"),
+        Format::AnthropicMessages => join_path(path, "input_schema"),
+    }
+}
+
+/// Source pointer of tool-call arguments.
+pub(crate) fn tool_arguments_source_path(from: Format, path: &str, custom: bool) -> String {
+    match from {
+        Format::OpenAiChatCompletions => {
+            let field = if custom {
+                "custom/input"
+            } else if path.ends_with("/function_call") {
+                // Legacy `function_call` is flat: `{name, arguments}`.
+                "arguments"
+            } else {
+                "function/arguments"
+            };
+            join_path(path, field)
+        }
+        Format::OpenAiResponses => join_path(path, if custom { "input" } else { "arguments" }),
+        Format::AnthropicMessages => join_path(path, "input"),
+    }
+}
+
+/// Source pointer of a tool-call id (Responses calls it `call_id`).
+pub(crate) fn tool_call_id_source_path(from: Format, path: &str) -> String {
+    join_path(path, source_field(from, "id", "id", "call_id"))
+}
+
+/// Sanitize a tool or tool-call name for Anthropic Messages.
+///
+/// Anthropic requires `[a-zA-Z0-9_-]`, at most 128 characters for a tool
+/// definition and 200 for a `tool_use` block name.
+pub(crate) fn sanitize_anthropic_name(
+    name: &str,
+    limit: usize,
+    path: &str,
+    ctx: &mut Ctx<'_>,
+) -> String {
+    sanitize_function_name_for(
+        name,
+        sanitized_function_name(name, limit),
+        limit,
+        "Anthropic Messages",
+        path,
+        ctx,
+    )
+}
+
 fn sanitize_function_name_for(
     name: &str,
     sanitized: Option<String>,
@@ -410,10 +573,28 @@ fn sanitize_function_name_for(
 ) -> String {
     match sanitized {
         Some(sanitized) => {
+            let mut reasons = Vec::new();
+            if name.is_empty() {
+                reasons.push("tool name is empty".to_owned());
+            }
+            if name.len() > limit {
+                reasons.push(format!(
+                    "tool name exceeds the {target} {limit}-character function-name limit"
+                ));
+            }
+            if name
+                .chars()
+                .any(|ch| !(ch.is_ascii_alphanumeric() || ch == '_' || ch == '-'))
+            {
+                reasons.push(format!(
+                    "tool name contains characters outside the {target} function-name pattern [A-Za-z0-9_-]"
+                ));
+            }
             ctx.losses.approximated(
                 path,
                 format!(
-                    "tool name exceeds the {target} {limit}-character function-name limit; a deterministic shortened name was synthesized"
+                    "{}; a deterministic sanitized name was synthesized",
+                    reasons.join(" and ")
                 ),
                 Some(&Value::String(name.to_owned())),
             );

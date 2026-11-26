@@ -305,7 +305,6 @@ fn usage_matrix() {
             ("/usage/cache_creation", LossKind::Dropped),
             ("/usage/server_tool_use", LossKind::Dropped),
             ("/usage/inference_geo", LossKind::Dropped),
-            ("/usage/speed", LossKind::Dropped),
         ],
     );
 }

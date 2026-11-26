@@ -4,7 +4,7 @@ use serde_json::{Map, Value, json};
 
 use crate::{
     ConversionOptions, Direction, Error, Format, Loss, StreamUsage,
-    convert::{SseTranscoder, service_tier_to_chat, stop_to_openai, thinking_field},
+    convert::{SseTranscoder, stop_to_openai, thinking_field},
     ir::{ErrorBody, StopReason, Usage},
     loss::LossCollector,
     sse::{SseEvent, data_frame},
@@ -12,6 +12,101 @@ use crate::{
 };
 
 use super::response::decode_usage;
+
+/// Report Anthropic `message_start.message` fields that neither OpenAI stream
+/// target can represent. Shared by the Chat and Responses transcoders so they
+/// cannot drift.
+pub(crate) fn report_ignored_message_start_fields(message: &Map<String, Value>, ctx: &mut Ctx<'_>) {
+    if let Some(content) = message.get("content").and_then(Value::as_array)
+        && !content.is_empty()
+    {
+        ctx.losses.dropped(
+            "/message/content",
+            "message_start content is expected to be empty; it was ignored",
+            None,
+        );
+    }
+    for field in [
+        "container",
+        "diagnostics",
+        "stop_details",
+        "stop_reason",
+        "stop_sequence",
+    ] {
+        // Responses carries cache diagnostics through
+        // `prompt_cache_diagnostics`; the Responses transcoder reads them
+        // before calling this shared reporter.
+        if field == "diagnostics" && ctx.to == Format::OpenAiResponses {
+            continue;
+        }
+        if let Some(value) = message.get(field).filter(|value| !value.is_null()) {
+            ctx.losses.dropped(
+                join_path("/message", field),
+                format!(
+                    "Anthropic message field `{field}` has no representation in the target protocol"
+                ),
+                Some(value),
+            );
+        }
+    }
+    ctx.unknown_fields(
+        message,
+        &[
+            "id",
+            "type",
+            "role",
+            "model",
+            "content",
+            "usage",
+            "container",
+            "diagnostics",
+            "stop_details",
+            "stop_reason",
+            "stop_sequence",
+        ],
+        "/message",
+    );
+}
+
+/// Report Anthropic `message_delta.delta` fields shared by both OpenAI targets.
+pub(crate) fn report_ignored_message_delta_fields(delta: &Map<String, Value>, ctx: &mut Ctx<'_>) {
+    for field in ["container", "stop_details"] {
+        if let Some(value) = delta.get(field).filter(|value| !value.is_null()) {
+            ctx.losses.dropped(
+                join_path("/delta", field),
+                format!("Anthropic `{field}` has no representation in the target protocol"),
+                Some(value),
+            );
+        }
+    }
+    ctx.unknown_fields(
+        delta,
+        &["stop_reason", "stop_sequence", "container", "stop_details"],
+        "/delta",
+    );
+}
+
+/// Report Anthropic `message_delta.usage` fields shared by both OpenAI targets.
+pub(crate) fn report_ignored_delta_usage_fields(
+    usage: &Map<String, Value>,
+    path: &str,
+    ctx: &mut Ctx<'_>,
+) {
+    ctx.unknown_fields(
+        usage,
+        &[
+            "input_tokens",
+            "output_tokens",
+            "cache_read_input_tokens",
+            "cache_creation_input_tokens",
+            "output_tokens_details",
+            "server_tool_use",
+            "service_tier",
+            "speed",
+        ],
+        path,
+    );
+}
 
 #[derive(Clone, Copy)]
 struct ToolBlockState {
@@ -129,6 +224,8 @@ impl AnthropicToOpenAi {
                 code,
                 param,
                 request_id: None,
+                misalignment: None,
+                dialect: crate::ir::ErrorDialect::OpenAi,
             };
             let rendered = crate::convert::openai_chat::error::encode(&error, ctx)?;
             self.stopped = true;
@@ -208,56 +305,19 @@ impl AnthropicToOpenAi {
                 None,
             );
         }
-        if let Some(content) = message.get("content").and_then(Value::as_array)
-            && !content.is_empty()
-        {
-            ctx.losses.dropped(
-                "/message/content",
-                "message_start content is expected to be empty; it was ignored",
-                None,
-            );
-        }
         if let Some(usage) = get_object(message, "usage", "/message", ctx)? {
             self.usage = decode_usage(usage, "/message/usage", ctx)?;
         }
-        for field in [
-            "container",
-            "diagnostics",
-            "stop_details",
-            "stop_reason",
-            "stop_sequence",
-        ] {
-            if let Some(value) = message.get(field).filter(|value| !value.is_null()) {
-                ctx.losses.dropped(
-                    join_path("/message", field),
-                    format!("Anthropic message field `{field}` was ignored at stream start"),
-                    Some(value),
-                );
-            }
-        }
-        ctx.unknown_fields(
-            message,
-            &[
-                "id",
-                "type",
-                "role",
-                "model",
-                "content",
-                "usage",
-                "container",
-                "diagnostics",
-                "stop_details",
-                "stop_reason",
-                "stop_sequence",
-            ],
-            "/message",
-        );
+        report_ignored_message_start_fields(message, ctx);
         ctx.unknown_fields(map, &["type", "message"], "");
 
-        if let Some(tier) = self.usage.service_tier {
-            self.openai_service_tier =
-                Some(service_tier_to_chat(tier, "/message/usage/service_tier", ctx).into());
-        }
+        self.openai_service_tier = crate::convert::openai_response_service_tier(
+            self.usage.service_tier,
+            self.usage.speed,
+            crate::Format::OpenAiChatCompletions,
+            "/message/usage/service_tier",
+            ctx,
+        );
         self.started = true;
         Ok(self.data_chunk(json!({"role": "assistant", "content": ""}), Value::Null))
     }
@@ -282,154 +342,12 @@ impl AnthropicToOpenAi {
         let path = "/content_block";
         let mut output = String::new();
         match kind.as_str() {
-            "text" => {
-                self.seen_text_or_tool = true;
-                if self.last_text_block.is_some() {
-                    ctx.losses.approximated(
-                        path,
-                        "multiple Anthropic text blocks were merged into one OpenAI text stream; the block boundary was dropped",
-                        None,
-                    );
-                }
-                self.last_text_block = Some(index);
-                if let Some(text) = get_string(block, "text", "/content_block", ctx)?
-                    && !text.is_empty()
-                {
-                    output.push_str(&self.text_chunk(&text));
-                }
-                if let Some(citations) = block
-                    .get("citations")
-                    .filter(|value| value.as_array().is_some_and(|items| !items.is_empty()))
-                {
-                    ctx.losses.dropped(
-                        join_path(path, "citations"),
-                        "OpenAI Chat Completions has no citations",
-                        Some(citations),
-                    );
-                }
-                ctx.unknown_fields(block, &["type", "text", "citations"], "/content_block");
-            }
+            "text" => output.push_str(&self.handle_text_block_start(block, index, ctx)?),
             "thinking" => {
-                if self.seen_text_or_tool {
-                    ctx.losses.reordered(
-                        path,
-                        "Anthropic thinking after text or tool_use cannot preserve its ordering in the OpenAI reasoning field",
-                    );
-                }
-                self.thinking_blocks += 1;
-                if thinking_field(ctx.options).is_none() {
-                    ctx.losses.dropped(
-                        path,
-                        "Anthropic thinking content was discarded because the OpenAI reasoning field is disabled",
-                        None,
-                    );
-                } else {
-                    if self.thinking_blocks > 1 {
-                        ctx.losses.approximated(
-                            path,
-                            "multiple Anthropic thinking blocks were concatenated into one OpenAI reasoning field; block boundaries were dropped",
-                            None,
-                        );
-                    }
-                    let field = thinking_field(ctx.options).expect("checked above");
-                    ctx.losses.approximated(
-                        join_path(path,"thinking"),
-                        format!(
-                            "Anthropic thinking content was preserved in the non-standard OpenAI `{field}` field"
-                        ),
-                        None,
-                    );
-                    if let Some(text) = get_string(block, "thinking", "/content_block", ctx)?
-                        && !text.is_empty()
-                    {
-                        output.push_str(&self.thinking_chunk(&text, ctx.options));
-                    }
-                }
-                if let Some(signature) = get_string(block, "signature", "/content_block", ctx)?
-                    && !signature.is_empty()
-                {
-                    ctx.losses.dropped(
-                        join_path(path, "signature"),
-                        "OpenAI Chat Completions has no thinking signature field",
-                        None,
-                    );
-                }
-                ctx.unknown_fields(block, &["type", "thinking", "signature"], "/content_block");
+                output.push_str(&self.handle_thinking_block_start(block, ctx)?);
             }
             "tool_use" => {
-                self.seen_text_or_tool = true;
-                let id = required_string(block, "id", "/content_block", ctx)?;
-                let name = required_string(block, "name", "/content_block", ctx)?;
-                let name = crate::util::sanitize_openai_chat_function_name(
-                    &name,
-                    &join_path(path, "name"),
-                    ctx,
-                );
-                let input = block.get("input").cloned().unwrap_or_else(|| json!({}));
-                let input_path = join_path(path, "input");
-                let arguments = match &input {
-                    Value::Object(map) if map.is_empty() => String::new(),
-                    Value::Object(_) => serde_json::to_string(&input).unwrap_or_default(),
-                    Value::Null => {
-                        ctx.losses.invalid(
-                            &input_path,
-                            "Anthropic tool_use input must be an object; null was replaced with an empty object",
-                            Some(&input),
-                        );
-                        String::new()
-                    }
-                    other => {
-                        ctx.losses.invalid(
-                            &input_path,
-                            "Anthropic tool_use input must be an object; the non-object value was replaced with an empty object",
-                            Some(other),
-                        );
-                        String::new()
-                    }
-                };
-                if block
-                    .get("cache_control")
-                    .is_some_and(|value| !value.is_null())
-                {
-                    ctx.losses.dropped(
-                        join_path(path, "cache_control"),
-                        "OpenAI tool calls cannot carry a cache breakpoint",
-                        None,
-                    );
-                }
-                for field in ["caller", "toolset_name"] {
-                    if let Some(value) = block.get(field).filter(|value| !value.is_null()) {
-                        ctx.losses.dropped(
-                            join_path(path, field),
-                            format!("OpenAI tool calls have no `{field}` field"),
-                            Some(value),
-                        );
-                    }
-                }
-                let tool_index = self.tool_index;
-                self.tool_index += 1;
-                self.tool_blocks.insert(
-                    index,
-                    ToolBlockState {
-                        openai_index: tool_index,
-                        prefilled: !arguments.is_empty(),
-                        args_seen: false,
-                    },
-                );
-                output.push_str(&self.tool_start_chunk(tool_index, &id, &name, &arguments));
-                ctx.unknown_fields(
-                    block,
-                    &[
-                        "type",
-                        "id",
-                        "name",
-                        "input",
-                        "cache_control",
-                        "caller",
-                        "toolset_name",
-                    ],
-                    "/content_block",
-                );
+                output.push_str(&self.handle_tool_use_block_start(block, index, ctx)?);
             }
             "redacted_thinking" => {
                 ctx.losses.dropped(
@@ -448,6 +366,177 @@ impl AnthropicToOpenAi {
             }
         }
         ctx.unknown_fields(map, &["type", "index", "content_block"], "");
+        Ok(output)
+    }
+
+    fn handle_text_block_start(
+        &mut self,
+        block: &Map<String, Value>,
+        index: u64,
+        ctx: &mut Ctx<'_>,
+    ) -> Result<String, Error> {
+        self.seen_text_or_tool = true;
+        if self.last_text_block.is_some() {
+            ctx.losses.approximated(
+                "/content_block",
+                "multiple Anthropic text blocks were merged into one OpenAI text stream; the block boundary was dropped",
+                None,
+            );
+        }
+        self.last_text_block = Some(index);
+        let mut output = String::new();
+        if let Some(text) = get_string(block, "text", "/content_block", ctx)?
+            && !text.is_empty()
+        {
+            output.push_str(&self.text_chunk(&text));
+        }
+        if let Some(citations) = block
+            .get("citations")
+            .filter(|value| value.as_array().is_some_and(|items| !items.is_empty()))
+        {
+            ctx.losses.dropped(
+                join_path("/content_block", "citations"),
+                "OpenAI Chat Completions has no citations",
+                Some(citations),
+            );
+        }
+        ctx.unknown_fields(block, &["type", "text", "citations"], "/content_block");
+        Ok(output)
+    }
+
+    fn handle_thinking_block_start(
+        &mut self,
+        block: &Map<String, Value>,
+        ctx: &mut Ctx<'_>,
+    ) -> Result<String, Error> {
+        if self.seen_text_or_tool {
+            ctx.losses.reordered(
+                "/content_block",
+                "Anthropic thinking after text or tool_use cannot preserve its ordering in the OpenAI reasoning field",
+            );
+        }
+        self.thinking_blocks += 1;
+        let mut output = String::new();
+        if thinking_field(ctx.options).is_none() {
+            ctx.losses.dropped(
+                "/content_block",
+                "Anthropic thinking content was discarded because the OpenAI reasoning field is disabled",
+                None,
+            );
+        } else {
+            if self.thinking_blocks > 1 {
+                ctx.losses.approximated(
+                    "/content_block",
+                    "multiple Anthropic thinking blocks were concatenated into one OpenAI reasoning field; block boundaries were dropped",
+                    None,
+                );
+            }
+            let field = thinking_field(ctx.options).expect("checked above");
+            ctx.losses.approximated(
+                join_path("/content_block", "thinking"),
+                format!(
+                    "Anthropic thinking content was preserved in the non-standard OpenAI `{field}` field"
+                ),
+                None,
+            );
+            if let Some(text) = get_string(block, "thinking", "/content_block", ctx)?
+                && !text.is_empty()
+            {
+                output.push_str(&self.thinking_chunk(&text, ctx.options));
+            }
+        }
+        if let Some(signature) = get_string(block, "signature", "/content_block", ctx)?
+            && !signature.is_empty()
+        {
+            ctx.losses.dropped(
+                join_path("/content_block", "signature"),
+                "OpenAI Chat Completions has no thinking signature field",
+                None,
+            );
+        }
+        ctx.unknown_fields(block, &["type", "thinking", "signature"], "/content_block");
+        Ok(output)
+    }
+
+    fn handle_tool_use_block_start(
+        &mut self,
+        block: &Map<String, Value>,
+        index: u64,
+        ctx: &mut Ctx<'_>,
+    ) -> Result<String, Error> {
+        self.seen_text_or_tool = true;
+        let id = required_string(block, "id", "/content_block", ctx)?;
+        let name = required_string(block, "name", "/content_block", ctx)?;
+        let name = crate::util::sanitize_openai_chat_function_name(
+            &name,
+            &join_path("/content_block", "name"),
+            ctx,
+        );
+        let input = block.get("input").cloned().unwrap_or_else(|| json!({}));
+        let input_path = join_path("/content_block", "input");
+        let arguments = match &input {
+            Value::Object(map) if map.is_empty() => String::new(),
+            Value::Object(_) => serde_json::to_string(&input).unwrap_or_default(),
+            Value::Null => {
+                ctx.losses.invalid(
+                    &input_path,
+                    "Anthropic tool_use input must be an object; null was replaced with an empty object",
+                    Some(&input),
+                );
+                String::new()
+            }
+            other => {
+                ctx.losses.invalid(
+                    &input_path,
+                    "Anthropic tool_use input must be an object; the non-object value was replaced with an empty object",
+                    Some(other),
+                );
+                String::new()
+            }
+        };
+        if block
+            .get("cache_control")
+            .is_some_and(|value| !value.is_null())
+        {
+            ctx.losses.dropped(
+                join_path("/content_block", "cache_control"),
+                "OpenAI tool calls cannot carry a cache breakpoint",
+                None,
+            );
+        }
+        for field in ["caller", "toolset_name"] {
+            if let Some(value) = block.get(field).filter(|value| !value.is_null()) {
+                ctx.losses.dropped(
+                    join_path("/content_block", field),
+                    format!("OpenAI tool calls have no `{field}` field"),
+                    Some(value),
+                );
+            }
+        }
+        let tool_index = self.tool_index;
+        self.tool_index += 1;
+        self.tool_blocks.insert(
+            index,
+            ToolBlockState {
+                openai_index: tool_index,
+                prefilled: !arguments.is_empty(),
+                args_seen: false,
+            },
+        );
+        let output = self.tool_start_chunk(tool_index, &id, &name, &arguments);
+        ctx.unknown_fields(
+            block,
+            &[
+                "type",
+                "id",
+                "name",
+                "input",
+                "cache_control",
+                "caller",
+                "toolset_name",
+            ],
+            "/content_block",
+        );
         Ok(output)
     }
 
@@ -587,23 +676,10 @@ impl AnthropicToOpenAi {
                 self.stop_sequence = Some(sequence);
             }
         }
-        for field in ["container", "stop_details"] {
-            if let Some(value) = delta.get(field).filter(|value| !value.is_null()) {
-                ctx.losses.dropped(
-                    join_path("/delta", field),
-                    format!("Anthropic `{field}` has no OpenAI representation"),
-                    Some(value),
-                );
-            }
-        }
+        report_ignored_message_delta_fields(delta, ctx);
         if let Some(usage) = get_object(map, "usage", "", ctx)? {
             self.merge_delta_usage(usage, "/usage", ctx)?;
         }
-        ctx.unknown_fields(
-            delta,
-            &["stop_reason", "stop_sequence", "container", "stop_details"],
-            "/delta",
-        );
         ctx.unknown_fields(map, &["type", "delta", "usage"], "");
         Ok(String::new())
     }
@@ -626,14 +702,31 @@ impl AnthropicToOpenAi {
         if let Some(value) = get_u64(usage, "cache_creation_input_tokens", path, ctx)? {
             self.usage.cache_write_tokens = Some(value);
         }
+        if let Some(speed) = get_string(usage, "speed", path, ctx)? {
+            self.usage.speed = match speed.as_str() {
+                "standard" => Some(crate::ir::Speed::Standard),
+                "fast" => Some(crate::ir::Speed::Fast),
+                other => {
+                    ctx.losses.dropped(
+                        join_path(path, "speed"),
+                        format!("unknown Anthropic usage speed `{other}`"),
+                        None,
+                    );
+                    None
+                }
+            };
+        }
         if let Some(tier) = get_string(usage, "service_tier", path, ctx)? {
             self.usage.service_tier =
                 super::response::parse_service_tier(&tier, &join_path(path, "service_tier"), ctx);
-            if let Some(tier) = self.usage.service_tier {
-                self.openai_service_tier =
-                    Some(service_tier_to_chat(tier, "/usage/service_tier", ctx).into());
-            }
         }
+        self.openai_service_tier = crate::convert::openai_response_service_tier(
+            self.usage.service_tier,
+            self.usage.speed,
+            crate::Format::OpenAiChatCompletions,
+            "/usage/service_tier",
+            ctx,
+        );
         if let Some(details) = get_object(usage, "output_tokens_details", path, ctx)? {
             self.usage.reasoning_tokens = get_u64(
                 details,
@@ -649,19 +742,7 @@ impl AnthropicToOpenAi {
             self.usage.web_fetch_requests =
                 get_u64(tool_use, "web_fetch_requests", &tool_path, ctx)?;
         }
-        ctx.unknown_fields(
-            usage,
-            &[
-                "input_tokens",
-                "output_tokens",
-                "cache_read_input_tokens",
-                "cache_creation_input_tokens",
-                "output_tokens_details",
-                "server_tool_use",
-                "service_tier",
-            ],
-            path,
-        );
+        report_ignored_delta_usage_fields(usage, path, ctx);
         Ok(())
     }
 
@@ -676,10 +757,21 @@ impl AnthropicToOpenAi {
             None => {
                 ctx.losses.synthesized(
                     "/stop_reason",
-                    "Anthropic stream ended without a stop reason; `stop` was synthesized",
+                    "Anthropic stream ended without a stop reason; the stream was terminated",
                     None,
                 );
-                "stop".into()
+                self.stopped = true;
+                return Ok(data_frame(
+                    &json!({
+                        "error": {
+                            "type": "api_error",
+                            "message": "upstream stream ended before a stop reason",
+                            "code": "stream_truncated",
+                            "param": Value::Null
+                        }
+                    })
+                    .to_string(),
+                ));
             }
         };
         if let Some(sequence) = &self.stop_sequence {
@@ -800,12 +892,34 @@ impl AnthropicToOpenAi {
                 "Anthropic stream ended before message_start".into(),
             ));
         }
+        if self.stop.is_some() {
+            // `message_delta` already carried the finish reason and usage; only
+            // the terminator is missing. Complete the Chat stream instead of
+            // turning it into an error.
+            ctx.losses.synthesized(
+                "/message_stop",
+                "Anthropic stream ended without message_stop; the finish was synthesized",
+                None,
+            );
+            return self.handle_message_stop(ctx);
+        }
         ctx.losses.synthesized(
             "/message_stop",
-            "Anthropic stream ended without message_stop; the response was terminated",
+            "Anthropic stream ended without message_stop; the stream was terminated",
             None,
         );
-        self.handle_message_stop(ctx)
+        self.stopped = true;
+        Ok(data_frame(
+            &json!({
+                "error": {
+                    "type": "api_error",
+                    "message": "upstream stream ended before message_stop",
+                    "code": "stream_truncated",
+                    "param": Value::Null
+                }
+            })
+            .to_string(),
+        ))
     }
 }
 

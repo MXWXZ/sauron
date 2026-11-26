@@ -343,8 +343,6 @@ fn lossless_round_trips_preserve_every_value() {
                     "system": "You are terse.",
                     "tools": [{"name": "get_weather", "description": "d", "input_schema": {"type": "object", "properties": {"city": {"type": "string"}}}}],
                     "stop_sequences": ["END"],
-                    "temperature": 0.5,
-                    "top_p": 0.9,
                     "metadata": {"user_id": "u1"}
                 }),
             ),
@@ -363,8 +361,6 @@ fn lossless_round_trips_preserve_every_value() {
                 json!({
                     "tools": [{"type": "function", "function": {"name": "get_weather", "description": "d", "parameters": {"type": "object", "properties": {"city": {"type": "string"}}}}}],
                     "stop": ["END"],
-                    "temperature": 0.5,
-                    "top_p": 0.9,
                     "max_tokens": 100,
                     "user": "u1",
                     "reasoning_effort": "high"

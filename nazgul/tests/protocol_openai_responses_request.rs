@@ -58,8 +58,8 @@ fn responses_request_to_anthropic_preserves_shared_fields() {
     assert_eq!(body["max_tokens"], 100);
     assert_eq!(body["system"], json!([{"type": "text", "text": "sys"}]));
     assert_eq!(body["messages"][0]["content"][0]["text"], "hi");
-    assert_eq!(body["temperature"], 0.5);
-    assert_eq!(body["top_p"], 0.8);
+    assert!(body.get("temperature").is_none());
+    assert!(body.get("top_p").is_none());
     assert_eq!(body["stream"], true);
     assert_eq!(body["output_config"]["effort"], "high");
     assert_eq!(body["output_config"]["format"]["type"], "json_schema");
@@ -76,6 +76,8 @@ fn responses_request_to_anthropic_preserves_shared_fields() {
     expect_losses(
         &losses,
         &[
+            ("/temperature", LossKind::Dropped),
+            ("/top_p", LossKind::Dropped),
             ("/metadata/trace", LossKind::Dropped),
             ("/store", LossKind::Dropped),
             ("/text/verbosity", LossKind::Dropped),
@@ -103,6 +105,7 @@ fn responses_request_to_openai_preserves_shared_fields() {
         "safety_identifier": "sid",
         "prompt_cache_key": "pck",
         "store": true,
+        "include": ["message.output_text.logprobs"],
         "top_logprobs": 3,
         "tools": [{
             "type": "function",
@@ -290,6 +293,10 @@ fn anthropic_request_to_responses_preserves_shared_fields() {
     assert_eq!(body["text"]["format"]["name"], "structured_output");
     expect_losses(
         &losses,
+        &[("/output_config/format/name", LossKind::Synthesized)],
+    );
+    expect_losses(
+        &losses,
         &[
             ("/stop_sequences", LossKind::Dropped),
             ("/thinking/type", LossKind::Dropped),
@@ -383,14 +390,13 @@ fn responses_builtin_items_and_state_fields_are_reported() {
         "/previous_response_id",
         "/conversation",
         "/background",
-        "/include",
+        "/include/0",
         "/max_tool_calls",
         "/truncation",
         "/context_management",
         "/prompt",
         "/input/1",
         "/input/2",
-        "/tools/0",
     ] {
         assert!(
             loss_paths(&losses).contains(&path),

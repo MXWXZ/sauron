@@ -562,7 +562,6 @@ fn o2a_request_unsupported_fields_are_reported() {
         "/audio",
         "/modalities",
         "/verbosity",
-        "/web_search_options",
         "/safety_identifier",
         "/prompt_cache_key",
         "/moderation",
@@ -616,13 +615,15 @@ fn o2a_request_response_format() {
         }),
     );
     spec::validate_anthropic_request(&target);
-    let format = spec::field(spec::field(&target, "output_config"), "format");
-    assert_eq!(spec::string(spec::field(format, "type"), ""), "json_schema");
-    assert_eq!(
-        spec::string(spec::field(spec::field(format, "schema"), "type"), ""),
-        "object"
+    // Arbitrary-key objects cannot be represented by Anthropic structured outputs.
+    assert!(
+        target
+            .get("output_config")
+            .and_then(|config| config.get("format"))
+            .is_none(),
+        "{target}"
     );
-    assert_loss(&losses, "/response_format", LossKind::Approximated);
+    assert_loss(&losses, "/response_format", LossKind::Dropped);
 
     let (target, losses) = request(
         OAI,
@@ -727,15 +728,14 @@ fn o2a_request_cache_options() {
         }),
     );
     spec::validate_anthropic_request(&target);
-    let cache = spec::field(&target, "cache_control");
-    assert_eq!(spec::string(spec::field(cache, "type"), ""), "ephemeral");
-    assert_eq!(spec::string(spec::field(cache, "ttl"), ""), "1h");
+    // The last cacheable block already has an explicit breakpoint, so the
+    // automatic breakpoint is omitted (emitting both can produce a TTL 400).
+    assert!(target.get("cache_control").is_none(), "{target}");
     let block = &spec::array(spec::field(message_at(&target, 0), "content"), "")[0];
     assert_eq!(
         spec::string(spec::field(spec::field(block, "cache_control"), "ttl"), ""),
         "1h"
     );
-    assert_loss(&losses, "/prompt_cache_options", LossKind::Approximated);
     assert_loss(
         &losses,
         "/messages/0/content/0/prompt_cache_breakpoint",
@@ -798,7 +798,7 @@ fn a2o_request_basic_and_max_token_field() {
         "system":"be brief",
         "messages":[
             {"role":"user","content":"Hello"},
-            {"role":"assistant","content":[{"type":"text","text":"Hi"}]}
+            {"role":"user","content":"Hi"}
         ]
     });
     let (target, losses) = request(ANT, OAI, &payload);
@@ -871,9 +871,10 @@ fn a2o_request_images_and_documents() {
         part.get("type").and_then(Value::as_str) == Some("image_url")
             && part["image_url"]["url"].as_str() == Some("data:image/jpeg;base64,AAAA")
     }));
-    assert!(parts.iter().any(|part| {
+    assert!(!parts.iter().any(|part| {
         part["type"] == "file" && part["file"]["file_id"].as_str() == Some("file_img")
     }));
+    assert_loss_mentioning(&losses, "image reference");
     assert!(parts.iter().any(|part| {
         part["type"] == "image_url" && part["image_url"]["url"] == "https://example.com/x.png"
     }));
@@ -883,12 +884,11 @@ fn a2o_request_images_and_documents() {
                 .as_str()
                 .is_some_and(|data| data.starts_with("data:application/pdf;base64,"))
     }));
-    assert!(parts.iter().any(|part| {
-        part["type"] == "file"
-            && part["file"]["file_data"].as_str().is_some_and(|data| {
-                data == format!("data:text/plain;base64,{}", base64_text("plain"))
-            })
-    }));
+    assert!(
+        parts
+            .iter()
+            .any(|part| { part["type"] == "text" && part["text"] == "plain" })
+    );
     assert_loss_mentioning(&losses, "transformations");
     assert_loss_mentioning(&losses, "context");
     assert_loss_mentioning(&losses, "citation");
@@ -932,9 +932,13 @@ fn a2o_request_tools_and_tool_choice() {
     assert_eq!(tools[0]["function"]["name"], "plain");
     assert_eq!(tools[1]["function"]["name"], "custom");
     assert_eq!(tools[1]["function"]["strict"], true);
+    assert!(
+        target.get("web_search_options").is_some(),
+        "hosted web search should map to Chat web_search_options: {target}"
+    );
     assert_eq!(spec::field(&target, "tool_choice"), "required");
     assert_eq!(spec::field(&target, "parallel_tool_calls"), false);
-    assert_loss_mentioning(&losses, "server-side tool");
+    assert_loss(&losses, "/tools/2/max_uses", LossKind::Dropped);
 }
 
 #[test]
@@ -1022,7 +1026,7 @@ fn a2o_request_cache_metadata_and_service() {
     let (target, losses) = request(ANT, OAI, &payload);
     spec::validate_openai_request(&target);
     assert_eq!(spec::field(&target, "user"), "user-9");
-    assert_eq!(spec::field(&target, "service_tier"), "default");
+    assert_eq!(spec::field(&target, "service_tier"), "fast");
     let options = spec::field(&target, "prompt_cache_options");
     assert_eq!(options["mode"], "implicit");
     assert_eq!(options["ttl"], "30m");
@@ -1034,7 +1038,7 @@ fn a2o_request_cache_metadata_and_service() {
         "inference_geo",
         "mcp_servers",
         "context_management",
-        "speed",
+        "service tier",
     ] {
         assert_loss_mentioning(&losses, needle);
     }
@@ -1508,7 +1512,7 @@ fn a2o_response_usage_and_tier() {
     assert_loss_mentioning(&losses, "cache-write TTL breakdown");
     assert_loss_mentioning(&losses, "server-tool");
     assert_loss(&losses, "/usage/inference_geo", LossKind::Dropped);
-    assert_loss(&losses, "/usage/speed", LossKind::Dropped);
+    assert_loss(&losses, "/usage/service_tier", LossKind::Approximated);
 }
 
 #[test]
@@ -2101,10 +2105,11 @@ fn o2a_stream_scalar_tool_arguments_must_stay_parseable() {
 }
 
 #[test]
-fn o2a_stream_custom_tool_call_is_reported_as_unsupported() {
+fn o2a_stream_custom_tool_call_is_wrapped_for_anthropic() {
     // The official `ChatCompletionMessageToolCallChunk` only defines
-    // `type: "function"`, so a streamed custom tool call is outside the
-    // streaming schema. Dropping it is acceptable as long as it is reported.
+    // `type: "function"`, but the non-stream conversion represents a custom
+    // call as a tool_use with the raw input wrapped in an object. Streaming
+    // uses the same approximation.
     let body = concat!(
         "data: {\"id\":\"c6\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"gpt-5\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_c\",\"type\":\"custom\",\"custom\":{\"name\":\"code\",\"input\":\"print(1)\"}}]},\"finish_reason\":null}]}\n\n",
         "data: {\"id\":\"c6\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"gpt-5\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n",
@@ -2116,13 +2121,11 @@ fn o2a_stream_custom_tool_call_is_reported_as_unsupported() {
         event.as_deref() == Some("content_block_start")
             && data["content_block"]["type"] == "tool_use"
     });
-    assert!(!has_tool);
-    assert_loss(
-        &losses,
-        "/choices/0/delta/tool_calls/0/type",
-        LossKind::Dropped,
-    );
-    assert_loss_mentioning(&losses, "custom");
+    assert!(has_tool);
+    let inputs = spec::anthropic_tool_inputs(&frames);
+    assert_eq!(inputs.len(), 1);
+    assert_eq!(inputs[0].1, "{\"input\":\"print(1)\"}");
+    assert_loss_mentioning(&losses, "wrapped");
 }
 
 #[test]

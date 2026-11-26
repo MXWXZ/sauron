@@ -1,4 +1,5 @@
 use bytes::Bytes;
+use serde_json::Value;
 use sse_core::{SseDecoder as CoreDecoder, SseEvent as CoreEvent};
 
 use crate::Error;
@@ -84,6 +85,30 @@ pub(crate) fn data_frame(data: &str) -> String {
     push_data_field(&mut out, data);
     out.push('\n');
     out
+}
+
+/// Attach a stream `obfuscation` padding string to the first JSON data frame
+/// produced from one source chunk. Both OpenAI protocols document this field on
+/// their streaming delta events.
+pub(crate) fn attach_obfuscation(output: String, obfuscation: &Value) -> String {
+    let mut lines: Vec<String> = output.split('\n').map(str::to_owned).collect();
+    for line in &mut lines {
+        let Some(json) = line.strip_prefix("data: ") else {
+            continue;
+        };
+        let Ok(mut value) = serde_json::from_str::<Value>(json) else {
+            break;
+        };
+        let Some(map) = value.as_object_mut() else {
+            break;
+        };
+        map.insert("obfuscation".into(), obfuscation.clone());
+        if let Ok(rendered) = serde_json::to_string(&value) {
+            *line = format!("data: {rendered}");
+        }
+        break;
+    }
+    lines.join("\n")
 }
 
 fn push_data_field(out: &mut String, data: &str) {

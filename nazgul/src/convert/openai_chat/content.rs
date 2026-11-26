@@ -41,7 +41,10 @@ fn decode_text_fields(
         text: text.to_owned(),
         cache_control: decode_cache_breakpoint(map, path, ctx)?,
         citations: Vec::new(),
+        annotations: Vec::new(),
+        annotations_path: String::new(),
         logprobs: Vec::new(),
+        logprobs_path: String::new(),
         source_path: path.to_owned(),
     })
 }
@@ -385,11 +388,17 @@ fn decode_file_part(
         None => {
             ctx.losses.approximated(
                 join_path(path, "file/file_data"),
-                "file_data is not a data URL; the media type was inferred from the filename",
+                "file_data is not a data URL; the media type was inferred (Chat file parts are PDF-only when no filename is present)",
                 None,
             );
-            let media_type = infer_media_type_hint(filename.as_deref(), true)
-                .unwrap_or_else(|| "application/octet-stream".into());
+            let media_type =
+                infer_media_type_hint(filename.as_deref(), true).unwrap_or_else(|| {
+                    if filename.is_none() {
+                        "application/pdf".into()
+                    } else {
+                        "application/octet-stream".into()
+                    }
+                });
             (media_type, encoded)
         }
     };
@@ -412,7 +421,7 @@ fn decode_file_part(
             source_path: path.to_owned(),
         })));
     }
-    if media_type == "text/plain" || media_type.starts_with("text/") {
+    if crate::convert::capabilities::is_text_media_type(&media_type) {
         if media_type != "text/plain" {
             ctx.losses.approximated(
                 join_path(path, "file/file_data"),
@@ -450,12 +459,17 @@ fn decode_file_part(
         }
         return Ok(None);
     }
-    ctx.losses.invalid(
-        join_path(path, "file/file_data"),
-        format!("file media type `{media_type}` has no Anthropic document equivalent"),
-        None,
-    );
-    Ok(None)
+    // Keep non-PDF binary documents in the IR: a Responses target can still
+    // represent them as `input_file`; Chat and Anthropic encoders report the
+    // target-specific loss when they cannot.
+    Ok(Some(Block::Document(DocumentBlock {
+        source: DocumentSource::Base64 { media_type, data },
+        title: filename,
+        context: None,
+        citations_enabled: None,
+        cache_control,
+        source_path: path.to_owned(),
+    })))
 }
 
 pub(crate) fn decode_tool_calls(
@@ -498,7 +512,7 @@ pub(crate) fn decode_tool_calls(
                     FUNCTION_CALL_KEYS,
                     &join_path(&call_path, "function"),
                 );
-                let input = crate::util::parse_tool_arguments(
+                let input = crate::util::decode_tool_arguments(
                     &arguments,
                     &join_path(&call_path, "function/arguments"),
                     ctx,
@@ -506,6 +520,7 @@ pub(crate) fn decode_tool_calls(
                 blocks.push(Block::ToolUse(ToolUseBlock {
                     id: id.to_owned(),
                     name,
+                    raw_arguments: Some(arguments.clone()),
                     input,
                     custom_input: None,
                     cache_control: None,
@@ -530,6 +545,7 @@ pub(crate) fn decode_tool_calls(
                     id: id.to_owned(),
                     name,
                     input: json!({"input": raw_input}),
+                    raw_arguments: None,
                     custom_input: Some(raw_input),
                     cache_control: None,
                     caller: None,
@@ -558,20 +574,28 @@ pub(crate) fn decode_legacy_function_call(
     ctx: &mut Ctx<'_>,
 ) -> Result<Block, Error> {
     let map = as_object(value, path, ctx)?;
+    ctx.losses.synthesized(
+        join_path(path, "id"),
+        "legacy OpenAI `function_call` has no call id; a deterministic synthetic id was generated",
+        None,
+    );
     let name = get_string(map, "name", path, ctx)?
         .ok_or_else(|| ctx.invalid(path, "legacy function_call is missing `name`"))?;
     let arguments = get_string(map, "arguments", path, ctx)?.unwrap_or_default();
     ctx.unknown_fields(map, FUNCTION_CALL_KEYS, path);
-    let input =
-        crate::util::parse_tool_arguments(&arguments, &join_path(path, "function/arguments"), ctx);
+    let input = crate::util::decode_tool_arguments(&arguments, &join_path(path, "arguments"), ctx);
     ctx.losses.approximated(
         path,
-        "legacy OpenAI `function_call` mapped to an Anthropic tool_use block",
+        format!(
+            "legacy OpenAI `function_call` mapped to a {} tool_use block",
+            ctx.to
+        ),
         None,
     );
     Ok(Block::ToolUse(ToolUseBlock {
         id,
         name,
+        raw_arguments: Some(arguments.clone()),
         input,
         custom_input: None,
         cache_control: None,
@@ -677,6 +701,18 @@ pub(crate) fn encode_user_block(block: &Block, path: &str, ctx: &mut Ctx<'_>) ->
                     None,
                 );
             }
+            if !text.annotations.is_empty() {
+                let annotations_path = if text.annotations_path.is_empty() {
+                    join_path(path, "annotations")
+                } else {
+                    text.annotations_path.clone()
+                };
+                ctx.losses.dropped(
+                    annotations_path,
+                    "OpenAI Chat Completions user content has no annotation field",
+                    Some(&Value::Array(text.annotations.clone())),
+                );
+            }
             vec![encode_text_part(text, path, ctx)]
         }
         Block::Image(image) => {
@@ -719,15 +755,12 @@ pub(crate) fn encode_user_block(block: &Block, path: &str, ctx: &mut Ctx<'_>) ->
                     part.insert("image_url".into(), Value::Object(object));
                 }
                 ImageSource::FileId(file_id) => {
-                    ctx.losses.approximated(
+                    ctx.losses.dropped(
                         path,
-                        "Anthropic image file reference mapped to an OpenAI file part",
-                        None,
+                        "OpenAI Chat Completions image parts have no `file_id` source; the image reference was dropped",
+                        Some(&Value::String(file_id.clone())),
                     );
-                    let mut file = Map::new();
-                    file.insert("file_id".into(), Value::String(file_id.clone()));
-                    part.insert("type".into(), Value::String("file".into()));
-                    part.insert("file".into(), Value::Object(file));
+                    return Vec::new();
                 }
             }
             if let Some(cache) = &image.cache_control {
@@ -799,19 +832,48 @@ fn encode_document_part(document: &DocumentBlock, path: &str, ctx: &mut Ctx<'_>)
     }
     match &document.source {
         DocumentSource::Base64 { media_type, data } => {
+            if !crate::convert::capabilities::is_pdf_media_type(media_type) {
+                if crate::convert::capabilities::is_text_media_type(media_type) {
+                    match STANDARD.decode(data.as_bytes()) {
+                        Ok(bytes) => match String::from_utf8(bytes) {
+                            Ok(text) => {
+                                ctx.losses.approximated(
+                                    path,
+                                    "the target represents a text document as a text content part; file metadata was dropped",
+                                    None,
+                                );
+                                let mut part = Map::new();
+                                part.insert("type".into(), Value::String("text".into()));
+                                part.insert("text".into(), Value::String(text));
+                                return vec![Value::Object(part)];
+                            }
+                            Err(error) => ctx.losses.invalid(
+                                join_path(path, "source/data"),
+                                format!("text file is not valid UTF-8: {error}"),
+                                None,
+                            ),
+                        },
+                        Err(error) => ctx.losses.invalid(
+                            join_path(path, "source/data"),
+                            format!("file data is not valid base64: {error}"),
+                            None,
+                        ),
+                    }
+                }
+                ctx.losses.dropped(
+                    path,
+                    "OpenAI Chat Completions accepts only PDF files as file content parts; the non-PDF document was dropped",
+                    Some(&Value::String(media_type.clone())),
+                );
+                return Vec::new();
+            }
             let filename = match &document.title {
                 Some(title) => title.clone(),
                 None => {
-                    let filename = if media_type == "application/pdf" {
-                        "document.pdf"
-                    } else {
-                        "document.bin"
-                    };
+                    let filename = "document.pdf";
                     ctx.losses.synthesized(
                         join_path(path, "filename"),
-                        format!(
-                            "the Anthropic document had no title; `{filename}` was synthesized for the OpenAI file part"
-                        ),
+                        "the document had no title; `document.pdf` was synthesized for the OpenAI file part",
                         None,
                     );
                     filename.into()
@@ -824,32 +886,56 @@ fn encode_document_part(document: &DocumentBlock, path: &str, ctx: &mut Ctx<'_>)
             );
         }
         DocumentSource::PlainText { data } => {
-            let filename = match &document.title {
-                Some(title) => title.clone(),
-                None => {
-                    ctx.losses.synthesized(
-                        join_path(path, "filename"),
-                        "the Anthropic document had no title; `document.txt` was synthesized for the OpenAI file part",
-                        None,
-                    );
-                    "document.txt".into()
-                }
-            };
-            file.insert("filename".into(), Value::String(filename));
-            file.insert(
-                "file_data".into(),
-                Value::String(format!(
-                    "data:text/plain;base64,{}",
-                    STANDARD.encode(data.as_bytes())
-                )),
+            // Chat Completions accepts only PDF file parts. Text documents are
+            // representable as ordinary text content; file metadata is lost.
+            ctx.losses.approximated(
+                path,
+                "the target represents a text document as a text content part; file metadata was dropped",
+                None,
             );
+            let mut part = Map::new();
+            part.insert("type".into(), Value::String("text".into()));
+            part.insert("text".into(), Value::String(data.clone()));
+            if let Some(cache) = &document.cache_control {
+                part.insert(
+                    "prompt_cache_breakpoint".into(),
+                    encode_cache_breakpoint(cache, &join_path(path, cache_source_field(ctx)), ctx),
+                );
+            }
+            return vec![Value::Object(part)];
         }
         DocumentSource::FileId(file_id) => {
+            if crate::convert::capabilities::file_id_namespace_changes(ctx.from, ctx.to) {
+                ctx.losses.approximated(
+                    path,
+                    "file_id is provider-scoped; the reference may not resolve on the target provider",
+                    Some(&Value::String(file_id.clone())),
+                );
+            }
+            match &document.title {
+                Some(title) if !crate::convert::capabilities::is_pdf_filename(title) => {
+                    ctx.losses.dropped(
+                        path,
+                        "OpenAI Chat Completions accepts only PDF files as file parts; the non-PDF file reference was dropped",
+                        Some(&Value::String(file_id.clone())),
+                    );
+                    return Vec::new();
+                }
+                Some(_) => {}
+                None => ctx.losses.approximated(
+                    path,
+                    "OpenAI Chat Completions accepts only PDF file parts and the file type is unknown; the file reference was kept",
+                    None,
+                ),
+            }
             file.insert("file_id".into(), Value::String(file_id.clone()));
         }
         DocumentSource::Url(url) => {
             ctx.losses.dropped(
-                join_path(path, "source/url"),
+                join_path(
+                    path,
+                    crate::convert::capabilities::document_url_field(ctx.from),
+                ),
                 "OpenAI Chat Completions has no URL document source",
                 Some(&Value::String(url.clone())),
             );
@@ -860,6 +946,24 @@ fn encode_document_part(document: &DocumentBlock, path: &str, ctx: &mut Ctx<'_>)
                 join_path(path, "source/content"),
                 "Anthropic document content was flattened into separate OpenAI user content parts",
             );
+            if document.title.is_some() {
+                ctx.losses.dropped(
+                    join_path(path, "title"),
+                    "flattened document content has no filename field",
+                    document
+                        .title
+                        .as_ref()
+                        .map(|value| Value::String(value.clone()))
+                        .as_ref(),
+                );
+            }
+            if document.cache_control.is_some() {
+                ctx.losses.dropped(
+                    join_path(path, "cache_control"),
+                    "flattened document content cannot carry the document-level cache breakpoint",
+                    None,
+                );
+            }
             let mut parts = Vec::new();
             for (index, block) in blocks.iter().enumerate() {
                 parts.extend(encode_user_block(
@@ -921,6 +1025,11 @@ pub(crate) fn encode_assistant_blocks<'a>(
             }
             Block::Refusal(refusal) => {
                 if let Some(existing) = &mut payload.refusal {
+                    ctx.losses.approximated(
+                        block_path,
+                        "multiple refusal parts were joined with a newline; part boundaries were lost",
+                        None,
+                    );
                     existing.push('\n');
                     existing.push_str(&refusal.text);
                 } else {
@@ -934,7 +1043,7 @@ pub(crate) fn encode_assistant_blocks<'a>(
                 if crate::convert::thinking_field(ctx.options).is_none() {
                     ctx.losses.dropped(
                         block_path,
-                        "Anthropic thinking content was discarded because the OpenAI reasoning field is disabled",
+                        "thinking content was discarded because the OpenAI reasoning field is disabled",
                         None,
                     );
                     continue;
@@ -959,7 +1068,7 @@ pub(crate) fn encode_assistant_blocks<'a>(
                         Some(reasoning) => {
                             ctx.losses.approximated(
                                 path,
-                                "multiple Anthropic thinking blocks were concatenated into one OpenAI reasoning field; block boundaries were dropped",
+                                "multiple thinking blocks were concatenated into one OpenAI reasoning field; block boundaries were dropped",
                                 None,
                             );
                             reasoning.push('\n');
@@ -994,6 +1103,7 @@ pub(crate) fn encode_assistant_blocks<'a>(
                 }
                 if let Some(raw_input) = &tool.custom_input {
                     let mut custom = Map::new();
+                    // Chat Completions custom tool names are unconstrained.
                     custom.insert("name".into(), Value::String(tool.name.clone()));
                     custom.insert("input".into(), Value::String(raw_input.clone()));
                     let mut call = Map::new();
@@ -1003,7 +1113,7 @@ pub(crate) fn encode_assistant_blocks<'a>(
                     payload.tool_calls.push(Value::Object(call));
                     continue;
                 }
-                let arguments = serde_json::to_string(&tool.input).unwrap_or_else(|_| "{}".into());
+                let arguments = tool.arguments_string();
                 let name = crate::util::sanitize_openai_chat_function_name(
                     &tool.name,
                     &join_path(block_path, "name"),
@@ -1047,13 +1157,13 @@ pub(crate) fn encode_assistant_blocks<'a>(
     if text_after_tool {
         ctx.losses.reordered(
             path,
-            "Anthropic text after a tool_use block cannot preserve its ordering relative to tool calls in an OpenAI message",
+            "text after a tool_use block cannot preserve its ordering relative to tool calls in an OpenAI message",
         );
     }
     if thinking_after_text_or_tool {
         ctx.losses.reordered(
             path,
-            "Anthropic thinking after text or tool_use cannot preserve its ordering in the OpenAI reasoning field",
+            "thinking after text or tool_use cannot preserve its ordering in the OpenAI reasoning field",
         );
     }
     payload
@@ -1065,17 +1175,10 @@ pub(crate) fn encode_tool_result_message(
     ctx: &mut Ctx<'_>,
 ) -> Value {
     let path = result.source_path_or(fallback_path);
-    if result.is_error == Some(true) {
+    if result.is_error == Some(true) && !result.source_path.is_empty() {
         ctx.losses.dropped(
             join_path(path, "is_error"),
             "OpenAI tool messages have no `is_error` field",
-            None,
-        );
-    }
-    if result.cache_control.is_some() {
-        ctx.losses.dropped(
-            join_path(path, "cache_control"),
-            "OpenAI tool messages cannot carry a cache breakpoint",
             None,
         );
     }
@@ -1102,6 +1205,87 @@ pub(crate) fn encode_tool_result_message(
                 }
                 parts.push(encode_text_part(text, block_path, ctx));
             }
+            Block::Document(document) => {
+                if document.cache_control.is_some() {
+                    ctx.losses.dropped(
+                        join_path(block_path, "cache_control"),
+                        "OpenAI tool messages cannot carry a document cache breakpoint",
+                        None,
+                    );
+                }
+                match &document.source {
+                    DocumentSource::PlainText { data } => {
+                        ctx.losses.approximated(
+                            block_path,
+                            "text document flattened into a tool message text part; file metadata was dropped",
+                            None,
+                        );
+                        parts.push(json!({"type": "text", "text": data}));
+                    }
+                    DocumentSource::Base64 { media_type, data }
+                        if crate::convert::capabilities::is_text_media_type(media_type) =>
+                    {
+                        let decoded = STANDARD
+                            .decode(data)
+                            .ok()
+                            .and_then(|bytes| String::from_utf8(bytes).ok());
+                        match decoded {
+                            Some(text) => {
+                                ctx.losses.approximated(
+                                    block_path,
+                                    "text document flattened into a tool message text part; file metadata was dropped",
+                                    None,
+                                );
+                                parts.push(json!({"type": "text", "text": text}));
+                            }
+                            None => {
+                                all_text = false;
+                                ctx.losses.invalid(
+                                    join_path(block_path, "file/file_data"),
+                                    "text document data is not valid UTF-8 base64; the document was dropped",
+                                    None,
+                                );
+                            }
+                        }
+                    }
+                    DocumentSource::Content(blocks) => {
+                        ctx.losses.reordered(
+                            join_path(block_path, "source/content"),
+                            "document content was flattened into tool message text parts",
+                        );
+                        for (child_index, child) in blocks.iter().enumerate() {
+                            let child_path = join_path(
+                                &join_path(block_path, "source/content"),
+                                &child_index.to_string(),
+                            );
+                            match child {
+                                Block::Text(text) => {
+                                    parts.push(encode_text_part(text, &child_path, ctx))
+                                }
+                                other => {
+                                    all_text = false;
+                                    ctx.losses.dropped(
+                                        &child_path,
+                                        format!(
+                                            "OpenAI tool messages only support text content; dropped {}",
+                                            other.kind_name()
+                                        ),
+                                        None,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    _ => {
+                        all_text = false;
+                        ctx.losses.dropped(
+                            block_path,
+                            "OpenAI tool messages only support text documents; the document was dropped",
+                            None,
+                        );
+                    }
+                }
+            }
             other => {
                 all_text = false;
                 ctx.losses.dropped(
@@ -1113,6 +1297,32 @@ pub(crate) fn encode_tool_result_message(
                     None,
                 );
             }
+        }
+    }
+    if let Some(cache) = &result.cache_control {
+        let representable = all_text
+            && !parts.is_empty()
+            && parts
+                .last()
+                .and_then(Value::as_object)
+                .is_some_and(|part| !part.contains_key("prompt_cache_breakpoint"));
+        if representable {
+            let cache_path = cache
+                .source_path
+                .clone()
+                .unwrap_or_else(|| join_path(path, "cache_control"));
+            if let Some(part) = parts.last_mut().and_then(Value::as_object_mut) {
+                part.insert(
+                    "prompt_cache_breakpoint".into(),
+                    encode_cache_breakpoint(cache, &cache_path, ctx),
+                );
+            }
+        } else {
+            ctx.losses.dropped(
+                join_path(path, "cache_control"),
+                "OpenAI tool messages cannot carry a cache breakpoint at this content position; it was dropped",
+                None,
+            );
         }
     }
     let content = if parts.is_empty() {

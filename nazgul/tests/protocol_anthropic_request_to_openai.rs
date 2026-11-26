@@ -124,11 +124,10 @@ fn user_content_blocks_map_to_parts() {
             {"type": "text", "text": "look"},
             {"type": "image_url", "image_url": {"url": "https://example.com/a.png"}},
             {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORw0KGgo="}},
-            {"type": "file", "file": {"file_id": "file-1"}},
             {"type": "text", "text": "after", "prompt_cache_breakpoint": {"mode": "explicit"}}
         ])
     );
-    expect_loss_kind(&losses, LossKind::Approximated); // file image → OpenAI file part
+    expect_loss_kind(&losses, LossKind::Dropped); // image file → no Chat image source
 }
 
 #[test]
@@ -166,17 +165,17 @@ fn document_sources_map_to_file_parts() {
         content[0],
         json!({"type": "file", "file": {"filename": "doc.pdf", "file_data": "data:application/pdf;base64,JVBERi0="}})
     );
-    assert_eq!(
-        content[1],
-        json!({"type": "file", "file": {"filename": "notes.txt", "file_data": "data:text/plain;base64,aGVsbG8="}})
-    );
+    assert_eq!(content[1], json!({"type": "text", "text": "hello"}));
     assert_eq!(
         content[2],
         json!({"type": "file", "file": {"file_id": "file-doc"}})
     );
     expect_losses(
         &losses,
-        &[("/messages/0/content/2/source/url", LossKind::Dropped)],
+        &[
+            ("/messages/0/content/1", LossKind::Approximated),
+            ("/messages/0/content/2/source/url", LossKind::Dropped),
+        ],
     );
 }
 
@@ -362,10 +361,11 @@ fn tools_map_to_function_tools() {
     );
     assert_eq!(tools[2]["function"]["strict"], true);
     assert_eq!(tools[3]["function"]["name"], "custom_marked");
+    assert_eq!(body["web_search_options"], json!({}));
     expect_losses(
         &losses,
         &[
-            ("/tools/4", LossKind::Dropped),
+            ("/tools/4/max_uses", LossKind::Dropped),
             ("/tools/5", LossKind::Dropped),
         ],
     );
@@ -502,8 +502,17 @@ fn structured_output_name_is_synthesized() {
         "structured_output"
     );
     assert_eq!(
-        body["response_format"]["json_schema"]["schema"]["properties"]["x"]["type"],
+        body["response_format"]["json_schema"]["schema"]["properties"]["x"]["anyOf"][0]["type"],
         "string"
+    );
+    // OpenAI strict mode requires every property and closed objects.
+    assert_eq!(
+        body["response_format"]["json_schema"]["schema"]["required"],
+        json!(["x"])
+    );
+    assert_eq!(
+        body["response_format"]["json_schema"]["schema"]["additionalProperties"],
+        false
     );
     expect_loss_for(&losses, "name", LossKind::Synthesized);
 }
@@ -591,13 +600,22 @@ fn speed_fast_maps_to_the_openai_fast_tier() {
     assert_eq!(body["service_tier"], "fast");
     assert!(losses.is_empty(), "{}", describe_losses(&losses));
 
-    // An explicit service tier wins; the conflicting speed is reported.
+    // The default `auto` tier does not shadow fast mode.
     let (body, losses) = convert(&minimal(
         json!([{"role": "user", "content": "hi"}]),
         json!({"speed": "fast", "service_tier": "auto"}),
     ));
-    assert_eq!(body["service_tier"], "auto");
-    expect_losses(&losses, &[("/speed", LossKind::Dropped)]);
+    assert_eq!(body["service_tier"], "fast");
+    assert!(losses.is_empty(), "{}", describe_losses(&losses));
+
+    // A non-default tier conflicts with fast mode; speed wins and the tier is
+    // reported.
+    let (body, losses) = convert(&minimal(
+        json!([{"role": "user", "content": "hi"}]),
+        json!({"speed": "fast", "service_tier": "standard_only"}),
+    ));
+    assert_eq!(body["service_tier"], "fast");
+    expect_losses(&losses, &[("/service_tier", LossKind::Dropped)]);
 }
 
 #[test]

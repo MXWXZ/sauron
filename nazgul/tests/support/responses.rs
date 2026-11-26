@@ -242,6 +242,7 @@ pub fn validate_responses_request(value: &Value) {
             "service_tier",
             "store",
             "top_logprobs",
+            "include",
         ],
         &["model", "input"],
         "request",
@@ -338,13 +339,17 @@ pub fn validate_responses_request(value: &Value) {
                 "request/text/format/type",
             );
             if kind == "json_schema" {
+                // Unlike Chat Completions, the Responses API treats
+                // `text.format.name` as optional.
                 keys(
                     format,
                     &["type", "name", "description", "schema", "strict"],
-                    &["type", "name", "schema"],
+                    &["type", "schema"],
                     "request/text/format",
                 );
-                string(&format["name"], "request/text/format/name");
+                if let Some(name) = format.get("name") {
+                    string(name, "request/text/format/name");
+                }
                 object(&format["schema"], "request/text/format/schema");
             } else {
                 keys(format, &["type"], &["type"], "request/text/format");
@@ -879,7 +884,7 @@ pub fn validate_responses_error(value: &Value) {
     let error = object(&map["error"], "error/error");
     keys(
         error,
-        &["type", "message", "param", "code"],
+        &["type", "message", "param", "code", "misalignment"],
         &["type", "message", "param", "code"],
         "error/error",
     );

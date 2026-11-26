@@ -4,7 +4,7 @@ use serde_json::{Map, Value, json};
 
 use crate::{
     Error,
-    convert::{read_reasoning, service_tier_to_chat, stop_to_openai},
+    convert::{read_reasoning, stop_to_openai},
     ir::{Block, Response, ServiceTier, StopReason, TextBlock, ThinkingBlock, Usage},
     util::{
         Ctx, as_array, as_object, get_array, get_i64, get_object, get_string, get_u64, join_key,
@@ -87,7 +87,10 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<Response, Error
                 .unwrap_or(index as u64);
             ctx.losses.dropped(
                 format!("/choices/{index}"),
-                format!("Anthropic Messages supports one message; dropped choice with index {choice_index}"),
+                format!(
+                    "{} supports one response; dropped choice with index {choice_index}",
+                    ctx.to
+                ),
                 None,
             );
         }
@@ -163,13 +166,7 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<Response, Error
             }
         }
     }
-    if map.get("moderation").is_some_and(|value| !value.is_null()) {
-        ctx.losses.dropped(
-            "/moderation",
-            "Anthropic responses have no moderation results",
-            map.get("moderation"),
-        );
-    }
+    ctx.unknown_fields(map, RESPONSE_KEYS, "");
     ctx.unknown_fields(map, RESPONSE_KEYS, "");
 
     Ok(Response {
@@ -180,13 +177,23 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<Response, Error
         stop,
         stop_sequence: None,
         usage,
+        usage_synthesized: false,
         service_tier,
         system_fingerprint,
-        audio: message.get("audio").cloned(),
+        audio: message
+            .get("audio")
+            .filter(|value| !value.is_null())
+            .cloned(),
         source_message_path: join_path(&choice_path, "message"),
         source_stop_path: join_path(&choice_path, "finish_reason"),
         source_usage_path: "/usage".into(),
         metadata,
+        reasoning: None,
+        moderation: map
+            .get("moderation")
+            .filter(|value| !value.is_null())
+            .cloned(),
+        cache_diagnostics: None,
     })
 }
 
@@ -219,9 +226,17 @@ fn decode_message(
         }
         Some(Value::String(text)) => {
             if !text.is_empty() {
+                let content_logprobs_path = join_path(logprobs_path, "content");
+                let logprobs = crate::convert::logprobs::align_to_text(
+                    text,
+                    logprobs,
+                    &content_logprobs_path,
+                    ctx,
+                );
                 blocks.push(Block::Text(TextBlock {
                     text: text.clone(),
-                    logprobs: logprobs.to_vec(),
+                    logprobs,
+                    logprobs_path: content_logprobs_path,
                     source_path: join_path(path, "content"),
                     ..Default::default()
                 }));
@@ -260,20 +275,32 @@ fn decode_message(
         blocks.push(decode_legacy_function_call(
             call,
             &join_path(path, "function_call"),
-            "call_legacy_response_0".into(),
+            crate::util::synthetic_tool_id(
+                "call_legacy_response",
+                &join_path(path, "function_call"),
+            ),
             ctx,
         )?);
     }
-    if let Some(annotations) = message.get("annotations").filter(|value| !value.is_null())
-        && annotations
-            .as_array()
-            .is_some_and(|items| !items.is_empty())
-    {
-        ctx.losses.dropped(
-            join_path(path, "annotations"),
-            "Anthropic Messages has no URL citation annotations",
-            Some(annotations),
-        );
+    let annotations = crate::convert::annotations::decode_chat(
+        message.get("annotations"),
+        &join_path(path, "annotations"),
+        ctx,
+    );
+    if !annotations.is_empty() {
+        if let Some(Block::Text(text)) = blocks
+            .iter_mut()
+            .find(|block| matches!(block, Block::Text(_)))
+        {
+            text.annotations.extend(annotations);
+            text.annotations_path = join_path(path, "annotations");
+        } else {
+            ctx.losses.dropped(
+                join_path(path, "annotations"),
+                "annotations require a text content block in the target protocol",
+                message.get("annotations"),
+            );
+        }
     }
     let options = ctx.options;
     if let Some((reasoning, field)) = read_reasoning(message, options, path, ctx)
@@ -359,7 +386,7 @@ pub(crate) fn decode_usage(
             if let Some(value) = details.get(field).filter(|value| !value.is_null()) {
                 ctx.losses.dropped(
                     join_path(&details_path, field),
-                    "Anthropic usage has no text/image input token breakdown",
+                    format!("{} usage has no text/image input token breakdown", ctx.to),
                     Some(value),
                 );
             }
@@ -390,7 +417,7 @@ pub(crate) fn decode_usage(
         if let Some(value) = details.get("text_tokens").filter(|value| !value.is_null()) {
             ctx.losses.dropped(
                 join_path(&details_path, "text_tokens"),
-                "Anthropic usage has no text output token breakdown",
+                format!("{} usage has no text output token breakdown", ctx.to),
                 Some(value),
             );
         }
@@ -498,6 +525,13 @@ pub(crate) fn encode(response: &Response, ctx: &mut Ctx<'_>) -> Result<Value, Er
             None,
         );
     }
+    if let Some(diagnostics) = &response.cache_diagnostics {
+        ctx.losses.dropped(
+            &diagnostics.source_path,
+            "OpenAI Chat Completions responses have no prompt cache diagnostics",
+            None,
+        );
+    }
 
     let message = encode_message(response, ctx);
     let mut logprobs = Vec::new();
@@ -506,6 +540,7 @@ pub(crate) fn encode(response: &Response, ctx: &mut Ctx<'_>) -> Result<Value, Er
             logprobs.extend(text.logprobs.iter().cloned());
         }
     }
+    let logprobs = crate::convert::logprobs::to_chat(&logprobs, "/logprobs", ctx);
     let mut choice = Map::new();
     choice.insert("index".into(), Value::Number(0.into()));
     choice.insert("message".into(), message);
@@ -514,7 +549,7 @@ pub(crate) fn encode(response: &Response, ctx: &mut Ctx<'_>) -> Result<Value, Er
         if logprobs.is_empty() {
             Value::Null
         } else {
-            json!({"content": logprobs})
+            json!({"content": logprobs, "refusal": Value::Null})
         },
     );
     choice.insert("finish_reason".into(), finish_reason);
@@ -525,29 +560,26 @@ pub(crate) fn encode(response: &Response, ctx: &mut Ctx<'_>) -> Result<Value, Er
     map.insert("created".into(), Value::Number(created.into()));
     map.insert("model".into(), Value::String(response.model.clone()));
     map.insert("choices".into(), Value::Array(vec![Value::Object(choice)]));
-    if !response.usage.is_empty() {
+    if !response.usage.is_empty() || response.usage_synthesized {
         map.insert(
             "usage".into(),
             encode_usage(&response.usage, &response.source_usage_path, ctx),
         );
     }
-    if let Some(tier) = response.service_tier.or(response.usage.service_tier) {
-        map.insert(
-            "service_tier".into(),
-            Value::String(
-                service_tier_to_chat(
-                    tier,
-                    &crate::util::source_path(
-                        ctx.from,
-                        "usage/service_tier",
-                        "service_tier",
-                        "service_tier",
-                    ),
-                    ctx,
-                )
-                .into(),
-            ),
-        );
+    let tier_path = crate::util::source_path(
+        ctx.from,
+        "usage/service_tier",
+        "service_tier",
+        "service_tier",
+    );
+    if let Some(tier) = crate::convert::openai_response_service_tier(
+        response.service_tier.or(response.usage.service_tier),
+        response.usage.speed,
+        crate::Format::OpenAiChatCompletions,
+        &tier_path,
+        ctx,
+    ) {
+        map.insert("service_tier".into(), Value::String(tier));
     }
     if let Some(fingerprint) = &response.system_fingerprint {
         map.insert(
@@ -562,16 +594,36 @@ pub(crate) fn encode(response: &Response, ctx: &mut Ctx<'_>) -> Result<Value, Er
         }
         map.insert("metadata".into(), Value::Object(metadata));
     }
+    if let Some(moderation) = &response.moderation {
+        map.insert(
+            "moderation".into(),
+            crate::convert::moderation::to_chat(moderation, "/moderation", ctx),
+        );
+    }
+    if let Some(reasoning) = &response.reasoning {
+        ctx.losses.dropped(
+            "/reasoning",
+            "Responses response reasoning configuration has no Chat Completions representation",
+            Some(reasoning),
+        );
+    }
     Ok(Value::Object(map))
 }
 
 fn encode_message(response: &Response, ctx: &mut Ctx<'_>) -> Value {
-    let content_path = join_path(&response.source_message_path, "content");
+    let content_path =
+        if response.source_message_path.is_empty() && ctx.from == crate::Format::OpenAiResponses {
+            // A Responses output with no message item still has a resolvable
+            // `output` array; `/content` would not exist in the source.
+            "/output".to_owned()
+        } else {
+            join_path(&response.source_message_path, "content")
+        };
     let payload = encode_assistant_blocks(&response.content, &content_path, ctx);
     if payload.text_blocks.len() > 1 {
         ctx.losses.approximated(
             &content_path,
-            "multiple Anthropic text blocks were concatenated into one OpenAI string; block boundaries were dropped",
+            "multiple text blocks were concatenated into one OpenAI string; block boundaries were dropped",
             None,
         );
     }
@@ -604,15 +656,39 @@ fn encode_message(response: &Response, ctx: &mut Ctx<'_>) -> Value {
             .unwrap_or(&content_path);
         ctx.losses.approximated(
             reasoning_path,
-            format!(
-                "Anthropic thinking content was preserved in the non-standard OpenAI `{field}` field"
-            ),
+            format!("thinking content was preserved in the non-standard OpenAI `{field}` field"),
             None,
         );
         message.insert(field.into(), Value::String(reasoning));
     }
     if !payload.tool_calls.is_empty() {
         message.insert("tool_calls".into(), Value::Array(payload.tool_calls));
+    }
+    let mut annotations = Vec::new();
+    let mut offset = 0u64;
+    for text in &payload.text_blocks {
+        for annotation in &text.annotations {
+            let mut annotation = annotation.clone();
+            if annotation.get("type").and_then(Value::as_str) == Some("url_citation")
+                && let Some(map) = annotation.as_object_mut()
+            {
+                for field in ["start_index", "end_index"] {
+                    if let Some(index) = map.get(field).and_then(Value::as_u64) {
+                        map.insert(
+                            field.into(),
+                            Value::Number((index.saturating_add(offset)).into()),
+                        );
+                    }
+                }
+            }
+            annotations.push(annotation);
+        }
+        offset = offset.saturating_add(text.text.chars().count() as u64);
+    }
+    if let Some(annotations) =
+        crate::convert::annotations::encode_chat(&annotations, &content_path, ctx)
+    {
+        message.insert("annotations".into(), annotations);
     }
     if let Some(audio) = &response.audio {
         message.insert("audio".into(), audio.clone());
@@ -636,9 +712,13 @@ pub(crate) fn encode_usage(usage: &Usage, path: &str, ctx: &mut Ctx<'_>) -> Valu
             .dropped(cache_path, "OpenAI has no cache-write TTL breakdown", None);
     }
     if usage.web_search_requests.is_some() || usage.web_fetch_requests.is_some() {
+        let tool_path = match ctx.from {
+            crate::Format::OpenAiResponses => "/tool_usage/web_search/num_requests".to_owned(),
+            _ => join_path(path, "server_tool_use"),
+        };
         ctx.losses.dropped(
-            join_path(path, "server_tool_use"),
-            "OpenAI usage has no server-tool counters",
+            tool_path,
+            "OpenAI Chat Completions usage has no server-tool counters",
             None,
         );
     }

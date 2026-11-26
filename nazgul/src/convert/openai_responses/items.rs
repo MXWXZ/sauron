@@ -85,6 +85,15 @@ pub(crate) fn encode_reasoning(
             None,
         );
     }
+    if ctx.from == crate::Format::AnthropicMessages
+        && let Some(signature) = &thinking.signature
+    {
+        ctx.losses.approximated(
+            crate::util::join_path(path, "signature"),
+            "provider-scoped Anthropic thinking signatures are copied as OpenAI encrypted_content; the target provider may reject them",
+            Some(&Value::String(signature.clone())),
+        );
+    }
     reasoning(
         &id,
         &thinking.text,
@@ -108,13 +117,22 @@ pub(crate) fn encode_tool_call(
             None,
         );
     }
-    if tool.caller.is_some() {
-        ctx.losses.dropped(
-            join_path(path, "caller"),
-            "tool call `caller` has no Responses representation",
-            tool.caller.as_ref(),
-        );
-    }
+    let caller = match tool.caller.as_ref() {
+        Some(value @ Value::Object(object))
+            if object.get("type").and_then(Value::as_str) == Some("direct") =>
+        {
+            Some(value.clone())
+        }
+        Some(value) => {
+            ctx.losses.dropped(
+                join_path(path, "caller"),
+                "only direct tool callers are shared by the Responses API",
+                Some(value),
+            );
+            None
+        }
+        None => None,
+    };
     if tool.toolset_name.is_some() {
         ctx.losses.dropped(
             join_path(path, "toolset_name"),
@@ -122,14 +140,32 @@ pub(crate) fn encode_tool_call(
             None,
         );
     }
-    if let Some(raw_input) = &tool.custom_input {
-        return custom_tool_call(&id, &tool.id, &tool.name, raw_input, "completed");
-    }
-    let arguments = serde_json::to_string(&tool.input).unwrap_or_else(|_| "{}".into());
-    let name = crate::util::sanitize_openai_responses_function_name(
-        &tool.name,
-        &join_path(path, "name"),
+    let call_id = crate::util::sanitize_openai_responses_call_id(
+        &tool.id,
+        &join_path(
+            path,
+            crate::util::source_field(ctx.from, "id", "id", "call_id"),
+        ),
         ctx,
     );
-    function_call(&id, &tool.id, &name, &arguments, "completed")
+    let mut item = if let Some(raw_input) = &tool.custom_input {
+        // Responses custom tool names are not constrained by the function
+        // name pattern or length limit.
+        let name = tool.name.clone();
+        custom_tool_call(&id, &call_id, &name, raw_input, "completed")
+    } else {
+        let arguments = tool.arguments_string();
+        let name = crate::util::sanitize_openai_responses_function_name(
+            &tool.name,
+            &crate::util::tool_name_source_path(ctx.from, path, false),
+            ctx,
+        );
+        function_call(&id, &call_id, &name, &arguments, "completed")
+    };
+    if let Some(caller) = caller
+        && let Some(map) = item.as_object_mut()
+    {
+        map.insert("caller".into(), caller);
+    }
+    item
 }

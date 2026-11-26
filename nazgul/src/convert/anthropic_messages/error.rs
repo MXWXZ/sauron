@@ -31,6 +31,8 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<ErrorBody, Erro
         code: None,
         param: None,
         request_id,
+        misalignment: None,
+        dialect: crate::ir::ErrorDialect::Anthropic,
     })
 }
 
@@ -49,7 +51,18 @@ pub(crate) fn encode(error: &ErrorBody, ctx: &mut Ctx<'_>) -> Result<Value, Erro
             None,
         );
     }
-    let kind = error_type_to_anthropic(&error.kind, "/error/type", ctx);
+    if error.misalignment.is_some() {
+        ctx.losses.dropped(
+            "/error/misalignment",
+            "Anthropic error bodies have no `misalignment` details",
+            None,
+        );
+    }
+    let kind = if error.dialect == crate::ir::ErrorDialect::Anthropic {
+        crate::convert::anthropic_error_type_passthrough(&error.kind, "/error/type", ctx)
+    } else {
+        error_type_to_anthropic(&error.kind, "/error/type", ctx)
+    };
     let mut inner = Map::new();
     inner.insert("type".into(), Value::String(kind));
     inner.insert("message".into(), Value::String(error.message.clone()));

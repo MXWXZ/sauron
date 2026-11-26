@@ -5,7 +5,10 @@ use serde_json::{Map, Value, json};
 use crate::{
     Error,
     convert::{service_tier_to_anthropic_response, stop_to_anthropic},
-    ir::{Response, ServiceTier, StopReason, Usage},
+    ir::{
+        CacheDiagnostics, CacheDiagnosticsKind, CacheMissReason, Response, ServiceTier, StopReason,
+        Usage,
+    },
     util::{
         Ctx, as_object, get_object, get_string, get_u64, join_path, required_string, type_name,
     },
@@ -91,12 +94,13 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<Response, Error
         }
     };
     let service_tier = usage.service_tier;
+    let cache_diagnostics = decode_cache_diagnostics(map, "", ctx)?;
 
-    for field in ["container", "stop_details", "diagnostics"] {
+    for field in ["container", "stop_details"] {
         if let Some(value) = map.get(field).filter(|value| !value.is_null()) {
             ctx.losses.dropped(
                 join_path("", field),
-                format!("Anthropic `{field}` has no OpenAI Chat Completions representation"),
+                format!("Anthropic `{field}` has no {} representation", ctx.to),
                 Some(value),
             );
         }
@@ -111,6 +115,7 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<Response, Error
         stop,
         stop_sequence,
         usage,
+        usage_synthesized: false,
         service_tier,
         system_fingerprint: None,
         metadata: BTreeMap::new(),
@@ -118,7 +123,104 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<Response, Error
         source_message_path: String::new(),
         source_stop_path: "/stop_reason".into(),
         source_usage_path: "/usage".into(),
+        reasoning: None,
+        moderation: None,
+        cache_diagnostics,
     })
+}
+
+/// Decode the response-level Anthropic `diagnostics` object into the IR.
+pub(crate) fn decode_cache_diagnostics(
+    map: &Map<String, Value>,
+    path: &str,
+    ctx: &mut Ctx<'_>,
+) -> Result<Option<CacheDiagnostics>, Error> {
+    let Some(diagnostics) = get_object(map, "diagnostics", path, ctx)? else {
+        return Ok(None);
+    };
+    let diagnostics_path = join_path(path, "diagnostics");
+    let Some(reason) = diagnostics
+        .get("cache_miss_reason")
+        .filter(|value| !value.is_null())
+    else {
+        // A null reason means the comparison is still pending.
+        ctx.unknown_fields(diagnostics, &["cache_miss_reason"], &diagnostics_path);
+        return Ok(Some(CacheDiagnostics {
+            kind: CacheDiagnosticsKind::Pending,
+            source_path: diagnostics_path,
+        }));
+    };
+    let reason_path = join_path(&diagnostics_path, "cache_miss_reason");
+    let Some(reason_map) = reason.as_object() else {
+        ctx.losses.invalid(
+            &reason_path,
+            "Anthropic `cache_miss_reason` must be an object",
+            Some(reason),
+        );
+        return Ok(None);
+    };
+    let kind = match get_string(reason_map, "type", &reason_path, ctx)?.as_deref() {
+        Some("messages_changed") => CacheDiagnosticsKind::Miss {
+            reason: CacheMissReason::MessagesChanged,
+            cache_missed_tokens: get_u64(
+                reason_map,
+                "cache_missed_input_tokens",
+                &reason_path,
+                ctx,
+            )?,
+            comparison_reusable_tokens: None,
+        },
+        Some("model_changed") => CacheDiagnosticsKind::Miss {
+            reason: CacheMissReason::ModelChanged,
+            cache_missed_tokens: get_u64(
+                reason_map,
+                "cache_missed_input_tokens",
+                &reason_path,
+                ctx,
+            )?,
+            comparison_reusable_tokens: None,
+        },
+        Some("system_changed") => CacheDiagnosticsKind::Miss {
+            reason: CacheMissReason::SystemChanged,
+            cache_missed_tokens: get_u64(
+                reason_map,
+                "cache_missed_input_tokens",
+                &reason_path,
+                ctx,
+            )?,
+            comparison_reusable_tokens: None,
+        },
+        Some("tools_changed") => CacheDiagnosticsKind::Miss {
+            reason: CacheMissReason::ToolsChanged,
+            cache_missed_tokens: get_u64(
+                reason_map,
+                "cache_missed_input_tokens",
+                &reason_path,
+                ctx,
+            )?,
+            comparison_reusable_tokens: None,
+        },
+        Some("previous_message_not_found") => CacheDiagnosticsKind::ComparisonResponseNotFound,
+        Some("unavailable") => CacheDiagnosticsKind::Unavailable,
+        Some(other) => {
+            ctx.losses.dropped(
+                &reason_path,
+                format!("unknown Anthropic cache miss reason `{other}`"),
+                Some(reason),
+            );
+            return Ok(None);
+        }
+        None => return Ok(None),
+    };
+    ctx.unknown_fields(
+        reason_map,
+        &["type", "cache_missed_input_tokens"],
+        &reason_path,
+    );
+    Ok(Some(CacheDiagnostics {
+        kind,
+        source_path: diagnostics_path,
+    }))
 }
 
 pub(crate) fn parse_stop_reason(value: &str, path: &str, ctx: &mut Ctx<'_>) -> StopReason {
@@ -191,14 +293,25 @@ pub(crate) fn decode_usage(
             &tool_path,
         );
     }
-    for field in ["inference_geo", "speed"] {
-        if let Some(value) = map.get(field).filter(|value| !value.is_null()) {
+    usage.speed = match get_string(map, "speed", path, ctx)?.as_deref() {
+        Some("standard") => Some(crate::ir::Speed::Standard),
+        Some("fast") => Some(crate::ir::Speed::Fast),
+        Some(other) => {
             ctx.losses.dropped(
-                join_path(path, field),
-                format!("Anthropic usage field `{field}` has no OpenAI equivalent"),
-                Some(value),
+                join_path(path, "speed"),
+                format!("unknown Anthropic usage speed `{other}`"),
+                None,
             );
+            None
         }
+        None => None,
+    };
+    if let Some(value) = map.get("inference_geo").filter(|value| !value.is_null()) {
+        ctx.losses.dropped(
+            join_path(path, "inference_geo"),
+            "Anthropic usage field `inference_geo` has no OpenAI equivalent",
+            Some(value),
+        );
     }
     ctx.unknown_fields(
         map,
@@ -332,7 +445,124 @@ pub(crate) fn encode(response: &Response, ctx: &mut Ctx<'_>) -> Result<Value, Er
             .unwrap_or(Value::Null),
     );
     map.insert("usage".into(), usage);
+    if let Some(diagnostics) = &response.cache_diagnostics {
+        encode_cache_diagnostics(diagnostics, &mut map, ctx);
+    }
+    if let Some(moderation) = &response.moderation {
+        ctx.losses.dropped(
+            "/moderation",
+            "moderation results have no Anthropic Messages representation",
+            Some(moderation),
+        );
+    }
+    if let Some(reasoning) = &response.reasoning {
+        ctx.losses.dropped(
+            "/reasoning",
+            "Responses response reasoning configuration has no Anthropic Messages representation",
+            Some(reasoning),
+        );
+    }
     Ok(Value::Object(map))
+}
+
+fn encode_cache_diagnostics(
+    diagnostics: &CacheDiagnostics,
+    map: &mut Map<String, Value>,
+    ctx: &mut Ctx<'_>,
+) {
+    let path = &diagnostics.source_path;
+    let reason = match &diagnostics.kind {
+        CacheDiagnosticsKind::Pending => Value::Null,
+        CacheDiagnosticsKind::Hit => {
+            ctx.losses.dropped(
+                path,
+                "Anthropic cache diagnostics only report misses; the cache hit was dropped",
+                None,
+            );
+            return;
+        }
+        CacheDiagnosticsKind::ComparisonResponseNotFound => {
+            json!({"type": "previous_message_not_found"})
+        }
+        CacheDiagnosticsKind::Unavailable => json!({"type": "unavailable"}),
+        CacheDiagnosticsKind::Miss {
+            reason,
+            cache_missed_tokens,
+            comparison_reusable_tokens,
+        } => {
+            if comparison_reusable_tokens.is_some() {
+                ctx.losses.dropped(
+                    join_path(path, "comparison_reusable_tokens"),
+                    "Anthropic cache diagnostics have no reusable-prefix token count",
+                    None,
+                );
+            }
+            let (target, approximated) = match reason {
+                CacheMissReason::MessagesChanged => ("messages_changed", false),
+                CacheMissReason::ModelChanged => ("model_changed", false),
+                CacheMissReason::SystemChanged => ("system_changed", false),
+                CacheMissReason::ToolsChanged => ("tools_changed", false),
+                CacheMissReason::InputChanged => ("messages_changed", true),
+                CacheMissReason::ServiceTierChanged => ("model_changed", true),
+                CacheMissReason::PromptCacheKeyChanged
+                | CacheMissReason::TextFormatChanged
+                | CacheMissReason::ReasoningEffortChanged
+                | CacheMissReason::VerbosityChanged
+                | CacheMissReason::ContextCompacted => ("messages_changed", true),
+            };
+            if approximated {
+                ctx.losses.approximated(
+                    join_path(path, "reason"),
+                    format!(
+                        "Responses cache miss reason `{reason:?}` has no Anthropic equivalent; it was reported as `{target}`"
+                    ),
+                    None,
+                );
+            }
+            let tokens = match cache_missed_tokens {
+                Some(tokens) => *tokens,
+                None => {
+                    ctx.losses.synthesized(
+                        join_path(path, "cache_missed_tokens"),
+                        "the cache miss token count was unavailable; 0 was emitted",
+                        None,
+                    );
+                    0
+                }
+            };
+            json!({"type": target, "cache_missed_input_tokens": tokens})
+        }
+    };
+    map.insert("diagnostics".into(), json!({"cache_miss_reason": reason}));
+}
+
+/// Build Anthropic `usage.server_tool_use`. Both counters are required by the
+/// schema; a counter the source could not report is zero-filled and reported as
+/// synthesized.
+pub(crate) fn encode_server_tool_use(usage: &Usage, ctx: &mut Ctx<'_>) -> Option<Value> {
+    if usage.web_search_requests.is_none() && usage.web_fetch_requests.is_none() {
+        return None;
+    }
+    let web_search = usage.web_search_requests.unwrap_or_else(|| {
+        ctx.losses.synthesized(
+            "/usage/server_tool_use/web_search_requests",
+            "Anthropic requires `web_search_requests` in `server_tool_use`; the unavailable counter was reported as 0",
+            None,
+        );
+        0
+    });
+    let web_fetch = usage.web_fetch_requests.unwrap_or_else(|| {
+        ctx.losses.synthesized(
+            "/usage/server_tool_use/web_fetch_requests",
+            "Anthropic requires `web_fetch_requests` in `server_tool_use`; the unavailable counter was reported as 0",
+            None,
+        );
+        0
+    });
+    Some(json!({
+        "web_search_requests": web_search,
+        "web_fetch_requests": web_fetch
+    }))
 }
 
 fn encode_usage(usage: &Usage, response: &Response, path: &str, ctx: &mut Ctx<'_>) -> Value {
@@ -451,15 +681,20 @@ fn encode_usage(usage: &Usage, response: &Response, path: &str, ctx: &mut Ctx<'_
         details.insert("thinking_tokens".into(), Value::Number(reasoning.into()));
         map.insert("output_tokens_details".into(), Value::Object(details));
     }
-    if usage.web_search_requests.is_some() || usage.web_fetch_requests.is_some() {
-        let mut tool_use = Map::new();
-        if let Some(value) = usage.web_search_requests {
-            tool_use.insert("web_search_requests".into(), Value::Number(value.into()));
-        }
-        if let Some(value) = usage.web_fetch_requests {
-            tool_use.insert("web_fetch_requests".into(), Value::Number(value.into()));
-        }
-        map.insert("server_tool_use".into(), Value::Object(tool_use));
+    if let Some(tool_use) = encode_server_tool_use(usage, ctx) {
+        map.insert("server_tool_use".into(), tool_use);
+    }
+    if let Some(speed) = usage.speed {
+        map.insert(
+            "speed".into(),
+            Value::String(
+                match speed {
+                    crate::ir::Speed::Standard => "standard",
+                    crate::ir::Speed::Fast => "fast",
+                }
+                .into(),
+            ),
+        );
     }
     if let Some(tier) = response.service_tier.or(usage.service_tier) {
         map.insert(

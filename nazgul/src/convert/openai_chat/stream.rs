@@ -24,7 +24,10 @@ struct ToolCallBuffer {
     id: Option<String>,
     name: Option<String>,
     arguments: String,
+    custom: bool,
     dropped: bool,
+    /// Whether the call came from the legacy flat `function_call` delta field.
+    legacy: bool,
     /// Position of this tool call in the first chunk that mentioned it.
     array_position: Option<usize>,
     /// Position of the chunk that supplied the id.
@@ -48,6 +51,7 @@ pub(crate) struct OpenAiToAnthropic {
     usage: Usage,
     service_tier: Option<ServiceTier>,
     reported_stream_fields: u8,
+    choice_index: Option<u64>,
 }
 
 impl OpenAiToAnthropic {
@@ -67,6 +71,7 @@ impl OpenAiToAnthropic {
             usage: Usage::default(),
             service_tier: None,
             reported_stream_fields: 0,
+            choice_index: None,
         }
     }
 
@@ -163,12 +168,37 @@ impl OpenAiToAnthropic {
             self.usage = decode_usage(usage, "/usage", ctx)?;
         }
         if let Some(choices) = get_array(map, "choices", "", ctx)? {
+            if self.choice_index.is_none() {
+                let mut first = None;
+                let mut zero = None;
+                for (position, choice) in choices.iter().enumerate() {
+                    let index = choice
+                        .get("index")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(position as u64);
+                    first.get_or_insert((index, position));
+                    if index == 0 {
+                        zero = Some((0, position));
+                        break;
+                    }
+                }
+                if let Some((index, position)) = zero.or(first) {
+                    self.choice_index = Some(index);
+                    if index != 0 {
+                        ctx.losses.approximated(
+                            format!("/choices/{position}/index"),
+                            format!("no choice with index 0; used choice with index {index}"),
+                            None,
+                        );
+                    }
+                }
+            }
             for (position, choice) in choices.iter().enumerate() {
                 let choice_path = format!("/choices/{position}");
                 let choice = as_object(choice, &choice_path, ctx)?;
                 let index = crate::util::get_u64(choice, "index", &choice_path, ctx)?
                     .unwrap_or(position as u64);
-                if index != 0 {
+                if self.choice_index.is_some_and(|selected| index != selected) {
                     ctx.losses.dropped(
                         &choice_path,
                         format!("Anthropic Messages supports one choice; dropped choice with index {index}"),
@@ -191,11 +221,19 @@ impl OpenAiToAnthropic {
                     )?);
                 }
                 if let Some(reason) = choice.get("finish_reason").filter(|value| !value.is_null()) {
-                    self.stop = decode_finish_reason(
+                    let reason = decode_finish_reason(
                         Some(reason),
                         &join_path(&choice_path, "finish_reason"),
                         ctx,
                     )?;
+                    if self.stop.is_some() && reason.is_some() && self.stop != reason {
+                        ctx.losses.approximated(
+                            join_path(&choice_path, "finish_reason"),
+                            "the streamed finish reason changed; the latest value was kept",
+                            None,
+                        );
+                    }
+                    self.stop = reason;
                     output.push_str(&self.flush_tools(ctx));
                 }
                 ctx.unknown_fields(
@@ -311,11 +349,34 @@ impl OpenAiToAnthropic {
             self.buffer_tool_calls(calls, &join_path(path, "tool_calls"), ctx)?;
         }
         if let Some(call) = delta.get("function_call").filter(|value| !value.is_null()) {
-            ctx.losses.dropped(
-                join_path(path, "function_call"),
-                "legacy streamed function_call is not supported",
-                Some(call),
-            );
+            // Legacy `function_call` deltas have no index/id. Anthropic can
+            // represent them as a tool_use block, so buffer them like a normal
+            // call with a deterministic synthetic id.
+            let call_path = join_path(path, "function_call");
+            let call = as_object(call, &call_path, ctx)?;
+            let buffer = self.tool_calls.entry(u64::MAX).or_default();
+            buffer.legacy = true;
+            buffer.array_position.get_or_insert(0);
+            if buffer.id.is_none() {
+                buffer.id = Some(crate::util::synthetic_tool_id(
+                    "call_legacy_stream",
+                    &call_path,
+                ));
+                ctx.losses.synthesized(
+                    join_path(&call_path, "id"),
+                    "legacy OpenAI `function_call` has no call id; a deterministic synthetic id was generated",
+                    None,
+                );
+            }
+            if let Some(name) = get_string(call, "name", &call_path, ctx)? {
+                buffer.name = Some(name);
+            }
+            if let Some(arguments) = get_string(call, "arguments", &call_path, ctx)? {
+                buffer.arguments_position.get_or_insert(0);
+                buffer.arguments.push_str(&arguments);
+            }
+            ctx.unknown_fields(call, &["name", "arguments"], &call_path);
+            self.tools_seen = true;
         }
         if let Some(audio) = delta.get("audio").filter(|value| !value.is_null()) {
             ctx.losses.dropped(
@@ -377,20 +438,36 @@ impl OpenAiToAnthropic {
                     buffer.id_position.get_or_insert(position);
                 }
             }
-            if let Some(kind) = get_string(call, "type", &call_path, ctx)?
-                && kind != "function"
-            {
-                ctx.losses.dropped(
-                    join_path(&call_path, "type"),
-                    format!("unsupported streamed tool call type `{kind}`"),
-                    None,
-                );
-                buffer.dropped = true;
+            if let Some(kind) = get_string(call, "type", &call_path, ctx)? {
+                match kind.as_str() {
+                    "function" => buffer.custom = false,
+                    "custom" => buffer.custom = true,
+                    other => {
+                        ctx.losses.dropped(
+                            join_path(&call_path, "type"),
+                            format!("unsupported streamed tool call type `{other}`"),
+                            None,
+                        );
+                        buffer.dropped = true;
+                    }
+                }
             }
-            if let Some(function) = get_object(call, "function", &call_path, ctx)? {
+            if buffer.custom {
+                if let Some(custom) = get_object(call, "custom", &call_path, ctx)? {
+                    let custom_path = join_path(&call_path, "custom");
+                    if let Some(name) = get_string(custom, "name", &custom_path, ctx)? {
+                        set_stream_tool_name(buffer, name, &join_path(&custom_path, "name"), ctx);
+                    }
+                    if let Some(input) = get_string(custom, "input", &custom_path, ctx)? {
+                        buffer.arguments_position.get_or_insert(position);
+                        buffer.arguments.push_str(&input);
+                    }
+                    ctx.unknown_fields(custom, &["name", "input"], &custom_path);
+                }
+            } else if let Some(function) = get_object(call, "function", &call_path, ctx)? {
                 let function_path = join_path(&call_path, "function");
                 if let Some(name) = get_string(function, "name", &function_path, ctx)? {
-                    buffer.name = Some(name);
+                    set_stream_tool_name(buffer, name, &join_path(&function_path, "name"), ctx);
                 }
                 if let Some(arguments) = get_string(function, "arguments", &function_path, ctx)? {
                     buffer.arguments_position.get_or_insert(position);
@@ -398,7 +475,11 @@ impl OpenAiToAnthropic {
                 }
                 ctx.unknown_fields(function, &["name", "arguments"], &function_path);
             }
-            ctx.unknown_fields(call, &["index", "id", "type", "function"], &call_path);
+            ctx.unknown_fields(
+                call,
+                &["index", "id", "type", "function", "custom"],
+                &call_path,
+            );
         }
         Ok(())
     }
@@ -415,7 +496,7 @@ impl OpenAiToAnthropic {
             ActiveBlock::Text => json!({"type": "text", "text": ""}),
             ActiveBlock::Thinking => {
                 ctx.losses.synthesized(
-                    "/choices/0/delta/reasoning_content/signature",
+                    "/content_block/signature",
                     "OpenAI reasoning has no Anthropic thinking signature; an empty signature was emitted",
                     None,
                 );
@@ -474,9 +555,14 @@ impl OpenAiToAnthropic {
             let fallback_position = buffer.array_position.unwrap_or(0);
             let id_position = buffer.id_position.unwrap_or(fallback_position);
             let arguments_position = buffer.arguments_position.unwrap_or(fallback_position);
+            let legacy = buffer.legacy;
             let (Some(id), Some(name)) = (buffer.id, buffer.name) else {
                 ctx.losses.dropped(
-                    format!("/choices/0/delta/tool_calls/{fallback_position}"),
+                    if legacy {
+                        "/choices/0/delta/function_call".to_owned()
+                    } else {
+                        format!("/choices/0/delta/tool_calls/{fallback_position}")
+                    },
                     "tool call never received both an id and a name; it was dropped",
                     None,
                 );
@@ -485,7 +571,11 @@ impl OpenAiToAnthropic {
             let id = match crate::util::sanitized_anthropic_tool_id(&id) {
                 Some(sanitized) => {
                     ctx.losses.invalid(
-                        format!("/choices/0/delta/tool_calls/{id_position}/id"),
+                        if legacy {
+                            "/choices/0/delta/function_call/id".to_owned()
+                        } else {
+                            format!("/choices/0/delta/tool_calls/{id_position}/id")
+                        },
                         "tool id does not match the Anthropic `^[a-zA-Z0-9_-]+$` pattern; a deterministic sanitized id was synthesized",
                         Some(&Value::String(id.clone())),
                     );
@@ -493,9 +583,37 @@ impl OpenAiToAnthropic {
                 }
                 None => id,
             };
-            let arguments_path =
-                format!("/choices/0/delta/tool_calls/{arguments_position}/function/arguments");
-            let arguments = sanitize_stream_tool_arguments(&buffer.arguments, &arguments_path, ctx);
+            let name_path = if legacy {
+                "/choices/0/delta/function_call/name".to_owned()
+            } else {
+                format!(
+                    "/choices/0/delta/tool_calls/{id_position}/{}",
+                    if buffer.custom {
+                        "custom/name"
+                    } else {
+                        "function/name"
+                    }
+                )
+            };
+            let name = crate::util::sanitize_anthropic_name(&name, 128, &name_path, ctx);
+            let arguments_path = if legacy {
+                "/choices/0/delta/function_call/arguments".to_owned()
+            } else if buffer.custom {
+                format!("/choices/0/delta/tool_calls/{arguments_position}/custom/input")
+            } else {
+                format!("/choices/0/delta/tool_calls/{arguments_position}/function/arguments")
+            };
+            let arguments = if buffer.custom {
+                ctx.losses.approximated(
+                    &arguments_path,
+                    "custom tool call input was wrapped in a JSON object for Anthropic tool_use",
+                    None,
+                );
+                serde_json::to_string(&json!({"input": buffer.arguments}))
+                    .unwrap_or_else(|_| "{\"input\":\"\"}".into())
+            } else {
+                sanitize_stream_tool_arguments(&buffer.arguments, &arguments_path, ctx)
+            };
             let block_index = self.block_index;
             self.block_index += 1;
             output.push_str(&event_frame(
@@ -637,15 +755,10 @@ impl OpenAiToAnthropic {
                 json!({"thinking_tokens": value}),
             );
         }
-        if self.usage.web_search_requests.is_some() || self.usage.web_fetch_requests.is_some() {
-            let mut tool_use = Map::new();
-            if let Some(value) = self.usage.web_search_requests {
-                tool_use.insert("web_search_requests".into(), Value::Number(value.into()));
-            }
-            if let Some(value) = self.usage.web_fetch_requests {
-                tool_use.insert("web_fetch_requests".into(), Value::Number(value.into()));
-            }
-            map.insert("server_tool_use".into(), Value::Object(tool_use));
+        if let Some(tool_use) =
+            crate::convert::anthropic_messages::response::encode_server_tool_use(&self.usage, ctx)
+        {
+            map.insert("server_tool_use".into(), tool_use);
         }
         Value::Object(map)
     }
@@ -661,6 +774,9 @@ impl OpenAiToAnthropic {
         }
         let mut output = String::new();
         output.push_str(&self.flush_tools(ctx));
+        // A late content delta can reopen a block after `finish_reason` already
+        // flushed tools; make sure it is closed before `message_delta`.
+        output.push_str(&self.close_active());
         if self.block_index == 0 {
             ctx.losses.synthesized(
                 "/choices/0/message/content",
@@ -703,16 +819,25 @@ impl OpenAiToAnthropic {
                 Some(&Value::Number(tokens.into())),
             );
         }
-        let stop = match &self.stop {
-            Some(stop) => stop.clone(),
-            None => {
-                ctx.losses.synthesized(
-                    "/finish_reason",
-                    "OpenAI stream ended without a finish reason; `end_turn` was synthesized",
-                    None,
-                );
-                StopReason::EndTurn
-            }
+        let Some(stop) = self.stop.clone() else {
+            ctx.losses.synthesized(
+                "/finish_reason",
+                "OpenAI stream ended without a finish reason; the stream was terminated",
+                None,
+            );
+            output.push_str(&event_frame(
+                "error",
+                &json!({
+                    "type": "error",
+                    "error": {
+                        "type": "api_error",
+                        "message": "upstream stream ended before a finish reason"
+                    }
+                })
+                .to_string(),
+            ));
+            self.stopped = true;
+            return Ok(output);
         };
         output.push_str(&event_frame(
             "message_delta",
@@ -799,10 +924,29 @@ impl SseTranscoder for OpenAiToAnthropic {
 /// Sanitize the accumulated OpenAI tool arguments into a JSON object, matching
 /// the non-streaming conversion. Invalid or non-object arguments become `{}`
 /// and the replacement is reported as an `Invalid` loss.
+fn set_stream_tool_name(buffer: &mut ToolCallBuffer, name: String, path: &str, ctx: &mut Ctx<'_>) {
+    if let Some(existing) = &buffer.name
+        && existing != &name
+    {
+        ctx.losses.approximated(
+            path,
+            "tool call name changed mid-stream; the first name was kept",
+            None,
+        );
+    } else {
+        buffer.name = Some(name);
+    }
+}
+
 fn sanitize_stream_tool_arguments(arguments: &str, path: &str, ctx: &mut Ctx<'_>) -> String {
     let trimmed = arguments.trim();
     if trimmed.is_empty() {
-        return String::new();
+        ctx.losses.synthesized(
+            path,
+            "empty tool arguments were replaced with an empty object",
+            None,
+        );
+        return "{}".into();
     }
     if trimmed.starts_with('{') {
         if serde_json::from_str::<serde::de::IgnoredAny>(arguments).is_err() {

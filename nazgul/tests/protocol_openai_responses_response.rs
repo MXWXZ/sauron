@@ -269,9 +269,15 @@ fn failed_response_becomes_error_body() {
     let (body, losses) = convert_output(RESPONSES, OPENAI, &failed);
     validate_openai_error(&body);
     assert_eq!(body["error"]["message"], "boom");
-    assert_eq!(body["error"]["type"], "api_error");
+    assert_eq!(body["error"]["type"], "server_error");
     assert_eq!(body["error"]["code"], "server_error");
-    expect_losses(&losses, &[("/error/type", LossKind::Approximated)]);
+    for path in ["/id", "/status"] {
+        assert!(
+            loss_paths(&losses).contains(&path),
+            "missing loss at {path}: {}",
+            describe_losses(&losses)
+        );
+    }
 
     let (body, _) = convert_output(RESPONSES, ANTHROPIC, &failed);
     validate_anthropic_error(&body);
@@ -321,13 +327,18 @@ fn responses_output_losses_are_reported() {
     let (chat, losses) = responses_to_chat(&response);
     assert_eq!(
         chat["choices"][0]["logprobs"]["content"],
-        json!([{"token": "a", "logprob": -0.1}])
+        json!([{
+            "token": "a",
+            "logprob": -0.1,
+            "bytes": Value::Null,
+            "top_logprobs": []
+        }])
     );
-    for path in [
-        "/output/0/phase",
-        "/output/0/content/0/annotations",
-        "/output/1",
-    ] {
+    assert_eq!(
+        chat["choices"][0]["message"]["annotations"],
+        json!([{"type": "url_citation", "url_citation": {"url": "https://example.com"}}])
+    );
+    for path in ["/output/0/phase", "/output/1"] {
         assert!(
             loss_paths(&losses).contains(&path),
             "missing loss at {path}: {}",

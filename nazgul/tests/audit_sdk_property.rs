@@ -167,8 +167,6 @@ fn openai_request_lossless_roundtrip_shared_fields() {
             {"role": "tool", "tool_call_id": "call_1", "content": "r"}
         ],
         "max_completion_tokens": 100,
-        "temperature": 0.4,
-        "top_p": 0.9,
         "stop": ["END"],
         "tools": [{"type": "function", "function": {
             "name": "f", "description": "d",
@@ -217,8 +215,6 @@ fn openai_request_lossless_roundtrip_shared_fields() {
     check_request_shape(O, &round).unwrap();
     assert_eq!(round["model"], "m");
     assert_eq!(round["max_completion_tokens"], 100);
-    assert_eq!(round["temperature"], 0.4);
-    assert_eq!(round["top_p"], 0.9);
     assert_eq!(round["stop"], json!(["END"]));
     assert_eq!(round["tool_choice"], "required");
     assert_eq!(round["user"], "u1");
@@ -258,8 +254,6 @@ fn anthropic_request_lossless_roundtrip_shared_fields() {
         ],
         "tools": [{"name": "f", "input_schema": {"type": "object"}}],
         "tool_choice": {"type": "tool", "name": "f"},
-        "temperature": 0.4,
-        "top_p": 0.9,
         "stop_sequences": ["END"],
         "metadata": {"user_id": "u1"},
         "output_config": {"effort": "high"}
@@ -274,8 +268,6 @@ fn anthropic_request_lossless_roundtrip_shared_fields() {
     check_request_shape(O, &openai).unwrap();
 
     assert_eq!(openai["max_completion_tokens"], 100);
-    assert_eq!(openai["temperature"], 0.4);
-    assert_eq!(openai["top_p"], 0.9);
     assert_eq!(openai["stop"], json!(["END"]));
     assert_eq!(openai["user"], "u1");
     assert_eq!(openai["reasoning_effort"], "high");
@@ -614,7 +606,7 @@ fn loss_cases() -> Vec<LossCase> {
             from: O,
             to: A,
             body: o_user(json!({"web_search_options": {}})),
-            expected: vec![("/web_search_options", LossKind::Dropped)],
+            expected: vec![],
         },
         LossCase {
             label: "verbosity",
@@ -633,12 +625,12 @@ fn loss_cases() -> Vec<LossCase> {
             expected: vec![("/max_tokens", LossKind::Dropped)],
         },
         LossCase {
-            label: "temperature clamp",
+            label: "temperature dropped",
             direction: IN,
             from: O,
             to: A,
             body: o_user(json!({"temperature": 1.5})),
-            expected: vec![("/temperature", LossKind::Approximated)],
+            expected: vec![("/temperature", LossKind::Dropped)],
         },
         LossCase {
             label: "service tier flex",
@@ -653,8 +645,11 @@ fn loss_cases() -> Vec<LossCase> {
             direction: IN,
             from: O,
             to: A,
-            body: o_user(json!({"prompt_cache_options": {"mode": "explicit", "ttl": "30m"}})),
-            expected: vec![("/prompt_cache_options/ttl", LossKind::Approximated)],
+            body: json!({"model": "m", "max_tokens": 10, "prompt_cache_options": {"mode": "explicit", "ttl": "30m"}, "messages": [{"role": "user", "content": [{"type": "text", "text": "q", "prompt_cache_breakpoint": {"mode": "explicit"}}]}]}),
+            expected: vec![(
+                "/messages/0/content/0/prompt_cache_breakpoint",
+                LossKind::Approximated,
+            )],
         },
         LossCase {
             label: "stream obfuscation",
@@ -829,7 +824,7 @@ fn loss_cases() -> Vec<LossCase> {
             from: A,
             to: O,
             body: a_user(json!({"diagnostics": {"previous_message_id": "x"}})),
-            expected: vec![("/diagnostics", LossKind::Dropped)],
+            expected: vec![("/diagnostics/previous_message_id", LossKind::Dropped)],
         },
         LossCase {
             label: "inference_geo",
@@ -900,7 +895,7 @@ fn loss_cases() -> Vec<LossCase> {
             from: A,
             to: O,
             body: a_user(json!({"tools": [{"type": "web_search_20250305", "name": "web_search"}]})),
-            expected: vec![("/tools/0", LossKind::Dropped)],
+            expected: vec![],
         },
         LossCase {
             label: "system image",
@@ -984,7 +979,6 @@ fn loss_cases() -> Vec<LossCase> {
             ]})),
             expected: vec![
                 ("/messages/2/content/0/is_error", LossKind::Dropped),
-                ("/messages/2/content/0/cache_control", LossKind::Dropped),
                 ("/messages/2/content/0/toolset_name", LossKind::Dropped),
             ],
         },
@@ -1176,7 +1170,6 @@ fn loss_cases() -> Vec<LossCase> {
             expected: vec![
                 ("/usage/cache_creation", LossKind::Dropped),
                 ("/usage/server_tool_use", LossKind::Dropped),
-                ("/usage/speed", LossKind::Dropped),
             ],
         },
         LossCase {
@@ -1277,8 +1270,8 @@ fn loss_kinds_are_accurate() {
     assert_has_loss(
         &output.losses,
         "/temperature",
-        LossKind::Approximated,
-        "temperature clamp",
+        LossKind::Dropped,
+        "temperature dropped",
     );
 
     // Invalid: a value was replaced.
@@ -1303,10 +1296,16 @@ fn loss_kinds_are_accurate() {
         IN,
         A,
         O,
-        &json!({"model": "m", "max_tokens": 1, "messages": [{"role": "user", "content": [
-            {"type": "text", "text": "first"},
-            {"type": "tool_result", "tool_use_id": "t", "content": "r"}
-        ]}]}),
+        &json!({"model": "m", "max_tokens": 1, "messages": [
+            {"role": "user", "content": "q"},
+            {"role": "assistant", "content": [
+                {"type": "tool_use", "id": "t", "name": "f", "input": {}}
+            ]},
+            {"role": "user", "content": [
+                {"type": "text", "text": "first"},
+                {"type": "tool_result", "tool_use_id": "t", "content": "r"}
+            ]}
+        ]}),
     );
     assert!(
         output
@@ -1439,7 +1438,7 @@ fn stream_chunking_is_invariant() {
 #[test]
 fn stream_finish_flushes_and_is_idempotent() {
     // The final event has no terminating blank line; finish() must flush it.
-    let input = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"m\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"m\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":1,\"output_tokens\":0}}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}";
+    let input = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"m\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"m\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":1,\"output_tokens\":0}}}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":0}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}";
     let mut converter = StreamConverter::new(OUT, A, O, options()).unwrap();
     let mut output = converter.push(input.as_bytes()).unwrap();
     output.push_str(&converter.finish().unwrap());
@@ -2193,12 +2192,10 @@ fn service_tier_mappings() {
     assert!(output.losses.is_empty());
     let source = json!({"model": "m", "max_tokens": 1, "messages": [{"role": "user", "content": "q"}], "speed": "fast", "service_tier": "auto"});
     let output = conv_json(IN, A, O, &source);
-    assert_eq!(parse_out(&output)["service_tier"], "auto");
-    assert_has_loss(
-        &output.losses,
-        "/speed",
-        LossKind::Dropped,
-        "shadowed speed",
+    assert_eq!(parse_out(&output)["service_tier"], "fast");
+    assert!(
+        !has_loss(&output.losses, "/speed", LossKind::Dropped),
+        "default `auto` tier must not shadow fast mode"
     );
 
     // OpenAI response tier -> Anthropic usage tier.
@@ -2605,22 +2602,19 @@ fn image_and_document_mappings() {
         })
     );
     let back = parse_out(&conv_json(IN, A, O, &target));
-    assert_eq!(
-        back["messages"][0]["content"][0]["file"],
-        json!({"filename": "notes.txt", "file_data": "data:text/plain;base64,aGVsbG8="})
-    );
+    assert_eq!(back["messages"][0]["content"], "hello");
 
-    // Anthropic image file reference maps to an OpenAI file part (approximated).
+    // Anthropic image file references have no Chat Completions source.
     let source = json!({"model": "m", "max_tokens": 1, "messages": [{"role": "user", "content": [
         {"type": "image", "source": {"type": "file", "file_id": "file-img"}}
     ]}]});
     let output = conv_json(IN, A, O, &source);
     let target = parse_out(&output);
-    assert_eq!(target["messages"][0]["content"][0]["type"], "file");
+    assert_eq!(target["messages"][0]["content"], "");
     assert_has_loss(
         &output.losses,
         "/messages/0/content/0",
-        LossKind::Approximated,
+        LossKind::Dropped,
         "image file reference",
     );
 

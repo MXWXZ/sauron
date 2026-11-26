@@ -322,7 +322,7 @@ fn anthropic_thinking_stream_to_responses_keeps_signature() {
 }
 
 #[test]
-fn responses_terminates_short_streams_with_synthesized_status() {
+fn responses_terminates_short_streams_with_an_error() {
     let body = concat!(
         "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"object\":\"response\",\"created_at\":123,\"status\":\"in_progress\",\"model\":\"gpt-5\",\"output\":[],\"usage\":null,\"metadata\":{}},\"sequence_number\":0}\n\n",
         "event: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"msg_1\",\"role\":\"assistant\",\"status\":\"in_progress\",\"content\":[]},\"sequence_number\":1}\n\n",
@@ -330,13 +330,12 @@ fn responses_terminates_short_streams_with_synthesized_status() {
         "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg_1\",\"output_index\":0,\"content_index\":0,\"delta\":\"Hi\",\"logprobs\":[],\"sequence_number\":3}\n\n"
     );
     let (output, losses) = convert_stream(RESPONSES, OPENAI, body, &options());
-    let stream = validate_openai_stream(&output);
-    assert_eq!(stream.finish_reason.as_deref(), Some("stop"));
-    assert!(
-        losses.iter().any(|loss| loss.kind == LossKind::Synthesized),
-        "{}",
-        describe_losses(&losses)
-    );
+    assert!(!output.contains("[DONE]"));
+    let frames = json_frames(&output);
+    let error = frames.last().expect("an error frame").1.clone();
+    assert_eq!(error["error"]["type"], "api_error");
+    assert_eq!(error["error"]["code"], "stream_truncated");
+    expect_losses(&losses, &[("/status", LossKind::Synthesized)]);
 }
 
 #[test]

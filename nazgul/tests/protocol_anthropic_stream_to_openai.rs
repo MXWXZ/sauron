@@ -362,13 +362,15 @@ fn unnamed_error_frame_is_forwarded() {
 }
 
 #[test]
-fn truncated_stream_is_terminated_with_synthesized_values() {
+fn truncated_stream_is_terminated_with_an_error() {
     let mut frames = base_stream();
     frames.truncate(6); // no message_delta / message_stop
-    let (_, losses, stream) = convert(&events(&frames));
-    assert_eq!(stream.finish_reason.as_deref(), Some("stop"));
-    assert!(stream.done);
-    expect_losses(&losses, &[("/stop_reason", LossKind::Synthesized)]);
+    let (text, losses) = convert_stream(ANTHROPIC, OPENAI, &events(&frames), &options());
+    assert!(!text.contains("[DONE]"));
+    let frames = json_frames(&text);
+    let error = frames.last().expect("an error frame").1.clone();
+    assert_eq!(error["error"]["type"], "api_error");
+    assert_eq!(error["error"]["code"], "stream_truncated");
     expect_losses(&losses, &[("/message_stop", LossKind::Synthesized)]);
 }
 

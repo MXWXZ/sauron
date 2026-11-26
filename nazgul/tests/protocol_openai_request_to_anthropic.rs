@@ -42,7 +42,7 @@ fn minimal_request_needs_a_synthesized_token_limit() {
 }
 
 #[test]
-fn basic_sampling_parameters_are_preserved() {
+fn sampling_parameters_are_dropped_for_anthropic() {
     let (body, losses) = convert(&minimal(
         json!([{"role": "user", "content": "hi"}]),
         json!({
@@ -54,12 +54,19 @@ fn basic_sampling_parameters_are_preserved() {
         }),
     ));
     assert_eq!(body["max_tokens"], 100);
-    assert_eq!(body["temperature"], 0.5);
-    assert_eq!(body["top_p"], 0.8);
+    assert!(body.get("temperature").is_none());
+    assert!(body.get("top_p").is_none());
     assert_eq!(body["stop_sequences"], json!(["END", "STOP"]));
     assert_eq!(body["stream"], true);
     assert!(!body.as_object().unwrap().contains_key("stream_options"));
-    assert!(losses.is_empty(), "{}", describe_losses(&losses));
+    expect_losses(
+        &losses,
+        &[
+            ("/temperature", LossKind::Dropped),
+            ("/top_p", LossKind::Dropped),
+        ],
+    );
+    assert_eq!(losses.len(), 2, "{}", describe_losses(&losses));
 }
 
 #[test]
@@ -644,11 +651,12 @@ fn structured_output_formats() {
         json!([{"role": "user", "content": "hi"}]),
         json!({"response_format": {"type": "json_object"}, "max_tokens": 5}),
     ));
-    assert_eq!(
-        body["output_config"]["format"]["schema"],
-        json!({"type": "object"})
+    // Anthropic structured outputs cannot represent arbitrary-key objects.
+    assert!(
+        body.get("output_config").is_none() || body["output_config"].get("format").is_none(),
+        "{body}"
     );
-    expect_loss_kind(&losses, LossKind::Approximated);
+    expect_loss_for(&losses, "response_format", LossKind::Dropped);
 
     let (body, losses) = convert(&minimal(
         json!([{"role": "user", "content": "hi"}]),
@@ -733,7 +741,6 @@ fn every_unsupported_openai_field_is_reported() {
         ("audio", json!({"voice": "alloy", "format": "wav"})),
         ("modalities", json!(["text", "audio"])),
         ("verbosity", json!("low")),
-        ("web_search_options", json!({"search_context_size": "low"})),
         ("safety_identifier", json!("s")),
         ("prompt_cache_key", json!("k")),
         ("store", json!(true)),
@@ -752,6 +759,16 @@ fn every_unsupported_openai_field_is_reported() {
             &[(format!("/{field}").as_str(), LossKind::Dropped)],
         );
     }
+
+    let (body, losses) = convert(&minimal(
+        json!([{"role": "user", "content": "hi"}]),
+        json!({"web_search_options": {"search_context_size": "low"}, "max_tokens": 5}),
+    ));
+    assert_eq!(body["tools"][0]["type"], "web_search_20250305");
+    expect_losses(
+        &losses,
+        &[("/web_search_options/search_context_size", LossKind::Dropped)],
+    );
 
     let (_, losses) = convert(&minimal(
         json!([{"role": "user", "content": "hi"}]),
@@ -780,7 +797,7 @@ fn unknown_fields_are_reported_with_their_source_path() {
 }
 
 #[test]
-fn sampling_out_of_range_is_rejected_or_clamped() {
+fn sampling_out_of_source_range_is_rejected() {
     let error = convert_input_error(
         OPENAI,
         ANTHROPIC,
@@ -811,8 +828,8 @@ fn sampling_out_of_range_is_rejected_or_clamped() {
         json!([{"role": "user", "content": "hi"}]),
         json!({"temperature": 1.5, "max_tokens": 5}),
     ));
-    assert_eq!(body["temperature"], 1.0);
-    expect_losses(&losses, &[("/temperature", LossKind::Approximated)]);
+    assert!(body.get("temperature").is_none());
+    expect_losses(&losses, &[("/temperature", LossKind::Dropped)]);
 }
 
 #[test]

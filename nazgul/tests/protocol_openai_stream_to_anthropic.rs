@@ -125,10 +125,7 @@ fn thinking_and_tool_calls_are_streamed_as_blocks() {
     );
     expect_losses(
         &losses,
-        &[(
-            "/choices/0/delta/reasoning_content/signature",
-            LossKind::Synthesized,
-        )],
+        &[("/content_block/signature", LossKind::Synthesized)],
     );
 }
 
@@ -200,19 +197,21 @@ fn usage_only_chunk_is_used() {
 }
 
 #[test]
-fn truncated_stream_is_terminated_with_synthesized_values() {
+fn truncated_stream_is_terminated_with_an_error() {
     let body = [chunk(
         json!({"role": "assistant", "content": "partial"}),
         Value::Null,
         Value::Null,
     )]
     .concat();
-    let (_, losses, stream) = convert(&body);
+    let (text, losses, stream) = convert(&body);
     assert_eq!(
         stream.message["content"],
         json!([{"type": "text", "text": "partial"}])
     );
-    assert_eq!(stream.message["stop_reason"], "end_turn");
+    assert!(stream.message["stop_reason"].is_null());
+    assert!(text.contains("event: error"), "{text}");
+    assert!(text.contains("upstream stream ended before a finish reason"));
     expect_losses(&losses, &[("/finish_reason", LossKind::Synthesized)]);
     expect_losses(&losses, &[("/usage", LossKind::Synthesized)]);
 }

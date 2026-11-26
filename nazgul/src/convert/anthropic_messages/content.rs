@@ -101,7 +101,10 @@ fn decode_text_fields(
         text,
         cache_control: decode_cache_control(map, path, ctx)?,
         citations,
+        annotations: Vec::new(),
+        annotations_path: String::new(),
         logprobs: Vec::new(),
+        logprobs_path: String::new(),
         source_path: path.to_owned(),
     })
 }
@@ -142,7 +145,15 @@ pub(crate) fn decode_block(value: &Value, path: &str, ctx: &mut Ctx<'_>) -> Resu
                 &join_path(path, "source"),
                 ctx,
             )?;
-            let transformations = map.get("transformations").cloned();
+            // Documented no-op values (`null` and `{}`) mean no transformation.
+            let transformations = map
+                .get("transformations")
+                .filter(|value| match value {
+                    Value::Null => false,
+                    Value::Object(object) => !object.is_empty(),
+                    _ => true,
+                })
+                .cloned();
             let cache_control = decode_cache_control(map, path, ctx)?;
             ctx.unknown_fields(
                 map,
@@ -243,6 +254,7 @@ pub(crate) fn decode_block(value: &Value, path: &str, ctx: &mut Ctx<'_>) -> Resu
                 id,
                 name,
                 input: input.clone(),
+                raw_arguments: None,
                 custom_input: None,
                 cache_control,
                 caller,
@@ -449,6 +461,18 @@ pub(crate) fn encode_text_block(block: &TextBlock, path: &str, ctx: &mut Ctx<'_>
     if !block.citations.is_empty() {
         map.insert("citations".into(), Value::Array(block.citations.clone()));
     }
+    if !block.annotations.is_empty() {
+        let annotations_path = if block.annotations_path.is_empty() {
+            join_path(path, "annotations")
+        } else {
+            block.annotations_path.clone()
+        };
+        ctx.losses.dropped(
+            annotations_path,
+            "Anthropic Messages has no URL citation annotations",
+            Some(&Value::Array(block.annotations.clone())),
+        );
+    }
     if let Some(cache) = &block.cache_control {
         map.insert(
             "cache_control".into(),
@@ -465,116 +489,10 @@ pub(crate) fn encode_block(
     ctx: &mut Ctx<'_>,
 ) -> Option<Value> {
     let path = block.source_path_or(path);
-    if let Block::Text(text) = block
-        && text.text.is_empty()
-        && context != BlockContext::ResponseAssistant
-    {
-        // Anthropic request TextBlockParams require a non-empty `text`.
-        ctx.losses.invalid(
-            path,
-            "empty text blocks are not valid Anthropic request content; the block was dropped",
-            None,
-        );
-        return None;
-    }
     match block {
-        Block::Text(text) => Some(encode_text_block(text, path, ctx)),
-        Block::Image(image) => {
-            if !matches!(context, BlockContext::RequestUser) {
-                ctx.losses.dropped(
-                    path,
-                    "image blocks are only valid in Anthropic user messages",
-                    None,
-                );
-                return None;
-            }
-            let source = match &image.source {
-                ImageSource::Base64 { media_type, data } => {
-                    if !is_image_media_type(media_type) {
-                        ctx.losses.invalid(
-                            join_path(path, "source/media_type"),
-                            format!("unsupported Anthropic image media type `{media_type}`"),
-                            None,
-                        );
-                        return None;
-                    }
-                    let mut source = Map::new();
-                    source.insert("type".into(), Value::String("base64".into()));
-                    source.insert("media_type".into(), Value::String(media_type.clone()));
-                    source.insert("data".into(), Value::String(data.clone()));
-                    Value::Object(source)
-                }
-                ImageSource::Url(url) => {
-                    let mut source = Map::new();
-                    source.insert("type".into(), Value::String("url".into()));
-                    source.insert("url".into(), Value::String(url.clone()));
-                    Value::Object(source)
-                }
-                ImageSource::FileId(file_id) => {
-                    let mut source = Map::new();
-                    source.insert("type".into(), Value::String("file".into()));
-                    source.insert("file_id".into(), Value::String(file_id.clone()));
-                    Value::Object(source)
-                }
-            };
-            let mut map = Map::new();
-            map.insert("type".into(), Value::String("image".into()));
-            map.insert("source".into(), source);
-            if let Some(detail) = &image.detail {
-                let detail_path = if ctx.from == crate::Format::OpenAiChatCompletions {
-                    join_path(path, "image_url/detail")
-                } else {
-                    join_path(path, "detail")
-                };
-                ctx.losses.dropped(
-                    detail_path,
-                    "Anthropic images have no `detail` level",
-                    Some(&Value::String(detail.clone())),
-                );
-            }
-            if let Some(transformations) = &image.transformations {
-                map.insert("transformations".into(), transformations.clone());
-            }
-            if let Some(cache) = &image.cache_control {
-                map.insert(
-                    "cache_control".into(),
-                    encode_cache_control(cache, &cache_source_path(ctx, path), ctx),
-                );
-            }
-            Some(Value::Object(map))
-        }
-        Block::Document(document) => {
-            if !matches!(context, BlockContext::RequestUser) {
-                ctx.losses.dropped(
-                    path,
-                    "document blocks are only valid in Anthropic user messages",
-                    None,
-                );
-                return None;
-            }
-            let source = encode_document_source(&document.source, path, ctx)?;
-            let mut map = Map::new();
-            map.insert("type".into(), Value::String("document".into()));
-            map.insert("source".into(), source);
-            if let Some(title) = &document.title {
-                map.insert("title".into(), Value::String(title.clone()));
-            }
-            if let Some(context) = &document.context {
-                map.insert("context".into(), Value::String(context.clone()));
-            }
-            if let Some(enabled) = document.citations_enabled {
-                let mut citations = Map::new();
-                citations.insert("enabled".into(), Value::Bool(enabled));
-                map.insert("citations".into(), Value::Object(citations));
-            }
-            if let Some(cache) = &document.cache_control {
-                map.insert(
-                    "cache_control".into(),
-                    encode_cache_control(cache, &cache_source_path(ctx, path), ctx),
-                );
-            }
-            Some(Value::Object(map))
-        }
+        Block::Text(text) => encode_text_content(text, path, context, ctx),
+        Block::Image(image) => encode_image_block(image, path, context, ctx),
+        Block::Document(document) => encode_document_block(document, path, context, ctx),
         Block::Audio(_) => {
             ctx.losses.dropped(
                 join_path(
@@ -586,156 +504,9 @@ pub(crate) fn encode_block(
             );
             None
         }
-        Block::ToolUse(tool) => {
-            if !context.assistant() {
-                ctx.losses.dropped(
-                    path,
-                    "tool_use blocks are only valid in assistant messages",
-                    None,
-                );
-                return None;
-            }
-            let id = match crate::util::sanitized_anthropic_tool_id(&tool.id) {
-                Some(sanitized) => {
-                    ctx.losses.invalid(
-                        join_path(path, "id"),
-                        "tool id does not match the Anthropic `^[a-zA-Z0-9_-]+$` pattern; a deterministic sanitized id was synthesized",
-                        Some(&Value::String(tool.id.clone())),
-                    );
-                    sanitized
-                }
-                None => tool.id.clone(),
-            };
-            if tool.custom_input.is_some() {
-                ctx.losses.approximated(
-                    path,
-                    "custom tool call mapped to an Anthropic tool_use with the raw input wrapped in an `input` object",
-                    Some(&tool.input),
-                );
-            }
-            let mut map = Map::new();
-            map.insert("type".into(), Value::String("tool_use".into()));
-            map.insert("id".into(), Value::String(id));
-            map.insert("name".into(), Value::String(tool.name.clone()));
-            map.insert("input".into(), tool.input.clone());
-            if let Some(cache) = &tool.cache_control {
-                map.insert(
-                    "cache_control".into(),
-                    encode_cache_control(cache, &cache_source_path(ctx, path), ctx),
-                );
-            }
-            if let Some(caller) = &tool.caller {
-                map.insert("caller".into(), caller.clone());
-            }
-            if let Some(toolset_name) = &tool.toolset_name {
-                map.insert("toolset_name".into(), Value::String(toolset_name.clone()));
-            }
-            Some(Value::Object(map))
-        }
-        Block::ToolResult(result) => {
-            if !matches!(context, BlockContext::RequestUser) {
-                ctx.losses.dropped(
-                    path,
-                    "tool_result blocks are only valid in Anthropic user messages",
-                    None,
-                );
-                return None;
-            }
-            if ctx.dropped_tool_ids.contains(&result.tool_use_id) {
-                ctx.losses.dropped(
-                    path,
-                    "tool_result refers to a tool call that was dropped; an Anthropic tool_result requires a preceding tool_use",
-                    Some(&Value::String(result.tool_use_id.clone())),
-                );
-                return None;
-            }
-            let tool_use_id = match crate::util::sanitized_anthropic_tool_id(&result.tool_use_id) {
-                Some(sanitized) => {
-                    ctx.losses.invalid(
-                        join_path(
-                            path,
-                            crate::util::source_field(
-                                ctx.from,
-                                "tool_use_id",
-                                "tool_call_id",
-                                "call_id",
-                            ),
-                        ),
-                        "tool_use_id does not match the Anthropic `^[a-zA-Z0-9_-]+$` pattern; a deterministic sanitized id was synthesized",
-                        Some(&Value::String(result.tool_use_id.clone())),
-                    );
-                    sanitized
-                }
-                None => result.tool_use_id.clone(),
-            };
-            let mut map = Map::new();
-            map.insert("type".into(), Value::String("tool_result".into()));
-            map.insert("tool_use_id".into(), Value::String(tool_use_id));
-            if !result.content.is_empty() {
-                map.insert(
-                    "content".into(),
-                    encode_tool_result_content(&result.content, &join_path(path, "content"), ctx),
-                );
-            }
-            if let Some(is_error) = result.is_error {
-                map.insert("is_error".into(), Value::Bool(is_error));
-            }
-            if let Some(cache) = &result.cache_control {
-                map.insert(
-                    "cache_control".into(),
-                    encode_cache_control(cache, &cache_source_path(ctx, path), ctx),
-                );
-            }
-            if let Some(toolset_name) = &result.toolset_name {
-                map.insert("toolset_name".into(), Value::String(toolset_name.clone()));
-            }
-            Some(Value::Object(map))
-        }
-        Block::Thinking(thinking) => {
-            if !context.assistant() {
-                ctx.losses.dropped(
-                    path,
-                    "thinking blocks are only valid in assistant messages",
-                    None,
-                );
-                return None;
-            }
-            let signature = match &thinking.signature {
-                Some(signature) => signature.clone(),
-                None => {
-                    if context == BlockContext::RequestAssistant {
-                        if ctx.options.reasoning_replay == crate::ReasoningReplay::UnsignedThinking
-                        {
-                            ctx.losses.synthesized(
-                                path,
-                                "OpenAI reasoning has no Anthropic thinking signature; the block was replayed with an empty signature",
-                                None,
-                            );
-                            String::new()
-                        } else {
-                            ctx.losses.dropped(
-                                path,
-                                "OpenAI reasoning has no Anthropic thinking signature, so the block cannot be replayed in a request",
-                                None,
-                            );
-                            return None;
-                        }
-                    } else {
-                        ctx.losses.synthesized(
-                            path,
-                            "thinking block from OpenAI reasoning has no signature; an empty string was emitted",
-                            None,
-                        );
-                        String::new()
-                    }
-                }
-            };
-            let mut map = Map::new();
-            map.insert("type".into(), Value::String("thinking".into()));
-            map.insert("thinking".into(), Value::String(thinking.text.clone()));
-            map.insert("signature".into(), Value::String(signature));
-            Some(Value::Object(map))
-        }
+        Block::ToolUse(tool) => encode_tool_use_block(tool, path, context, ctx),
+        Block::ToolResult(result) => encode_tool_result_block(result, path, context, ctx),
+        Block::Thinking(thinking) => encode_thinking_block(thinking, path, context, ctx),
         Block::RedactedThinking(redacted) => {
             if !context.assistant() {
                 ctx.losses.dropped(
@@ -755,6 +526,14 @@ pub(crate) fn encode_block(
                 ctx.losses.dropped(
                     path,
                     "refusal blocks are only valid in assistant messages",
+                    None,
+                );
+                return None;
+            }
+            if refusal.text.is_empty() {
+                ctx.losses.invalid(
+                    path,
+                    "empty text blocks are not valid Anthropic request content; the refusal block was dropped",
                     None,
                 );
                 return None;
@@ -783,12 +562,415 @@ pub(crate) fn encode_block(
     }
 }
 
+fn encode_text_content(
+    text: &TextBlock,
+    path: &str,
+    context: BlockContext,
+    ctx: &mut Ctx<'_>,
+) -> Option<Value> {
+    if text.text.is_empty() && context != BlockContext::ResponseAssistant {
+        // Anthropic request TextBlockParams require a non-empty `text`.
+        ctx.losses.invalid(
+            path,
+            "empty text blocks are not valid Anthropic request content; the block was dropped",
+            None,
+        );
+        return None;
+    }
+    Some(encode_text_block(text, path, ctx))
+}
+
+fn encode_image_block(
+    image: &ImageBlock,
+    path: &str,
+    context: BlockContext,
+    ctx: &mut Ctx<'_>,
+) -> Option<Value> {
+    if !matches!(context, BlockContext::RequestUser) {
+        ctx.losses.dropped(
+            path,
+            "image blocks are only valid in Anthropic user messages",
+            None,
+        );
+        return None;
+    }
+    let source = match &image.source {
+        ImageSource::Base64 { media_type, data } => {
+            if !is_image_media_type(media_type) {
+                ctx.losses.invalid(
+                    join_path(path, "source/media_type"),
+                    format!("unsupported Anthropic image media type `{media_type}`"),
+                    None,
+                );
+                return None;
+            }
+            let mut source = Map::new();
+            source.insert("type".into(), Value::String("base64".into()));
+            source.insert("media_type".into(), Value::String(media_type.clone()));
+            source.insert("data".into(), Value::String(data.clone()));
+            Value::Object(source)
+        }
+        ImageSource::Url(url) => {
+            let mut source = Map::new();
+            source.insert("type".into(), Value::String("url".into()));
+            source.insert("url".into(), Value::String(url.clone()));
+            Value::Object(source)
+        }
+        ImageSource::FileId(file_id) => {
+            if crate::convert::capabilities::file_id_namespace_changes(ctx.from, ctx.to) {
+                ctx.losses.approximated(
+                    path,
+                    "file_id is provider-scoped; the reference may not resolve on the target provider",
+                    Some(&Value::String(file_id.clone())),
+                );
+            }
+            let mut source = Map::new();
+            source.insert("type".into(), Value::String("file".into()));
+            source.insert("file_id".into(), Value::String(file_id.clone()));
+            Value::Object(source)
+        }
+    };
+    let mut map = Map::new();
+    map.insert("type".into(), Value::String("image".into()));
+    map.insert("source".into(), source);
+    if let Some(detail) = &image.detail {
+        let detail_path = if ctx.from == crate::Format::OpenAiChatCompletions {
+            join_path(path, "image_url/detail")
+        } else {
+            join_path(path, "detail")
+        };
+        ctx.losses.dropped(
+            detail_path,
+            "Anthropic images have no `detail` level",
+            Some(&Value::String(detail.clone())),
+        );
+    }
+    if let Some(transformations) = &image.transformations {
+        map.insert("transformations".into(), transformations.clone());
+    }
+    if let Some(cache) = &image.cache_control {
+        map.insert(
+            "cache_control".into(),
+            encode_cache_control(cache, &cache_source_path(ctx, path), ctx),
+        );
+    }
+    Some(Value::Object(map))
+}
+
+fn encode_document_block(
+    document: &DocumentBlock,
+    path: &str,
+    context: BlockContext,
+    ctx: &mut Ctx<'_>,
+) -> Option<Value> {
+    if !matches!(context, BlockContext::RequestUser) {
+        ctx.losses.dropped(
+            path,
+            "document blocks are only valid in Anthropic user messages",
+            None,
+        );
+        return None;
+    }
+    if let DocumentSource::Url(url) = &document.source {
+        let pdf = crate::convert::capabilities::is_pdf_url(url)
+            || document
+                .title
+                .as_deref()
+                .is_some_and(crate::convert::capabilities::is_pdf_filename);
+        if !pdf {
+            ctx.losses.dropped(
+                join_path(
+                    path,
+                    crate::convert::capabilities::document_url_field(ctx.from),
+                ),
+                "Anthropic URL document sources only support PDF; the non-PDF document was dropped",
+                Some(&Value::String(url.clone())),
+            );
+            return None;
+        }
+    }
+    if let DocumentSource::FileId(file_id) = &document.source {
+        match document.title.as_deref() {
+            Some(title) if !crate::convert::capabilities::is_pdf_filename(title) => {
+                let media_type = crate::convert::infer_media_type_hint(Some(title), false);
+                let text = media_type
+                    .as_deref()
+                    .is_some_and(crate::convert::capabilities::is_text_media_type);
+                if !text {
+                    ctx.losses.dropped(
+                        path,
+                        "Anthropic document blocks support only PDF and plain-text files; the binary file reference was dropped",
+                        Some(&Value::String(file_id.clone())),
+                    );
+                    return None;
+                }
+            }
+            None => ctx.losses.approximated(
+                path,
+                "the file reference has no filename; its type cannot be verified against Anthropic's PDF/plain-text document support",
+                None,
+            ),
+            Some(_) => {}
+        }
+    }
+    let source = encode_document_source(&document.source, path, ctx)?;
+    let mut map = Map::new();
+    map.insert("type".into(), Value::String("document".into()));
+    map.insert("source".into(), source);
+    if let Some(title) = &document.title {
+        let title_path = join_path(
+            path,
+            crate::util::source_field(ctx.from, "title", "file/filename", "filename"),
+        );
+        if title.is_empty() {
+            ctx.losses.invalid(
+                &title_path,
+                "Anthropic document titles must not be empty; the title was dropped",
+                Some(&Value::String(title.clone())),
+            );
+        } else if title.chars().count() > 500 {
+            ctx.losses.approximated(
+                &title_path,
+                "Anthropic document titles are limited to 500 characters; the title was truncated",
+                Some(&Value::String(title.clone())),
+            );
+            map.insert(
+                "title".into(),
+                Value::String(title.chars().take(500).collect()),
+            );
+        } else {
+            map.insert("title".into(), Value::String(title.clone()));
+        }
+    }
+    if let Some(document_context) = &document.context {
+        map.insert("context".into(), Value::String(document_context.clone()));
+    }
+    if let Some(enabled) = document.citations_enabled {
+        let mut citations = Map::new();
+        citations.insert("enabled".into(), Value::Bool(enabled));
+        map.insert("citations".into(), Value::Object(citations));
+    }
+    if let Some(cache) = &document.cache_control {
+        map.insert(
+            "cache_control".into(),
+            encode_cache_control(cache, &cache_source_path(ctx, path), ctx),
+        );
+    }
+    Some(Value::Object(map))
+}
+
+fn encode_tool_use_block(
+    tool: &ToolUseBlock,
+    path: &str,
+    context: BlockContext,
+    ctx: &mut Ctx<'_>,
+) -> Option<Value> {
+    if !context.assistant() {
+        ctx.losses.dropped(
+            path,
+            "tool_use blocks are only valid in assistant messages",
+            None,
+        );
+        return None;
+    }
+    let id = match crate::util::sanitized_anthropic_tool_id(&tool.id) {
+        Some(sanitized) => {
+            ctx.losses.invalid(
+                crate::util::tool_call_id_source_path(ctx.from, path),
+                "tool id does not match the Anthropic `^[a-zA-Z0-9_-]+$` pattern; a deterministic sanitized id was synthesized",
+                Some(&Value::String(tool.id.clone())),
+            );
+            sanitized
+        }
+        None => tool.id.clone(),
+    };
+    if tool.custom_input.is_some() {
+        ctx.losses.approximated(
+            path,
+            "custom tool call mapped to an Anthropic tool_use with the raw input wrapped in an `input` object",
+            Some(&tool.input),
+        );
+    } else if let Some(raw) = &tool.raw_arguments {
+        let canonical = serde_json::to_string(&tool.input).unwrap_or_default();
+        if &canonical != raw {
+            ctx.losses.approximated(
+                crate::util::tool_arguments_source_path(ctx.from, path, false),
+                "tool arguments were parsed and re-serialized for Anthropic; number precision, duplicate keys or formatting may have changed",
+                Some(&Value::String(raw.clone())),
+            );
+        }
+    }
+    let mut map = Map::new();
+    map.insert("type".into(), Value::String("tool_use".into()));
+    map.insert("id".into(), Value::String(id));
+    map.insert(
+        "name".into(),
+        Value::String(crate::util::sanitize_anthropic_name(
+            &tool.name,
+            128,
+            &crate::util::tool_name_source_path(ctx.from, path, tool.custom_input.is_some()),
+            ctx,
+        )),
+    );
+    map.insert("input".into(), tool.input.clone());
+    if let Some(cache) = &tool.cache_control {
+        map.insert(
+            "cache_control".into(),
+            encode_cache_control(cache, &cache_source_path(ctx, path), ctx),
+        );
+    }
+    if let Some(caller) = &tool.caller {
+        map.insert("caller".into(), caller.clone());
+    }
+    if let Some(toolset_name) = &tool.toolset_name {
+        map.insert("toolset_name".into(), Value::String(toolset_name.clone()));
+    }
+    Some(Value::Object(map))
+}
+
+fn encode_tool_result_block(
+    result: &ToolResultBlock,
+    path: &str,
+    context: BlockContext,
+    ctx: &mut Ctx<'_>,
+) -> Option<Value> {
+    if !matches!(context, BlockContext::RequestUser) {
+        ctx.losses.dropped(
+            path,
+            "tool_result blocks are only valid in Anthropic user messages",
+            None,
+        );
+        return None;
+    }
+    if ctx.dropped_tool_ids.contains(&result.tool_use_id) {
+        ctx.losses.dropped(
+            path,
+            "tool_result refers to a tool call that was dropped; an Anthropic tool_result requires a preceding tool_use",
+            Some(&Value::String(result.tool_use_id.clone())),
+        );
+        return None;
+    }
+    let tool_use_id = match crate::util::sanitized_anthropic_tool_id(&result.tool_use_id) {
+        Some(sanitized) => {
+            ctx.losses.invalid(
+                join_path(
+                    path,
+                    crate::util::source_field(ctx.from, "tool_use_id", "tool_call_id", "call_id"),
+                ),
+                "tool_use_id does not match the Anthropic `^[a-zA-Z0-9_-]+$` pattern; a deterministic sanitized id was synthesized",
+                Some(&Value::String(result.tool_use_id.clone())),
+            );
+            sanitized
+        }
+        None => result.tool_use_id.clone(),
+    };
+    let mut map = Map::new();
+    map.insert("type".into(), Value::String("tool_result".into()));
+    map.insert("tool_use_id".into(), Value::String(tool_use_id));
+    if !result.content.is_empty() {
+        map.insert(
+            "content".into(),
+            encode_tool_result_content(&result.content, &join_path(path, "content"), ctx),
+        );
+    }
+    if let Some(is_error) = result.is_error {
+        map.insert("is_error".into(), Value::Bool(is_error));
+    }
+    if let Some(cache) = &result.cache_control {
+        map.insert(
+            "cache_control".into(),
+            encode_cache_control(cache, &cache_source_path(ctx, path), ctx),
+        );
+    }
+    if let Some(toolset_name) = &result.toolset_name {
+        map.insert("toolset_name".into(), Value::String(toolset_name.clone()));
+    }
+    Some(Value::Object(map))
+}
+
+fn encode_thinking_block(
+    thinking: &ThinkingBlock,
+    path: &str,
+    context: BlockContext,
+    ctx: &mut Ctx<'_>,
+) -> Option<Value> {
+    if !context.assistant() {
+        ctx.losses.dropped(
+            path,
+            "thinking blocks are only valid in assistant messages",
+            None,
+        );
+        return None;
+    }
+    let signature = match &thinking.signature {
+        Some(signature) => {
+            if ctx.from != crate::Format::AnthropicMessages {
+                ctx.losses.approximated(
+                    join_path(
+                        path,
+                        crate::util::source_field(
+                            ctx.from,
+                            "signature",
+                            "reasoning_content/signature",
+                            "encrypted_content",
+                        ),
+                    ),
+                    "provider-scoped reasoning signatures are copied as Anthropic thinking signatures; the target provider may reject them",
+                    Some(&Value::String(signature.clone())),
+                );
+            }
+            signature.clone()
+        }
+        None => {
+            if context == BlockContext::RequestAssistant {
+                if ctx.options.reasoning_replay == crate::ReasoningReplay::UnsignedThinking {
+                    ctx.losses.synthesized(
+                        path,
+                        "OpenAI reasoning has no Anthropic thinking signature; the block was replayed with an empty signature",
+                        None,
+                    );
+                    String::new()
+                } else {
+                    ctx.losses.dropped(
+                        path,
+                        "OpenAI reasoning has no Anthropic thinking signature, so the block cannot be replayed in a request",
+                        None,
+                    );
+                    return None;
+                }
+            } else {
+                ctx.losses.synthesized(
+                    path,
+                    "thinking block from OpenAI reasoning has no signature; an empty string was emitted",
+                    None,
+                );
+                String::new()
+            }
+        }
+    };
+    if thinking.text.is_empty() && thinking.signature.is_some() {
+        ctx.losses.approximated(
+            path,
+            "an encrypted-only reasoning item was emitted as an Anthropic thinking block; the original thinking/redacted_thinking distinction cannot be recovered",
+            None,
+        );
+    }
+    let mut map = Map::new();
+    map.insert("type".into(), Value::String("thinking".into()));
+    map.insert("thinking".into(), Value::String(thinking.text.clone()));
+    map.insert("signature".into(), Value::String(signature));
+    Some(Value::Object(map))
+}
+
 fn encode_document_source(source: &DocumentSource, path: &str, ctx: &mut Ctx<'_>) -> Option<Value> {
     match source {
         DocumentSource::Base64 { media_type, data } => {
             if media_type != "application/pdf" {
                 ctx.losses.invalid(
-                    join_path(path, "source/media_type"),
+                    join_path(
+                        path,
+                        crate::convert::capabilities::document_media_type_field(ctx.from),
+                    ),
                     format!("Anthropic base64 documents only support application/pdf, found `{media_type}`"),
                     None,
                 );
@@ -814,6 +996,13 @@ fn encode_document_source(source: &DocumentSource, path: &str, ctx: &mut Ctx<'_>
             Some(Value::Object(map))
         }
         DocumentSource::FileId(file_id) => {
+            if crate::convert::capabilities::file_id_namespace_changes(ctx.from, ctx.to) {
+                ctx.losses.approximated(
+                    path,
+                    "file_id is provider-scoped; the reference may not resolve on the target provider",
+                    Some(&Value::String(file_id.clone())),
+                );
+            }
             let mut map = Map::new();
             map.insert("type".into(), Value::String("file".into()));
             map.insert("file_id".into(), Value::String(file_id.clone()));

@@ -314,15 +314,16 @@ fn pings_are_ignored() {
 }
 
 #[test]
-fn truncated_streams_are_flushed() {
+fn truncated_streams_are_terminated_with_errors() {
     let (output, losses) = convert_stream(
         Format::OpenAiChatCompletions,
         Format::AnthropicMessages,
         "data: {\"id\":\"c1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hi\"},\"finish_reason\":null}]}\n\n",
         ConversionOptions::default(),
     );
-    assert!(output.contains("event: message_delta"));
-    assert!(output.contains("event: message_stop"));
+    assert!(output.contains("event: error"));
+    assert!(output.contains("upstream stream ended before a finish reason"));
+    assert!(!output.contains("event: message_stop"));
     assert!(losses
         .iter()
         .any(|loss| loss.path == "/finish_reason" && loss.kind == nazgul::LossKind::Synthesized));
@@ -337,8 +338,9 @@ fn truncated_streams_are_flushed() {
         ),
         ConversionOptions::default(),
     );
-    assert!(output.contains("\"finish_reason\":\"stop\""));
-    assert!(output.ends_with("data: [DONE]\n\n"));
+    assert!(output.contains("stream_truncated"));
+    assert!(!output.contains("\"finish_reason\":\"stop\""));
+    assert!(!output.contains("[DONE]"));
     assert!(losses.iter().any(|loss| loss.path == "/message_stop"));
 }
 

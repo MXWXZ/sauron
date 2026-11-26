@@ -550,16 +550,17 @@ fn json_object_output_format() {
         openai,
     );
     let anthropic = body(&result);
-    assert_eq!(anthropic["output_config"]["format"]["type"], "json_schema");
-    assert_eq!(
-        anthropic["output_config"]["format"]["schema"]["type"],
-        "object"
+    // Anthropic cannot express an arbitrary-key JSON object.
+    assert!(
+        anthropic.get("output_config").is_none()
+            || anthropic["output_config"].get("format").is_none(),
+        "{anthropic}"
     );
     assert!(
         result
             .losses
             .iter()
-            .any(|loss| loss.kind == LossKind::Approximated)
+            .any(|loss| loss.kind == LossKind::Dropped && loss.path.ends_with("/response_format"))
     );
 
     let anthropic = r#"{
@@ -712,7 +713,6 @@ fn unsupported_openai_request_fields_are_all_reported() {
         "/audio",
         "/modalities",
         "/verbosity",
-        "/web_search_options",
         "/safety_identifier",
         "/prompt_cache_key",
         "/stream_options/include_obfuscation",

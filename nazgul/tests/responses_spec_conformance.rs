@@ -608,13 +608,16 @@ fn expect_responses_text_config(value: &Value, path: &str) {
     match kind.as_str() {
         "text" | "json_object" => keys(format, &["type"], &["type"], &format!("{path}/format")),
         "json_schema" => {
+            // The Responses API treats `text.format.name` as optional.
             keys(
                 format,
                 &["type", "name", "description", "schema", "strict"],
-                &["type", "name", "schema"],
+                &["type", "schema"],
                 &format!("{path}/format"),
             );
-            string(&format["name"], &format!("{path}/format/name"));
+            if let Some(name) = format.get("name") {
+                string(name, &format!("{path}/format/name"));
+            }
             object(&format["schema"], &format!("{path}/format/schema"));
             if let Some(strict) = format.get("strict") {
                 boolean(strict, &format!("{path}/format/strict"));
@@ -1219,6 +1222,7 @@ fn responses_request_shared_fields_map_to_chat() {
         "safety_identifier": "s",
         "prompt_cache_key": "k",
         "service_tier": "fast",
+        "include": ["message.output_text.logprobs"],
         "top_logprobs": 3,
         "store": false
     }));
@@ -1290,52 +1294,36 @@ fn responses_request_items_map_to_chat_messages() {
     let assistant = &chat["messages"][1];
     assert_eq!(assistant["role"], "assistant");
     assert_eq!(assistant["content"], "calling");
-    // Each call item is replayed as its own assistant message.
-    let function_call = chat["messages"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|message| {
-            message["tool_calls"]
-                .as_array()
-                .is_some_and(|calls| calls.iter().any(|call| call["type"] == "function"))
-        })
-        .expect("a replayed assistant message carrying the function tool call");
-    // The trailing reasoning item becomes its own replayed assistant message.
-    let reasoning = chat["messages"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|message| message.get("reasoning_content").is_some())
-        .expect("a replayed assistant message carrying the reasoning content");
-    assert_eq!(reasoning["reasoning_content"], "why");
-    assert_eq!(function_call["tool_calls"][0]["type"], "function");
-    assert_eq!(function_call["tool_calls"][0]["id"], "call_1");
+    // The message item and the function call belong to one assistant turn.
+    assert_eq!(assistant["tool_calls"][0]["type"], "function");
+    assert_eq!(assistant["tool_calls"][0]["id"], "call_1");
     assert_eq!(
-        function_call["tool_calls"][0]["function"]["arguments"],
+        assistant["tool_calls"][0]["function"]["arguments"],
         "{\"x\":1}"
     );
     // A custom call is a Chat custom tool call, not a function call.
-    assert_eq!(chat["messages"][4]["tool_calls"][0]["type"], "custom");
+    assert_eq!(chat["messages"][3]["tool_calls"][0]["type"], "custom");
     assert_eq!(
-        chat["messages"][4]["tool_calls"][0]["custom"]["input"],
+        chat["messages"][3]["tool_calls"][0]["custom"]["input"],
         "raw"
     );
     assert_eq!(
-        chat["messages"][3],
+        chat["messages"][2],
         json!({"role": "tool", "tool_call_id": "call_1", "content": "ok"})
     );
     assert_eq!(
-        chat["messages"][5],
+        chat["messages"][4],
         json!({"role": "tool", "tool_call_id": "call_2", "content": "done"})
     );
+    // The trailing reasoning item becomes its own replayed assistant message.
+    assert_eq!(chat["messages"][5]["reasoning_content"], "why");
     // The Anthropic thinking signature has no Chat field (reasoning content is
     // carried by the non-standard DeepSeek field, which is an approximation).
     expect_losses(
         &losses,
         &[
             ("/input/6/encrypted_content", LossKind::Dropped),
-            ("/input/6/content", LossKind::Approximated),
+            ("/input/6", LossKind::Approximated),
         ],
     );
 }
@@ -1368,7 +1356,7 @@ fn responses_unsupported_request_fields_report_one_loss_per_field() {
         "/conversation",
         "/background",
         "/background_options",
-        "/include",
+        "/include/0",
         "/max_tool_calls",
         "/truncation",
         "/context_management",
@@ -1377,12 +1365,16 @@ fn responses_unsupported_request_fields_report_one_loss_per_field() {
         "/image",
         "/input/1",
         "/input/2",
-        "/tools/0",
     ];
     assert_eq!(
         losses.len(),
-        expected.len(),
+        expected.len() + 1,
         "every unrepresentable Responses field must be reported exactly once; got:\n    {}",
+        describe_losses(&losses)
+    );
+    assert!(
+        has_loss(&losses, "/tools/0/user_location", LossKind::Synthesized),
+        "the Responses US location default must be materialized for Chat; got:\n    {}",
         describe_losses(&losses)
     );
     for path in expected {
@@ -1487,8 +1479,8 @@ fn responses_request_shared_fields_map_to_anthropic() {
         json!([{"type": "text", "text": "sys"}])
     );
     assert_eq!(anthropic["max_tokens"], 128);
-    // Anthropic temperature range is 0..=1.
-    assert_eq!(anthropic["temperature"], 1.0);
+    assert!(anthropic.get("temperature").is_none());
+    assert!(anthropic.get("top_p").is_none());
     assert_eq!(anthropic["messages"][0]["content"][0]["text"], "hi");
     assert_eq!(anthropic["messages"][0]["content"][1]["type"], "image");
     assert_eq!(
@@ -1526,9 +1518,11 @@ fn responses_request_shared_fields_map_to_anthropic() {
     assert_eq!(tool_result["tool_use_id"], "c1");
     assert_eq!(tool_result["content"], "ok");
     assert_eq!(anthropic["output_config"]["effort"], "low");
-    assert_eq!(
-        anthropic["output_config"]["format"],
-        json!({"type": "json_schema", "schema": {"type": "object"}})
+    // Arbitrary-key JSON objects have no Anthropic structured-output form.
+    assert!(
+        anthropic["output_config"].get("format").is_none(),
+        "{}",
+        anthropic["output_config"]
     );
     assert_eq!(anthropic["metadata"], json!({"user_id": "u"}));
     assert_eq!(
@@ -1541,10 +1535,12 @@ fn responses_request_shared_fields_map_to_anthropic() {
         &[
             ("/input/0/content/1/detail", LossKind::Dropped),
             ("/input/0/content/3/input_audio", LossKind::Dropped),
-            ("/temperature", LossKind::Approximated),
+            ("/temperature", LossKind::Dropped),
+            ("/top_p", LossKind::Dropped),
             ("/reasoning/summary", LossKind::Dropped),
             ("/metadata/trace", LossKind::Dropped),
-            ("/store", LossKind::Dropped),
+            ("/text/format", LossKind::Dropped),
+            ("/store", LossKind::Synthesized),
         ],
     );
 }
@@ -1724,15 +1720,13 @@ fn anthropic_request_maps_to_a_documented_responses_create_body() {
         responses["metadata"]
     );
     assert_eq!(responses["user"], "u");
-    assert_eq!(responses["service_tier"], "auto");
+    assert_eq!(responses["service_tier"], "fast");
     expect_losses(
         &losses,
         &[
             ("/system/0/cache_control", LossKind::Approximated),
             ("/top_k", LossKind::Dropped),
             ("/stop_sequences", LossKind::Dropped),
-            ("/output_config/format/name", LossKind::Synthesized),
-            ("/speed", LossKind::Dropped),
         ],
     );
 }
@@ -2003,15 +1997,14 @@ fn responses_usage_matches_documented_semantics() {
     assert_eq!(chat["usage"]["total_tokens"], 105);
     expect_losses(&losses, &[("/usage/total_tokens", LossKind::Approximated)]);
 
-    // A missing usage block is synthesized for the target and reported. Chat has
-    // no usage information, so the member is omitted.
+    // A missing usage block is synthesized for the target and reported. The
+    // zero usage object is emitted so the reported loss matches the output.
     let mut missing = response.clone();
     missing["usage"] = Value::Null;
     let (chat, losses) = responses_to_chat_response(&missing);
-    assert!(
-        chat.get("usage").is_none_or(Value::is_null),
-        "no usage was available, so no Chat usage object may be invented: {}",
-        chat["usage"]
+    assert_eq!(
+        chat["usage"],
+        json!({"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0})
     );
     expect_losses(&losses, &[("/usage", LossKind::Synthesized)]);
 }
@@ -2032,7 +2025,7 @@ fn chat_completion_maps_to_a_documented_response_object() {
             "choices": [{
                 "index": 0,
                 "finish_reason": "content_filter",
-                "logprobs": {"content": [{"token": "a", "logprob": -1.0, "bytes": [97], "top_logprobs": []}]},
+                "logprobs": {"content": [{"token": "hi", "logprob": -1.0, "bytes": [104, 105], "top_logprobs": []}]},
                 "message": {"role": "assistant", "content": "hi", "refusal": "no", "tool_calls": [
                     {"id": "call_1", "type": "function", "function": {"name": "f", "arguments": "{\"x\":1}"}},
                     {"id": "call_2", "type": "custom", "custom": {"name": "c", "input": "raw"}}
@@ -2060,7 +2053,7 @@ fn chat_completion_maps_to_a_documented_response_object() {
     assert_eq!(response["output"][0]["content"][0]["text"], "hi");
     assert_eq!(
         response["output"][0]["content"][0]["logprobs"],
-        json!([{"token": "a", "logprob": -1.0, "bytes": [97], "top_logprobs": []}])
+        json!([{"token": "hi", "logprob": -1.0, "bytes": [104, 105], "top_logprobs": []}])
     );
     assert_eq!(response["output"][0]["content"][1]["type"], "refusal");
     assert_eq!(response["output"][0]["content"][1]["refusal"], "no");

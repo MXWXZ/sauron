@@ -132,7 +132,7 @@ fn decode_text_part(
             {
                 ctx.losses.dropped(
                     join_path(path, field),
-                    format!("Anthropic Messages has no `{field}` on text content"),
+                    format!("{} has no `{field}` on text content", ctx.to),
                     Some(value),
                 );
             }
@@ -145,7 +145,10 @@ fn decode_text_part(
         text,
         cache_control: decode_cache_breakpoint(map, path, ctx)?,
         citations: Vec::new(),
+        annotations: Vec::new(),
+        annotations_path: String::new(),
         logprobs: Vec::new(),
+        logprobs_path: String::new(),
         source_path: path.to_owned(),
     })))
 }
@@ -272,57 +275,43 @@ fn decode_file_part(
     if let Some(file_id) = file_id {
         ctx.unknown_fields(map, FILE_PART_KEYS, path);
         if image_hint {
-            return Ok(Some(Block::Image(ImageBlock {
-                source: ImageSource::FileId(file_id),
+            return Ok(Some(image_block(
+                ImageSource::FileId(file_id),
                 detail,
                 cache_control,
-                transformations: None,
-                source_path: path.to_owned(),
-            })));
+                path,
+            )));
         }
-        if detail.is_some() {
-            ctx.losses.dropped(
-                join_path(path, "detail"),
-                "Anthropic documents have no detail level",
-                map.get("detail"),
-            );
-        }
-        return Ok(Some(Block::Document(DocumentBlock {
-            source: DocumentSource::FileId(file_id),
-            title: filename,
-            context: None,
-            citations_enabled: None,
+        return Ok(Some(document_block(
+            DocumentSource::FileId(file_id),
+            filename,
             cache_control,
-            source_path: path.to_owned(),
-        })));
+            path,
+            detail,
+            map,
+            ctx,
+        )));
     }
 
     if let Some(url) = file_url {
         ctx.unknown_fields(map, FILE_PART_KEYS, path);
         if image_hint {
-            return Ok(Some(Block::Image(ImageBlock {
-                source: ImageSource::Url(url),
+            return Ok(Some(image_block(
+                ImageSource::Url(url),
                 detail,
                 cache_control,
-                transformations: None,
-                source_path: path.to_owned(),
-            })));
+                path,
+            )));
         }
-        if detail.is_some() {
-            ctx.losses.dropped(
-                join_path(path, "detail"),
-                "Anthropic documents have no detail level",
-                map.get("detail"),
-            );
-        }
-        return Ok(Some(Block::Document(DocumentBlock {
-            source: DocumentSource::Url(url),
-            title: filename,
-            context: None,
-            citations_enabled: None,
+        return Ok(Some(document_block(
+            DocumentSource::Url(url),
+            filename,
             cache_control,
-            source_path: path.to_owned(),
-        })));
+            path,
+            detail,
+            map,
+            ctx,
+        )));
     }
 
     let Some(encoded) = file_data else {
@@ -339,32 +328,25 @@ fn decode_file_part(
     };
     ctx.unknown_fields(map, FILE_PART_KEYS, path);
     if is_image_media_type(&media_type) {
-        return Ok(Some(Block::Image(ImageBlock {
-            source: ImageSource::Base64 { media_type, data },
+        return Ok(Some(image_block(
+            ImageSource::Base64 { media_type, data },
             detail,
             cache_control,
-            transformations: None,
-            source_path: path.to_owned(),
-        })));
-    }
-    if detail.is_some() {
-        ctx.losses.dropped(
-            join_path(path, "detail"),
-            "Anthropic documents have no detail level",
-            map.get("detail"),
-        );
+            path,
+        )));
     }
     if media_type == "application/pdf" {
-        return Ok(Some(Block::Document(DocumentBlock {
-            source: DocumentSource::Base64 { media_type, data },
-            title: filename,
-            context: None,
-            citations_enabled: None,
+        return Ok(Some(document_block(
+            DocumentSource::Base64 { media_type, data },
+            filename,
             cache_control,
-            source_path: path.to_owned(),
-        })));
+            path,
+            detail,
+            map,
+            ctx,
+        )));
     }
-    if media_type == "text/plain" || media_type.starts_with("text/") {
+    if crate::convert::capabilities::is_text_media_type(&media_type) {
         if media_type != "text/plain" {
             ctx.losses.approximated(
                 join_path(path, "file_data"),
@@ -375,14 +357,15 @@ fn decode_file_part(
         match STANDARD.decode(data.as_bytes()) {
             Ok(bytes) => match String::from_utf8(bytes) {
                 Ok(text) => {
-                    return Ok(Some(Block::Document(DocumentBlock {
-                        source: DocumentSource::PlainText { data: text },
-                        title: filename,
-                        context: None,
-                        citations_enabled: None,
+                    return Ok(Some(document_block(
+                        DocumentSource::PlainText { data: text },
+                        filename,
                         cache_control,
-                        source_path: path.to_owned(),
-                    })));
+                        path,
+                        detail,
+                        map,
+                        ctx,
+                    )));
                 }
                 Err(error) => {
                     ctx.losses.invalid(
@@ -402,12 +385,61 @@ fn decode_file_part(
         }
         return Ok(None);
     }
-    ctx.losses.invalid(
-        join_path(path, "file_data"),
-        format!("file media type `{media_type}` has no Anthropic document equivalent"),
-        None,
-    );
-    Ok(None)
+    // Preserve non-PDF binary documents; a Responses target can represent
+    // them as `input_file`, while Chat/Anthropic encoders report the loss.
+    Ok(Some(document_block(
+        DocumentSource::Base64 { media_type, data },
+        filename,
+        cache_control,
+        path,
+        detail,
+        map,
+        ctx,
+    )))
+}
+
+fn image_block(
+    source: ImageSource,
+    detail: Option<String>,
+    cache_control: Option<crate::ir::CacheControl>,
+    path: &str,
+) -> Block {
+    Block::Image(ImageBlock {
+        source,
+        detail,
+        cache_control,
+        transformations: None,
+        source_path: path.to_owned(),
+    })
+}
+
+fn document_block(
+    source: DocumentSource,
+    title: Option<String>,
+    cache_control: Option<crate::ir::CacheControl>,
+    path: &str,
+    detail: Option<String>,
+    map: &Map<String, Value>,
+    ctx: &mut Ctx<'_>,
+) -> Block {
+    if detail.is_some() {
+        ctx.losses.dropped(
+            join_path(path, "detail"),
+            format!(
+                "the document detail level has no representation in {}",
+                ctx.to
+            ),
+            map.get("detail"),
+        );
+    }
+    Block::Document(DocumentBlock {
+        source,
+        title,
+        context: None,
+        citations_enabled: None,
+        cache_control,
+        source_path: path.to_owned(),
+    })
 }
 
 fn decode_audio_part(
@@ -463,6 +495,18 @@ pub(crate) fn encode_content_parts(blocks: &[Block], path: &str, ctx: &mut Ctx<'
                         None,
                     );
                 }
+                if !text.annotations.is_empty() {
+                    let annotations_path = if text.annotations_path.is_empty() {
+                        join_path(block_path, "annotations")
+                    } else {
+                        text.annotations_path.clone()
+                    };
+                    ctx.losses.dropped(
+                        annotations_path,
+                        "Responses input content has no annotation field",
+                        Some(&Value::Array(text.annotations.clone())),
+                    );
+                }
                 parts.push(encode_text_part(text, block_path, ctx));
             }
             Block::Image(image) => parts.push(encode_image_part(image, block_path, ctx)),
@@ -503,7 +547,11 @@ pub(crate) fn encode_content_parts(blocks: &[Block], path: &str, ctx: &mut Ctx<'
 /// carry as a bare string.
 pub(crate) fn plain_text_content(blocks: &[Block]) -> Option<&str> {
     match blocks {
-        [Block::Text(text)] if text.cache_control.is_none() && text.citations.is_empty() => {
+        [Block::Text(text)]
+            if text.cache_control.is_none()
+                && text.citations.is_empty()
+                && text.annotations.is_empty() =>
+        {
             Some(&text.text)
         }
         _ => None,
@@ -537,11 +585,23 @@ pub(crate) fn encode_output_content_parts(
                         None,
                     );
                 }
+                let annotations = crate::convert::annotations::encode_responses(
+                    &text.annotations,
+                    &join_path(block_path, "annotations"),
+                    ctx,
+                );
+                let logprobs_path = if text.logprobs_path.is_empty() {
+                    join_path(block_path, "logprobs")
+                } else {
+                    text.logprobs_path.clone()
+                };
+                let logprobs =
+                    crate::convert::logprobs::to_responses(&text.logprobs, &logprobs_path, ctx);
                 parts.push(json!({
                     "type": "output_text",
                     "text": text.text.clone(),
-                    "annotations": [],
-                    "logprobs": text.logprobs.clone()
+                    "annotations": annotations,
+                    "logprobs": logprobs
                 }));
             }
             Block::Refusal(refusal) => {
@@ -613,6 +673,13 @@ fn encode_image_part(image: &ImageBlock, path: &str, ctx: &mut Ctx<'_>) -> Value
             part.insert("image_url".into(), Value::String(url.clone()));
         }
         ImageSource::FileId(file_id) => {
+            if crate::convert::capabilities::file_id_namespace_changes(ctx.from, ctx.to) {
+                ctx.losses.approximated(
+                    path,
+                    "file_id is provider-scoped; the reference may not resolve on the target provider",
+                    Some(&Value::String(file_id.clone())),
+                );
+            }
             part.insert("file_id".into(), Value::String(file_id.clone()));
         }
     }
@@ -671,7 +738,10 @@ fn encode_document_parts(document: &DocumentBlock, path: &str, ctx: &mut Ctx<'_>
                 );
                 file.insert("filename".into(), Value::String(filename.into()));
             }
-            file.insert("file_data".into(), Value::String(data.clone()));
+            file.insert(
+                "file_data".into(),
+                Value::String(format!("data:{media_type};base64,{data}")),
+            );
         }
         DocumentSource::PlainText { data } => {
             if document.title.is_none() {
@@ -684,10 +754,20 @@ fn encode_document_parts(document: &DocumentBlock, path: &str, ctx: &mut Ctx<'_>
             }
             file.insert(
                 "file_data".into(),
-                Value::String(STANDARD.encode(data.as_bytes())),
+                Value::String(format!(
+                    "data:text/plain;base64,{}",
+                    STANDARD.encode(data.as_bytes())
+                )),
             );
         }
         DocumentSource::FileId(file_id) => {
+            if crate::convert::capabilities::file_id_namespace_changes(ctx.from, ctx.to) {
+                ctx.losses.approximated(
+                    path,
+                    "file_id is provider-scoped; the reference may not resolve on the target provider",
+                    Some(&Value::String(file_id.clone())),
+                );
+            }
             file.insert("file_id".into(), Value::String(file_id.clone()));
         }
         DocumentSource::Url(url) => {
@@ -698,6 +778,24 @@ fn encode_document_parts(document: &DocumentBlock, path: &str, ctx: &mut Ctx<'_>
                 join_path(path, "source/content"),
                 "Anthropic document content was flattened into separate Responses input content parts",
             );
+            if document.title.is_some() {
+                ctx.losses.dropped(
+                    join_path(path, "title"),
+                    "flattened document content has no filename field",
+                    document
+                        .title
+                        .as_ref()
+                        .map(|value| Value::String(value.clone()))
+                        .as_ref(),
+                );
+            }
+            if document.cache_control.is_some() {
+                ctx.losses.dropped(
+                    join_path(path, "cache_control"),
+                    "flattened document content cannot carry the document-level cache breakpoint",
+                    None,
+                );
+            }
             return encode_content_parts(blocks, &join_path(path, "source/content"), ctx);
         }
     }

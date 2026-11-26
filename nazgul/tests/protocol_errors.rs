@@ -125,7 +125,6 @@ fn openai_error_extensions_are_reported() {
 #[test]
 fn malformed_error_bodies_are_rejected() {
     for body in [
-        json!({"error": {"message": "no type"}}),
         json!({"error": {"type": "api_error"}}),
         json!({"error": "not an object"}),
     ] {
@@ -135,6 +134,16 @@ fn malformed_error_bodies_are_rejected() {
             "{body}: {error}"
         );
     }
+}
+
+#[test]
+fn typeless_error_is_recovered_via_the_responses_dialect() {
+    // A Responses error without `type` is invalid as a Chat error but valid as
+    // a Responses error; the fallback chain decodes it and synthesizes a type.
+    let (body, losses) = convert_output(OPENAI, ANTHROPIC, &json!({"error": {"message": "m"}}));
+    validate_anthropic_error(&body);
+    assert_eq!(body["error"]["message"], "m");
+    expect_losses(&losses, &[("/error/type", LossKind::Synthesized)]);
 }
 
 #[test]
