@@ -29,12 +29,12 @@ pub(crate) const UPSTREAM_URL_MAX_LEN: u64 = 2048;
 
 /// Build the HTTP client used by admin schema-fetch endpoints.
 pub(crate) fn schema_client() -> reqwest::Result<reqwest::Client> {
-    schema_client_with(SCHEMA_FETCH_TIMEOUT_SECS, SCHEMA_FETCH_TIMEOUT_SECS)
+    http_client_with(SCHEMA_FETCH_TIMEOUT_SECS, SCHEMA_FETCH_TIMEOUT_SECS)
 }
 
-/// Build the HTTP client used by admin schema operations with explicit idle
-/// and total timeouts, in seconds.
-pub(crate) fn schema_client_with(
+/// Build an HTTP client with explicit idle and total timeouts, in seconds.
+/// Redirects are disabled.
+pub(crate) fn http_client_with(
     idle_timeout: i32,
     timeout: i32,
 ) -> reqwest::Result<reqwest::Client> {
@@ -191,6 +191,7 @@ pub mod cel;
 pub mod conversion;
 pub mod entity;
 pub mod gateway;
+pub mod mcp_gateway;
 pub mod mcp_log;
 pub mod request_log;
 pub mod route_cache;
@@ -441,7 +442,8 @@ pub fn new_api() -> Vec<Router> {
 }
 
 /// Gateway routes mounted at the application root, authenticated by virtual
-/// keys; every endpoint is also mounted with the `/v1` prefix.
+/// keys; LLM endpoints are also mounted with the `/v1` prefix. `/mcp/{name}`
+/// forwards Streamable HTTP MCP traffic to the named upstream MCP.
 pub fn new_gateway_api() -> Vec<Router> {
     let user = new_user_checker();
     let mut routers = Vec::new();
@@ -459,6 +461,17 @@ pub fn new_gateway_api() -> Vec<Router> {
     });
     push_gateway_routes(&mut routers, &user, "/openai", "responses", || {
         web::post().to(gateway::api::openai_responses)
+    });
+    routers.push(Router {
+        path: "/mcp/{name}".into(),
+        route: web::route().to(mcp_gateway::api::mcp_gateway),
+        checker: user.clone(),
+    });
+    // Accept clients that configure the endpoint with a trailing slash.
+    routers.push(Router {
+        path: "/mcp/{name}/".into(),
+        route: web::route().to(mcp_gateway::api::mcp_gateway),
+        checker: user.clone(),
     });
     push_gateway_fallback(&mut routers, &user, "/openai");
     push_gateway_fallback(&mut routers, &user, "/anthropic");
@@ -731,6 +744,14 @@ mod tests {
                 .unwrap_or_else(|| panic!("missing route {path}"))
         };
         let last_known = position("/openai/v1/responses");
+        for path in ["/mcp/{name}", "/mcp/{name}/"] {
+            let index = position(path);
+            assert!(index > last_known, "{path} is registered too early");
+            assert!(
+                routers[index].checker.is_some(),
+                "{path} is unauthenticated"
+            );
+        }
         for path in [
             "/openai",
             "/openai/{tail:.*}",

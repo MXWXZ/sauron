@@ -31,7 +31,7 @@ export function AutoFetchDialog({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Models returned by the provider, in response order. */
+  /** Models discovered by the backend. */
   models: ModelSchema[]
   onAdd: (models: ModelSchema[]) => void
 }) {

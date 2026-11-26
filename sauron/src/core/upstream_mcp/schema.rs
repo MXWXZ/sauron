@@ -17,7 +17,7 @@ use super::{
 };
 use crate::core::{
     entity::upstream_mcps::{McpTool, McpTools, Model},
-    schema_client, schema_client_with,
+    http_client_with, schema_client,
 };
 
 /// Fetch every tool exposed by a Streamable HTTP MCP server.
@@ -35,7 +35,7 @@ pub async fn fetch_tools(
 pub(super) async fn fetch_tools_for(upstream: &Model) -> Result<McpTools, UpstreamMcpServiceError> {
     validate_url(&upstream.url)?;
     let headers = header_map(&upstream.headers)?;
-    let client = schema_client_with(upstream.idle_timeout, upstream.timeout)
+    let client = http_client_with(upstream.idle_timeout, upstream.timeout)
         .map_err(|err| UpstreamMcpServiceError::SchemaFailed(err.to_string()))?;
     fetch_tools_with_client(&upstream.url, headers, client).await
 }

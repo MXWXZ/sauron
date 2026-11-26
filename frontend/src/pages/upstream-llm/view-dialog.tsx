@@ -29,7 +29,11 @@ import {
   type UpstreamLlmListItem,
   type UpstreamPricing,
 } from "./api.ts"
-import { effectivePeriodPrices, pricingDraftFromApi } from "./pricing.ts"
+import {
+  effectivePeriodPrices,
+  isEveryDay,
+  pricingDraftFromApi,
+} from "./pricing.ts"
 import { EndpointBadge } from "./provider-badge.tsx"
 import { UpstreamStatusCell } from "./status-cell.tsx"
 
@@ -111,12 +115,13 @@ function PricingSummary({
               <ul className="flex flex-col gap-0.5 text-muted-foreground">
                 {entry.periods.map((period, index) => {
                   const prices = effectivePeriodPrices(entry, period)
+                  const everyDay = isEveryDay(period.days)
                   return (
                     <li key={index}>
-                      {period.days.length > 0 ? (
-                        period.days.join(", ")
-                      ) : (
+                      {everyDay ? (
                         <Trans>Every day</Trans>
+                      ) : (
+                        period.days.join(", ")
                       )}{" "}
                       {period.start}–{period.end} {zone}
                       <PriceText

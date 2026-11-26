@@ -47,9 +47,9 @@ Run from the repository root; the `Makefile` wraps most workflows (`make help`):
 
 ### HTTP/API layer
 
-CRUD resources live in `src/core/<resource>/` (`auth`, `router_policy`, `setting`, `virtual_key`, `upstream_llm`) with the same split: `mod.rs` (DTOs), `api.rs` (handlers), `service.rs` (business logic + error enum), `repo.rs` (SeaORM; `#[default_repo(entity)]` generates `find`/`find_by_id`/`delete_all`/`delete`/`count`). `gateway/`, `request_log/` and `route_cache/` are supporting modules.
+CRUD resources live in `src/core/<resource>/` (`auth`, `router_policy`, `setting`, `virtual_key`, `upstream_llm`, `upstream_mcp`, `mcp_log`) with the same split: `mod.rs` (DTOs), `api.rs` (handlers), `service.rs` (business logic + error enum), `repo.rs` (SeaORM; `#[default_repo(entity)]` generates `find`/`find_by_id`/`delete_all`/`delete`/`count`). `gateway/`, `request_log/` and `route_cache/` are supporting modules.
 
-Routes are registered in `src/core/mod.rs`: `new_api()` for `/api` (admin/guest checkers) and `new_gateway_api()` for provider endpoints (`new_user_checker()`; each endpoint is mounted both as `/<provider>/<endpoint>` and `/<provider>/v1/<endpoint>`, with authenticated `/openai`/`/anthropic` 404 fallbacks). Register literal paths such as `/virtual-keys/batch-delete` before `/{id}` routes.
+Routes are registered in `src/core/mod.rs`: `new_api()` for `/api` (admin/guest checkers) and `new_gateway_api()` for provider endpoints (`new_user_checker()`; LLM endpoints are mounted both as `/<provider>/<endpoint>` and `/<provider>/v1/<endpoint>`, with authenticated `/openai`/`/anthropic` 404 fallbacks). `/mcp/{name}` is the virtual-key-authenticated MCP proxy. Register literal paths such as `/virtual-keys/batch-delete` before `/{id}` routes.
 
 Response helpers (`finish!`, `finish_ok!`, `finish_created!`, `finish_data!`, `finish_err!`) live in `src/api.rs`. Error codes in `sauron/response/sauron.yml` need matching message keys in `sauron/locales/en-US.yml` and `zh-CN.yml`. `error_middleware` logs every request and drops 5xx bodies unless the response carries `KeepErrorBody`.
 
@@ -79,6 +79,10 @@ Cost control (`core/billing/`, `core/upstream_limit.rs`) adds per-model prices (
 The scheduler (`gateway/scheduler.rs`) enforces `max_concurrency` per upstream: attempts queue in `(priority, FIFO)` order, `N-1` slots are reserved for priority order, and the last slot is shared FIFO with lower-priority waiters taking precedence over same-priority leftovers. State lives in MemoryDB (`scheduler:<upstream id>:*`), slots are leased until the upstream output ends or `timeout + 3s`, and a storage failure returns 503.
 
 `route_cache/` caches authorized policy ids, policy rows and upstream rows (including negative entries) under per-namespace generation counters, so a stale cache fill cannot overwrite an invalidation.
+
+### MCP gateway
+
+`mcp_gateway/` serves the virtual-key-authenticated `/mcp/{name}` endpoint. It looks up the enabled `upstream_mcps` row by name and forwards Streamable HTTP traffic to its `url` with the configured headers plus the client MCP headers (`Mcp-Session-Id`, `MCP-Protocol-Version`, `Last-Event-ID`, `Accept`), preserving session headers and streaming JSON/SSE bodies in both directions. POST `tools/list` responses are filtered against the stored `disable` blacklist; POST `tools/call` calls to blacklisted tools are rejected locally with JSON-RPC `-32601`, and every `tools/call` (including local rejections) writes one `mcp_logs` row with HTTP/JSON-RPC/`isError` status and duration. GET and DELETE are forwarded without a log.
 
 ### Authentication
 

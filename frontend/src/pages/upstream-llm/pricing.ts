@@ -36,6 +36,11 @@ export type ModelPricingDraft = {
 /** Editable per-model pricing, keyed by upstream model id. */
 export type PricingDraft = Record<string, ModelPricingDraft>
 
+/** Whether a period's day list means every day: empty or all seven days. */
+export function isEveryDay(days: DayId[]) {
+  return days.length === 0 || new Set(days).size === DAYS.length
+}
+
 /** Shift weekday ids by `shift` days (e.g. a timezone day offset). */
 function shiftDays(days: DayId[], shift: number) {
   if (days.length === 0 || shift === 0) {

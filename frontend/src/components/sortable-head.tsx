@@ -5,6 +5,24 @@ import { Button } from "@/components/ui/button"
 import { TableHead } from "@/components/ui/table"
 
 /**
+ * Next value of a column's three-state cycle: none → ascending → descending →
+ * none. Clicking another column starts that column ascending.
+ */
+export function nextSort<T extends string>(
+  sort: T | null,
+  column: T
+): T | null {
+  const descending = `-${column}` as T
+  if (sort === column) {
+    return descending
+  }
+  if (sort === descending) {
+    return null
+  }
+  return column
+}
+
+/**
  * Sortable table header: the button cycles ascending → descending → the
  * backend default, with the arrow showing the active state.
  */

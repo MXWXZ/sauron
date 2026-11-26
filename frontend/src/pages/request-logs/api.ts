@@ -106,7 +106,8 @@ export type RequestLogPageData = {
 export type RequestLogEntity = { id: string; name: string }
 
 /** Sort expressions accepted by `GET /request-logs` (default: newest first). */
-export type RequestLogSort = "created_at" | "-created_at"
+export type RequestLogSort =
+  "created_at" | "-created_at" | "total_ms" | "-total_ms"
 
 /** Filter-bar state; the exact-match text terms are committed separately. */
 export type RequestLogFilters = {

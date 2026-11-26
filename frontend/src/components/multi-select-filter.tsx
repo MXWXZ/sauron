@@ -50,9 +50,10 @@ export function FilterChips<T extends string>({
             <Badge
               key={item.value}
               variant={item.badgeVariant ?? "secondary"}
-              className="gap-1 pr-1"
+              className="max-w-48 gap-1 pr-1"
+              title={item.label}
             >
-              {item.label}
+              <span className="min-w-0 truncate">{item.label}</span>
               <button
                 type="button"
                 className="rounded-full p-0.5 hover:bg-foreground/10"

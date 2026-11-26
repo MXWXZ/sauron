@@ -81,6 +81,17 @@ where
             .ok_or(UpstreamMcpServiceError::NotFound)
     }
 
+    /// Look up an upstream MCP by its unique name.
+    pub async fn get_by_name(
+        &self,
+        name: &str,
+    ) -> Result<upstream_mcps::Model, UpstreamMcpServiceError> {
+        UpstreamMcpRepo::find_by_name(self.db, name)
+            .await
+            .map_err(anyhow::Error::from)?
+            .ok_or(UpstreamMcpServiceError::NotFound)
+    }
+
     pub async fn create(
         &self,
         data: UpstreamMcpCreateReqData,
@@ -218,7 +229,7 @@ pub(super) fn validate_url(url: &str) -> Result<(), UpstreamMcpServiceError> {
 }
 
 /// Parse configured headers into the map expected by `reqwest`/rmcp.
-pub(super) fn header_map(
+pub(crate) fn header_map(
     headers: &Headers,
 ) -> Result<
     HashMap<reqwest::header::HeaderName, reqwest::header::HeaderValue>,

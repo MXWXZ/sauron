@@ -17,6 +17,8 @@ import {
   AutoRefreshControls,
 } from "@/components/auto-refresh.tsx"
 import { IconButton } from "@/components/icon-button.tsx"
+import { RelativeTime } from "@/components/relative-time.tsx"
+import { StatusCodeBadge } from "@/components/status-code-badge.tsx"
 import { MoneyValue } from "@/components/money-value.tsx"
 import {
   MultiSelectFilter,
@@ -26,7 +28,7 @@ import {
   DIALOG_PAGE_SIZE,
   PaginationControl,
 } from "@/components/pagination-control.tsx"
-import { SortableHead } from "@/components/sortable-head.tsx"
+import { SortableHead, nextSort } from "@/components/sortable-head.tsx"
 import { StatusRow } from "@/components/status-row.tsx"
 import { TruncatedTooltip } from "@/components/truncated-tooltip.tsx"
 import { Badge } from "@/components/ui/badge"
@@ -44,12 +46,12 @@ import {
   formatDateTimeSeconds,
   formatInteger,
   formatLatency,
-  formatRelativeTime,
   formatTokenCount,
   formatTokensPerSecond,
 } from "@/lib/format.ts"
 import { useDebouncedValue } from "@/lib/use-debounced-value.ts"
-import { refreshNow, useNow } from "@/lib/use-now.ts"
+import { refreshNow } from "@/lib/use-now.ts"
+import { statusCodeVariant } from "@/lib/status-code.ts"
 import { cn } from "@/lib/utils"
 import {
   MAX_PAGE_SIZE,
@@ -95,12 +97,7 @@ import {
   type VirtualKeyData,
 } from "../virtual-keys/api.ts"
 import { useBillingCurrency } from "../settings/api.ts"
-import {
-  STATUS_TONES,
-  TOKEN_BARS,
-  TOKEN_TEXTS,
-  statusCodeVariant,
-} from "./tones.ts"
+import { STATUS_TONES, TOKEN_BARS, TOKEN_TEXTS } from "./tones.ts"
 
 const COLS = 9
 
@@ -157,14 +154,6 @@ function logTone(log: RequestLogData): LogTone {
     return "error"
   }
   return "success"
-}
-
-/** Status code tag colored by class: 2xx green, 3xx blue, 4xx orange, 5xx red. */
-function StatusCodeBadge({ code }: { code: number | null }) {
-  if (code === null) {
-    return <span className="text-muted-foreground">—</span>
-  }
-  return <Badge variant={statusCodeVariant(code)}>{code}</Badge>
 }
 
 /**
@@ -238,21 +227,6 @@ function TokenUsage({
     </span>
   )
 }
-
-/**
- * Relative label; only this leaf re-renders when the shared clock ticks, so
- * the surrounding rows stay memoized.
- */
-const RelativeTime = memo(function RelativeTime({
-  locale,
-  value,
-}: {
-  locale: string
-  value: string
-}) {
-  const now = useNow()
-  return <>{formatRelativeTime(locale, value, now)}</>
-})
 
 /** One log row; retries are rendered nested under their root. */
 const RequestLogTableRow = memo(function RequestLogTableRow({
@@ -442,15 +416,9 @@ export function RequestLogsPage() {
     setPage(1)
   }
 
-  /** Cycle created_at: default (newest first) → ascending → descending. */
-  function cycleSort() {
-    setSort(
-      sort === null
-        ? "created_at"
-        : sort === "created_at"
-          ? "-created_at"
-          : null
-    )
+  /** Cycle one column: default (newest first) → ascending → descending. */
+  function cycleSort(column: "created_at" | "total_ms") {
+    setSort(nextSort(sort, column))
     setPage(1)
   }
 
@@ -576,7 +544,7 @@ export function RequestLogsPage() {
                 sortLabel={i18n._(msg`Sort by Time`)}
                 className="w-52"
                 sort={sort}
-                onSort={cycleSort}
+                onSort={() => cycleSort("created_at")}
               />
               <TableHead className="w-24">
                 <Trans>Status Code</Trans>
@@ -593,9 +561,14 @@ export function RequestLogsPage() {
               <TableHead>
                 <Trans>Error</Trans>
               </TableHead>
-              <TableHead className="w-32">
-                <Trans>Total duration</Trans>
-              </TableHead>
+              <SortableHead
+                column="total_ms"
+                label={<Trans>Latency</Trans>}
+                sortLabel={i18n._(msg`Sort by Latency`)}
+                className="w-32"
+                sort={sort}
+                onSort={() => cycleSort("total_ms")}
+              />
               <TableHead className="w-40">
                 <Trans>Tokens</Trans>
               </TableHead>

@@ -61,8 +61,6 @@ pub struct McpLogListQuery {
     pub virtual_key_id: Option<HyUuid>,
     /// Keep only logs whose tool name is in the list.
     pub tool_name: Option<Vec<String>>,
-    /// Keep only logs whose tool result `isError` matches.
-    pub tool_is_error: Option<bool>,
     /// Keep only logs considered errored (or successful when false).
     pub error: Option<bool>,
     /// Keep only logs created at or after this time (RFC3339).
@@ -84,6 +82,24 @@ impl McpLogListQuery {
         self.tool_name = self.tool_name.filter(|values| !values.is_empty());
         self
     }
+}
+
+/// One MCP tool call log written by the forwarding gateway.
+#[derive(Debug)]
+pub struct McpLogCreate {
+    pub upstream_mcp_id: HyUuid,
+    pub upstream_mcp_name: String,
+    pub virtual_key_id: HyUuid,
+    pub virtual_key_name: String,
+    pub session_id: Option<String>,
+    pub tool_name: String,
+    pub http_code: Option<i32>,
+    pub jsonrpc_code: Option<i32>,
+    pub tool_is_error: Option<bool>,
+    pub error: Option<String>,
+    pub duration_ms: Option<i32>,
+    pub client_ip: Option<String>,
+    pub user_agent: Option<String>,
 }
 
 #[cfg(test)]

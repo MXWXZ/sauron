@@ -38,6 +38,7 @@ msgstr "该 ID 的模型已存在。"
 
 #: src/pages/router-policy/index.tsx:399
 #: src/pages/upstream-llm/index.tsx:472
+#: src/pages/upstream-mcp/index.tsx:427
 #: src/pages/virtual-keys/index.tsx:407
 msgid "Actions"
 msgstr "操作"
@@ -54,15 +55,19 @@ msgstr "添加「{option}」"
 msgid "Add \"{term}\""
 msgstr "添加“{term}”"
 
-#: src/pages/upstream-llm/pricing-editor.tsx:334
+#: src/pages/upstream-mcp/headers-field.tsx:184
+msgid "Add header"
+msgstr "添加请求头"
+
+#: src/pages/upstream-llm/pricing-editor.tsx:343
 msgid "Add model"
 msgstr "添加模型"
 
-#: src/pages/upstream-llm/pricing-editor.tsx:360
+#: src/pages/upstream-llm/pricing-editor.tsx:374
 msgid "Add models in Basic info before configuring prices."
 msgstr "请先在“基本信息”中添加模型，再配置价格。"
 
-#: src/pages/upstream-llm/pricing-editor.tsx:257
+#: src/pages/upstream-llm/pricing-editor.tsx:266
 msgid "Add period"
 msgstr "添加时间段"
 
@@ -87,14 +92,18 @@ msgstr "始终转换"
 msgid "Always: keep the policy target order and convert unsupported endpoints."
 msgstr "始终转换：保持策略目标顺序，不支持时进行转换。"
 
-#: src/pages/upstream-llm/fields.tsx:467
-#: src/pages/upstream-llm/fields.tsx:470
-#: src/pages/upstream-llm/view-dialog.tsx:241
+#: src/pages/upstream-llm/fields.tsx:419
+#: src/pages/upstream-llm/fields.tsx:422
+#: src/pages/upstream-llm/view-dialog.tsx:246
 msgid "Anthropic Base"
 msgstr "Anthropic Base"
 
-#: src/pages/upstream-llm/fields.tsx:502
-#: src/pages/upstream-llm/view-dialog.tsx:254
+#: src/pages/dashboard/integration-guide.tsx:76
+msgid "Anthropic-compatible"
+msgstr "Anthropic 兼容"
+
+#: src/pages/upstream-llm/fields.tsx:435
+#: src/pages/upstream-llm/view-dialog.tsx:259
 msgid "API Key"
 msgstr "API 密钥"
 
@@ -102,7 +111,8 @@ msgstr "API 密钥"
 msgid "Applied when a daily or monthly limit is reached."
 msgstr "达到每日或每月额度时生效。"
 
-#: src/pages/request-logs/filters.tsx:506
+#: src/pages/request-logs/filters.tsx:509
+#: src/pages/upstream-mcp/tool-select-dialog.tsx:161
 msgid "Apply"
 msgstr "应用"
 
@@ -115,6 +125,11 @@ msgstr "确定要删除路由策略「{0}」吗？此操作不可撤销。"
 #: src/pages/upstream-llm/delete-dialog.tsx:38
 msgid "Are you sure you want to delete the upstream LLM \"{0}\"? This action cannot be undone."
 msgstr "确定要删除上游 LLM「{0}」吗？此操作不可撤销。"
+
+#. placeholder {0}: mcp.name
+#: src/pages/upstream-mcp/delete-dialog.tsx:38
+msgid "Are you sure you want to delete the upstream MCP \"{0}\"? This action cannot be undone."
+msgstr "确定要删除上游 MCP「{0}」吗？此操作不可撤销。"
 
 #. placeholder {0}: vk.name
 #: src/pages/virtual-keys/delete-dialog.tsx:38
@@ -129,7 +144,7 @@ msgstr "已授权"
 msgid "Auto refresh ({seconds}s)"
 msgstr "自动刷新（{seconds} 秒）"
 
-#: src/pages/upstream-llm/model-field.tsx:113
+#: src/pages/upstream-llm/model-field.tsx:103
 msgid "Auto-fetch"
 msgstr "自动获取"
 
@@ -141,13 +156,13 @@ msgstr "留空时自动生成"
 msgid "Back to home"
 msgstr "返回首页"
 
-#: src/pages/request-logs/detail-dialog.tsx:349
-#: src/pages/upstream-llm/fields.tsx:408
-#: src/pages/upstream-llm/view-dialog.tsx:201
+#: src/pages/request-logs/detail-dialog.tsx:280
+#: src/pages/upstream-llm/fields.tsx:363
+#: src/pages/upstream-llm/view-dialog.tsx:206
 msgid "Basic info"
 msgstr "基本信息"
 
-#: src/pages/request-logs/detail-dialog.tsx:160
+#: src/pages/request-logs/detail-dialog.tsx:91
 msgid "Body not captured (request data logging is disabled)."
 msgstr "未捕获请求体（请求数据日志已关闭）。"
 
@@ -159,16 +174,16 @@ msgstr "字节"
 msgid "Cache cleared"
 msgstr "缓存已清理"
 
-#: src/pages/dashboard/index.tsx:172
-#: src/pages/dashboard/index.tsx:606
-#: src/pages/upstream-llm/pricing-editor.tsx:163
-#: src/pages/upstream-llm/pricing-editor.tsx:236
-#: src/pages/upstream-llm/view-dialog.tsx:106
-#: src/pages/upstream-llm/view-dialog.tsx:135
+#: src/pages/dashboard/index.tsx:173
+#: src/pages/dashboard/index.tsx:608
+#: src/pages/upstream-llm/pricing-editor.tsx:172
+#: src/pages/upstream-llm/pricing-editor.tsx:245
+#: src/pages/upstream-llm/view-dialog.tsx:110
+#: src/pages/upstream-llm/view-dialog.tsx:140
 msgid "Cached"
 msgstr "缓存"
 
-#: src/pages/request-logs/detail-dialog.tsx:269
+#: src/pages/request-logs/detail-dialog.tsx:200
 msgid "Cached Tokens"
 msgstr "缓存 Token"
 
@@ -182,6 +197,9 @@ msgstr "缓存 Token"
 #: src/pages/upstream-llm/create-dialog.tsx:100
 #: src/pages/upstream-llm/edit-dialog.tsx:122
 #: src/pages/upstream-llm/test-dialog.tsx:159
+#: src/pages/upstream-mcp/create-dialog.tsx:88
+#: src/pages/upstream-mcp/edit-dialog.tsx:123
+#: src/pages/upstream-mcp/tool-select-dialog.tsx:158
 #: src/pages/virtual-keys/add-policies-dialog.tsx:232
 #: src/pages/virtual-keys/create-dialog.tsx:122
 #: src/pages/virtual-keys/edit-dialog.tsx:131
@@ -204,7 +222,7 @@ msgstr "CEL 表达式有效"
 msgid "Checking CEL expression"
 msgstr "正在检查 CEL 表达式"
 
-#: src/pages/request-logs/filters.tsx:498
+#: src/pages/request-logs/filters.tsx:501
 msgid "Clear"
 msgstr "清除"
 
@@ -222,29 +240,38 @@ msgstr "清除全部模型"
 msgid "Clear cache"
 msgstr "清理缓存"
 
-#: src/components/multi-select-filter.tsx:73
-#: src/pages/request-logs/filters.tsx:447
-#: src/pages/request-logs/filters.tsx:536
+#: src/components/multi-select-filter.tsx:74
+#: src/pages/request-logs/filters.tsx:450
+#: src/pages/request-logs/filters.tsx:539
 msgid "Clear filters"
 msgstr "清除筛选"
 
-#: src/pages/request-logs/detail-dialog.tsx:422
-#: src/pages/request-logs/index.tsx:548
-#: src/pages/request-logs/index.tsx:549
+#: src/pages/mcp-logs/detail-dialog.tsx:123
+#: src/pages/mcp-logs/index.tsx:282
+#: src/pages/mcp-logs/index.tsx:283
+#: src/pages/request-logs/detail-dialog.tsx:353
+#: src/pages/request-logs/index.tsx:516
+#: src/pages/request-logs/index.tsx:517
 msgid "Client IP"
 msgstr "客户端 IP"
 
 #: src/pages/router-policy/index.tsx:488
 #: src/pages/upstream-llm/index.tsx:569
+#: src/pages/upstream-mcp/index.tsx:511
 msgid "Clone"
 msgstr "克隆"
+
+#: src/pages/dashboard/integration-guide.tsx:98
+#: src/pages/upstream-mcp/tool-list-dialog.tsx:100
+msgid "Close"
+msgstr "关闭"
 
 #: src/pages/router-policy/import-schema-button.tsx:272
 #: src/pages/router-policy/import-schema-button.tsx:273
 msgid "Collapse"
 msgstr "收起"
 
-#: src/pages/upstream-llm/fields.tsx:553
+#: src/pages/upstream-llm/fields.tsx:486
 msgid "Consecutive failures allowed before the upstream enters cooldown."
 msgstr "允许的连续失败次数，超过后上游进入冷却。"
 
@@ -275,13 +302,23 @@ msgstr "冷却至 {time}（{zone}）"
 msgid "Copied"
 msgstr "已复制"
 
-#: src/pages/upstream-llm/view-dialog.tsx:265
+#: src/pages/dashboard/integration-guide.tsx:78
+msgid "Copy Anthropic base URL"
+msgstr "复制 Anthropic Base URL"
+
+#: src/pages/upstream-llm/view-dialog.tsx:270
 msgid "Copy API key"
 msgstr "复制 API 密钥"
 
-#: src/pages/request-logs/detail-dialog.tsx:397
+#: src/pages/upstream-mcp/view-dialog.tsx:114
+msgid "Copy header value"
+msgstr "复制请求头值"
+
+#: src/pages/mcp-logs/detail-dialog.tsx:100
+#: src/pages/request-logs/detail-dialog.tsx:328
 #: src/pages/router-policy/view-dialog.tsx:76
-#: src/pages/upstream-llm/view-dialog.tsx:217
+#: src/pages/upstream-llm/view-dialog.tsx:222
+#: src/pages/upstream-mcp/view-dialog.tsx:90
 #: src/pages/virtual-keys/view-dialog.tsx:68
 msgid "Copy ID"
 msgstr "复制 ID"
@@ -291,25 +328,31 @@ msgstr "复制 ID"
 msgid "Copy key"
 msgstr "复制密钥"
 
-#: src/pages/request-logs/detail-dialog.tsx:415
+#: src/pages/dashboard/integration-guide.tsx:83
+msgid "Copy MCP URL"
+msgstr "复制 MCP 地址"
+
+#: src/pages/dashboard/integration-guide.tsx:73
+msgid "Copy OpenAI base URL"
+msgstr "复制 OpenAI Base URL"
+
+#: src/pages/mcp-logs/detail-dialog.tsx:118
+#: src/pages/request-logs/detail-dialog.tsx:346
 msgid "Copy session ID"
 msgstr "复制会话 ID"
 
-#: src/pages/dashboard/index.tsx:295
-#: src/pages/dashboard/index.tsx:398
-#: src/pages/dashboard/index.tsx:616
-#: src/pages/request-logs/detail-dialog.tsx:471
-#: src/pages/request-logs/index.tsx:603
+#: src/pages/dashboard/index.tsx:296
+#: src/pages/dashboard/index.tsx:399
+#: src/pages/dashboard/index.tsx:618
+#: src/pages/request-logs/detail-dialog.tsx:402
+#: src/pages/request-logs/index.tsx:576
 msgid "Cost"
 msgstr "费用"
-
-#: src/pages/upstream-llm/models.ts:71
-msgid "Could not reach the provider. Check the Model URL and network access."
-msgstr "无法连接提供商，请检查模型 URL 和网络访问。"
 
 #: src/components/model-schema/model-schema-dialog.tsx:433
 #: src/pages/router-policy/create-dialog.tsx:87
 #: src/pages/upstream-llm/create-dialog.tsx:104
+#: src/pages/upstream-mcp/create-dialog.tsx:92
 #: src/pages/virtual-keys/create-dialog.tsx:126
 msgid "Create"
 msgstr "创建"
@@ -317,13 +360,15 @@ msgstr "创建"
 #: src/pages/router-policy/index.tsx:392
 #: src/pages/router-policy/view-dialog.tsx:115
 #: src/pages/upstream-llm/index.tsx:465
-#: src/pages/upstream-llm/view-dialog.tsx:329
+#: src/pages/upstream-llm/view-dialog.tsx:334
+#: src/pages/upstream-mcp/index.tsx:420
+#: src/pages/upstream-mcp/view-dialog.tsx:173
 #: src/pages/virtual-keys/index.tsx:400
 #: src/pages/virtual-keys/view-dialog.tsx:114
 msgid "Created At"
 msgstr "创建时间"
 
-#: src/pages/upstream-llm/pricing-editor.tsx:141
+#: src/pages/upstream-llm/pricing-editor.tsx:150
 msgid "Crosses midnight; weekdays refer to the start day."
 msgstr "跨午夜；星期按起始日计算。"
 
@@ -341,7 +386,7 @@ msgstr "每日"
 msgid "Danger zone"
 msgstr "危险操作"
 
-#: src/layouts/nav.ts:24
+#: src/layouts/nav.ts:26
 msgid "Dashboard"
 msgstr "仪表盘"
 
@@ -364,6 +409,9 @@ msgstr "降级优先级"
 #: src/pages/upstream-llm/batch-delete-dialog.tsx:39
 #: src/pages/upstream-llm/delete-dialog.tsx:39
 #: src/pages/upstream-llm/index.tsx:594
+#: src/pages/upstream-mcp/batch-delete-dialog.tsx:39
+#: src/pages/upstream-mcp/delete-dialog.tsx:39
+#: src/pages/upstream-mcp/index.tsx:536
 #: src/pages/virtual-keys/batch-delete-dialog.tsx:39
 #: src/pages/virtual-keys/delete-dialog.tsx:39
 #: src/pages/virtual-keys/index.tsx:507
@@ -372,6 +420,7 @@ msgstr "删除"
 
 #: src/pages/router-policy/index.tsx:329
 #: src/pages/upstream-llm/index.tsx:407
+#: src/pages/upstream-mcp/index.tsx:365
 #: src/pages/virtual-keys/index.tsx:341
 msgid "Delete All ({selectedCount})"
 msgstr "删除全部 ({selectedCount})"
@@ -388,6 +437,10 @@ msgstr "删除选中的路由策略"
 msgid "Delete selected upstream LLMs"
 msgstr "删除选中的上游 LLM"
 
+#: src/pages/upstream-mcp/batch-delete-dialog.tsx:37
+msgid "Delete selected upstream MCPs"
+msgstr "删除选中的上游 MCP"
+
 #: src/pages/virtual-keys/batch-delete-dialog.tsx:37
 msgid "Delete selected virtual keys"
 msgstr "删除选中的虚拟密钥"
@@ -396,12 +449,17 @@ msgstr "删除选中的虚拟密钥"
 msgid "Delete upstream LLM"
 msgstr "删除上游 LLM"
 
+#: src/pages/upstream-mcp/delete-dialog.tsx:37
+msgid "Delete upstream MCP"
+msgstr "删除上游 MCP"
+
 #: src/pages/virtual-keys/delete-dialog.tsx:37
 msgid "Delete virtual key"
 msgstr "删除密钥"
 
 #: src/pages/router-policy/delete-dialog.tsx:27
 #: src/pages/upstream-llm/delete-dialog.tsx:27
+#: src/pages/upstream-mcp/delete-dialog.tsx:27
 #: src/pages/virtual-keys/delete-dialog.tsx:27
 msgid "Deleted"
 msgstr "已删除"
@@ -417,12 +475,18 @@ msgid "Deleting {0} upstream LLMs takes effect immediately."
 msgstr "删除 {0} 个上游 LLM 会立即生效。"
 
 #. placeholder {0}: ids.length
+#: src/pages/upstream-mcp/batch-delete-dialog.tsx:38
+msgid "Deleting {0} upstream MCPs takes effect immediately."
+msgstr "删除 {0} 个上游 MCP 会立即生效。"
+
+#. placeholder {0}: ids.length
 #: src/pages/virtual-keys/batch-delete-dialog.tsx:38
 msgid "Deleting {0} virtual keys takes effect immediately: they stop authenticating and callers using them will be interrupted."
 msgstr "删除 {0} 个虚拟密钥会立即生效：它们将无法通过认证，正在使用它们的调用方会中断。"
 
 #: src/pages/router-policy/index.tsx:576
 #: src/pages/upstream-llm/index.tsx:677
+#: src/pages/upstream-mcp/index.tsx:609
 #: src/pages/virtual-keys/index.tsx:588
 msgid "Disable"
 msgstr "禁用"
@@ -435,14 +499,21 @@ msgstr "禁用路由策略"
 msgid "Disable upstream LLM"
 msgstr "禁用上游 LLM"
 
+#: src/pages/upstream-mcp/index.tsx:605
+msgid "Disable upstream MCP"
+msgstr "禁用上游 MCP"
+
 #: src/pages/virtual-keys/index.tsx:584
 msgid "Disable virtual key"
 msgstr "禁用密钥"
 
 #: src/components/enabled-filter.tsx:22
-#: src/pages/request-logs/filters.tsx:669
+#: src/pages/request-logs/filters.tsx:672
 #: src/pages/router-policy/view-dialog.tsx:112
-#: src/pages/upstream-llm/view-dialog.tsx:326
+#: src/pages/upstream-llm/view-dialog.tsx:331
+#: src/pages/upstream-mcp/tool-badge-cell.tsx:74
+#: src/pages/upstream-mcp/tool-list-dialog.tsx:84
+#: src/pages/upstream-mcp/view-dialog.tsx:170
 #: src/pages/virtual-keys/add-policies-dialog.tsx:211
 #: src/pages/virtual-keys/policies-dialog.tsx:323
 #: src/pages/virtual-keys/view-dialog.tsx:83
@@ -457,11 +528,13 @@ msgstr "禁用「{0}」会立即生效：该密钥将无法通过认证，正在
 #. placeholder {0}: disableTarget.name
 #: src/pages/router-policy/index.tsx:574
 #: src/pages/upstream-llm/index.tsx:675
+#: src/pages/upstream-mcp/index.tsx:607
 msgid "Disabling \"{0}\" takes effect immediately."
 msgstr "禁用「{0}」会立即生效。"
 
 #: src/pages/router-policy/index.tsx:498
 #: src/pages/upstream-llm/index.tsx:579
+#: src/pages/upstream-mcp/index.tsx:521
 #: src/pages/virtual-keys/index.tsx:492
 msgid "Edit"
 msgstr "编辑"
@@ -479,6 +552,7 @@ msgid "Edit router policy"
 msgstr "编辑路由策略"
 
 #: src/pages/router-policy/option-picker-dialog.tsx:94
+#: src/pages/upstream-mcp/tools-field.tsx:136
 msgid "Edit selection"
 msgstr "编辑选择"
 
@@ -486,22 +560,31 @@ msgstr "编辑选择"
 msgid "Edit upstream LLM"
 msgstr "编辑上游 LLM"
 
+#: src/pages/upstream-mcp/edit-dialog.tsx:62
+msgid "Edit upstream MCP"
+msgstr "编辑上游 MCP"
+
 #: src/pages/virtual-keys/edit-dialog.tsx:101
 msgid "Edit virtual key"
 msgstr "编辑密钥"
 
 #: src/components/enabled-filter.tsx:19
 #: src/components/enabled-filter.tsx:22
-#: src/pages/request-logs/filters.tsx:645
-#: src/pages/request-logs/filters.tsx:669
+#: src/pages/request-logs/filters.tsx:648
+#: src/pages/request-logs/filters.tsx:672
 #: src/pages/router-policy/index.tsx:388
 #: src/pages/router-policy/index.tsx:472
 #: src/pages/router-policy/view-dialog.tsx:110
 #: src/pages/router-policy/view-dialog.tsx:112
 #: src/pages/upstream-llm/index.tsx:461
 #: src/pages/upstream-llm/index.tsx:553
-#: src/pages/upstream-llm/view-dialog.tsx:324
-#: src/pages/upstream-llm/view-dialog.tsx:326
+#: src/pages/upstream-llm/view-dialog.tsx:329
+#: src/pages/upstream-llm/view-dialog.tsx:331
+#: src/pages/upstream-mcp/index.tsx:416
+#: src/pages/upstream-mcp/index.tsx:495
+#: src/pages/upstream-mcp/tool-list-dialog.tsx:84
+#: src/pages/upstream-mcp/view-dialog.tsx:168
+#: src/pages/upstream-mcp/view-dialog.tsx:170
 #: src/pages/virtual-keys/add-policies-dialog.tsx:187
 #: src/pages/virtual-keys/add-policies-dialog.tsx:211
 #: src/pages/virtual-keys/index.tsx:396
@@ -513,19 +596,24 @@ msgstr "编辑密钥"
 msgid "Enabled"
 msgstr "启用"
 
-#: src/pages/request-logs/filters.tsx:492
-#: src/pages/upstream-llm/pricing-editor.tsx:126
+#: src/pages/upstream-mcp/tool-list-dialog.tsx:53
+#: src/pages/upstream-mcp/tool-select-dialog.tsx:84
+msgid "Enabled {enabledCount} · Disabled {disabledCount}"
+msgstr "已启用 {enabledCount} · 已禁用 {disabledCount}"
+
+#: src/pages/request-logs/filters.tsx:495
+#: src/pages/upstream-llm/pricing-editor.tsx:135
 msgid "End"
 msgstr "结束"
 
-#: src/pages/request-logs/index.tsx:588
+#: src/pages/request-logs/index.tsx:556
 #: src/pages/upstream-llm/index.tsx:387
 msgid "Endpoint"
 msgstr "端点"
 
-#: src/pages/upstream-llm/fields.tsx:328
-#: src/pages/upstream-llm/fields.tsx:334
-#: src/pages/upstream-llm/view-dialog.tsx:221
+#: src/pages/upstream-llm/fields.tsx:281
+#: src/pages/upstream-llm/fields.tsx:287
+#: src/pages/upstream-llm/view-dialog.tsx:226
 msgid "Endpoints"
 msgstr "端点"
 
@@ -574,15 +662,20 @@ msgstr "请输入不小于 {MIN_SESSION_TTL} 的整数秒数。"
 msgid "Enter a whole number of at least {MIN_TOKEN_TTL} seconds."
 msgstr "请输入不小于 {MIN_TOKEN_TTL} 的整数秒数。"
 
-#: src/pages/request-logs/detail-dialog.tsx:503
-#: src/pages/request-logs/index.tsx:425
-#: src/pages/request-logs/index.tsx:473
-#: src/pages/request-logs/index.tsx:594
+#: src/pages/mcp-logs/badges.tsx:13
+#: src/pages/mcp-logs/detail-dialog.tsx:151
+#: src/pages/mcp-logs/index.tsx:200
+#: src/pages/mcp-logs/index.tsx:236
+#: src/pages/mcp-logs/index.tsx:325
+#: src/pages/request-logs/detail-dialog.tsx:434
+#: src/pages/request-logs/index.tsx:399
+#: src/pages/request-logs/index.tsx:441
+#: src/pages/request-logs/index.tsx:562
 msgid "Error"
 msgstr "错误"
 
-#: src/pages/upstream-llm/pricing-editor.tsx:89
-#: src/pages/upstream-llm/view-dialog.tsx:119
+#: src/pages/upstream-llm/pricing-editor.tsx:98
+#: src/pages/upstream-llm/view-dialog.tsx:122
 msgid "Every day"
 msgstr "每天"
 
@@ -595,19 +688,31 @@ msgstr "展开"
 msgid "Failed {failureCount} times in a row"
 msgstr "连续失败 {failureCount} 次"
 
-#: src/pages/upstream-llm/model-field.tsx:73
+#: src/pages/upstream-llm/model-field.tsx:69
 msgid "Failed to fetch models"
 msgstr "获取模型失败"
 
-#: src/pages/request-logs/filters.tsx:626
+#: src/pages/upstream-mcp/tools-field.tsx:86
+msgid "Failed to fetch tools"
+msgstr "获取工具失败"
+
+#: src/pages/request-logs/filters.tsx:629
 msgid "Failed to load"
 msgstr "加载失败"
 
-#: src/pages/request-logs/detail-dialog.tsx:340
+#: src/pages/mcp-logs/detail-dialog.tsx:64
+msgid "Failed to load MCP log."
+msgstr "加载 MCP 日志失败。"
+
+#: src/pages/mcp-logs/index.tsx:344
+msgid "Failed to load MCP logs."
+msgstr "加载 MCP 日志失败。"
+
+#: src/pages/request-logs/detail-dialog.tsx:271
 msgid "Failed to load request log."
 msgstr "加载请求日志失败。"
 
-#: src/pages/request-logs/index.tsx:615
+#: src/pages/request-logs/index.tsx:588
 msgid "Failed to load request logs."
 msgstr "加载请求日志失败。"
 
@@ -626,9 +731,25 @@ msgstr "加载设置失败。"
 msgid "Failed to load upstream LLMs."
 msgstr "加载上游 LLM 失败。"
 
+#: src/pages/upstream-mcp/index.tsx:438
+msgid "Failed to load upstream MCPs."
+msgstr "加载上游 MCP 失败。"
+
 #: src/pages/virtual-keys/index.tsx:418
 msgid "Failed to load virtual keys."
 msgstr "加载虚拟密钥失败。"
+
+#: src/pages/upstream-mcp/tools-field.tsx:155
+msgid "Fetch tools"
+msgstr "获取工具"
+
+#: src/pages/upstream-mcp/tools-field.tsx:128
+msgid "Fetch tools to load the list."
+msgstr "请先获取工具列表。"
+
+#: src/pages/upstream-mcp/tools-field.tsx:106
+msgid "Fetched from the MCP server. Disabled tools stay hidden and cannot be called."
+msgstr "从 MCP 服务器获取。已禁用的工具不会暴露，也无法调用。"
 
 #: src/pages/router-policy/quick-add.tsx:638
 #: src/pages/router-policy/quick-add.tsx:799
@@ -651,7 +772,24 @@ msgstr "GiB"
 msgid "Header key"
 msgstr "请求头名称"
 
-#: src/pages/upstream-llm/fields.tsx:515
+#: src/pages/upstream-mcp/headers-field.tsx:157
+msgid "Header name"
+msgstr "请求头名称"
+
+#: src/pages/upstream-mcp/headers-field.tsx:189
+msgid "Header names must be unique and non-empty."
+msgstr "请求头名称必须唯一且非空。"
+
+#: src/pages/upstream-mcp/headers-field.tsx:109
+msgid "Header value"
+msgstr "请求头值"
+
+#: src/pages/upstream-mcp/headers-field.tsx:142
+#: src/pages/upstream-mcp/view-dialog.tsx:97
+msgid "Headers"
+msgstr "请求头"
+
+#: src/pages/upstream-llm/fields.tsx:448
 msgid "Hide API key"
 msgstr "隐藏 API 密钥"
 
@@ -662,6 +800,10 @@ msgstr "隐藏密钥"
 #: src/pages/login/login-form.tsx:112
 msgid "Hide password"
 msgstr "隐藏密码"
+
+#: src/pages/upstream-mcp/headers-field.tsx:116
+msgid "Hide value"
+msgstr "隐藏值"
 
 #: src/components/time-picker.tsx:132
 msgid "Hour"
@@ -684,16 +826,21 @@ msgid "How many compiled CEL programs are kept in the cache."
 msgstr "缓存中保留的已编译 CEL 程序数量。"
 
 #: src/components/model-schema/model-schema-dialog.tsx:320
-#: src/pages/request-logs/detail-dialog.tsx:392
+#: src/pages/mcp-logs/detail-dialog.tsx:95
+#: src/pages/request-logs/detail-dialog.tsx:323
 #: src/pages/router-policy/view-dialog.tsx:71
-#: src/pages/upstream-llm/view-dialog.tsx:212
+#: src/pages/upstream-llm/view-dialog.tsx:217
+#: src/pages/upstream-mcp/view-dialog.tsx:85
 #: src/pages/virtual-keys/view-dialog.tsx:65
 msgid "ID"
 msgstr "ID"
 
-#: src/pages/upstream-llm/fields.tsx:526
-#: src/pages/upstream-llm/fields.tsx:527
-#: src/pages/upstream-llm/view-dialog.tsx:273
+#: src/pages/upstream-llm/fields.tsx:459
+#: src/pages/upstream-llm/fields.tsx:460
+#: src/pages/upstream-llm/view-dialog.tsx:278
+#: src/pages/upstream-mcp/fields.tsx:226
+#: src/pages/upstream-mcp/fields.tsx:227
+#: src/pages/upstream-mcp/view-dialog.tsx:151
 msgid "Idle timeout"
 msgstr "空闲超时"
 
@@ -706,22 +853,27 @@ msgstr "导入"
 msgid "Import model schema"
 msgstr "导入模型 schema"
 
-#: src/pages/dashboard/index.tsx:169
-#: src/pages/dashboard/index.tsx:604
-#: src/pages/upstream-llm/pricing-editor.tsx:149
-#: src/pages/upstream-llm/pricing-editor.tsx:220
-#: src/pages/upstream-llm/view-dialog.tsx:104
-#: src/pages/upstream-llm/view-dialog.tsx:127
+#: src/pages/dashboard/index.tsx:170
+#: src/pages/dashboard/index.tsx:606
+#: src/pages/upstream-llm/pricing-editor.tsx:158
+#: src/pages/upstream-llm/pricing-editor.tsx:229
+#: src/pages/upstream-llm/view-dialog.tsx:108
+#: src/pages/upstream-llm/view-dialog.tsx:132
 msgid "Input"
 msgstr "输入"
 
-#: src/pages/request-logs/detail-dialog.tsx:263
+#: src/pages/request-logs/detail-dialog.tsx:194
 msgid "Input Tokens"
 msgstr "输入 Token"
 
 #: src/pages/router-policy/quick-add.tsx:562
 msgid "Insert"
 msgstr "插入"
+
+#: src/pages/dashboard/integration-guide.tsx:54
+#: src/pages/dashboard/integration-guide.tsx:60
+msgid "Integration guide"
+msgstr "接入指导"
 
 #: src/components/model-schema/model-schema-dialog.tsx:250
 msgid "Invalid JSON."
@@ -753,15 +905,21 @@ msgstr "密钥"
 msgid "KiB"
 msgstr "KiB"
 
-#: src/pages/dashboard/index.tsx:545
-#: src/pages/request-logs/filters.tsx:424
+#: src/pages/dashboard/index.tsx:546
+#: src/pages/request-logs/filters.tsx:427
 msgid "Last 1 hour"
 msgstr "最近 1 小时"
 
-#: src/pages/dashboard/index.tsx:546
-#: src/pages/request-logs/filters.tsx:425
+#: src/pages/dashboard/index.tsx:547
+#: src/pages/request-logs/filters.tsx:428
 msgid "Last 12 hours"
 msgstr "最近 12 小时"
+
+#: src/pages/mcp-logs/detail-dialog.tsx:143
+#: src/pages/mcp-logs/index.tsx:329
+#: src/pages/request-logs/index.tsx:566
+msgid "Latency"
+msgstr "延迟"
 
 #: src/components/quota-fields.tsx:16
 msgid "Leave a limit empty to leave that period unlimited. Limits are in {currency}."
@@ -772,12 +930,14 @@ msgstr "留空表示该周期不限。额度单位为 {currency}。"
 msgid "Limit"
 msgstr "额度"
 
+#: src/pages/mcp-logs/index.tsx:340
 #: src/pages/request-logs/filters.tsx:143
-#: src/pages/request-logs/filters.tsx:622
-#: src/pages/request-logs/index.tsx:611
+#: src/pages/request-logs/filters.tsx:625
+#: src/pages/request-logs/index.tsx:584
 #: src/pages/router-policy/import-schema-button.tsx:234
 #: src/pages/router-policy/index.tsx:406
 #: src/pages/upstream-llm/index.tsx:479
+#: src/pages/upstream-mcp/index.tsx:434
 #: src/pages/virtual-keys/add-policies-dialog.tsx:154
 #: src/pages/virtual-keys/index.tsx:414
 #: src/pages/virtual-keys/policies-dialog.tsx:266
@@ -796,7 +956,7 @@ msgstr "登录"
 msgid "Login token TTL"
 msgstr "登录令牌有效期"
 
-#: src/pages/request-logs/detail-dialog.tsx:477
+#: src/pages/request-logs/detail-dialog.tsx:408
 msgid "Losses"
 msgstr "损失"
 
@@ -804,15 +964,15 @@ msgstr "损失"
 msgid "Lower values have a higher priority."
 msgstr "值越小优先级越高。"
 
-#: src/pages/upstream-llm/fields.tsx:574
-#: src/pages/upstream-llm/fields.tsx:575
-#: src/pages/upstream-llm/view-dialog.tsx:301
+#: src/pages/upstream-llm/fields.tsx:507
+#: src/pages/upstream-llm/fields.tsx:508
+#: src/pages/upstream-llm/view-dialog.tsx:306
 msgid "Max concurrency"
 msgstr "最大并发"
 
-#: src/pages/upstream-llm/fields.tsx:565
-#: src/pages/upstream-llm/fields.tsx:566
-#: src/pages/upstream-llm/view-dialog.tsx:294
+#: src/pages/upstream-llm/fields.tsx:498
+#: src/pages/upstream-llm/fields.tsx:499
+#: src/pages/upstream-llm/view-dialog.tsx:299
 msgid "Max cooldown"
 msgstr "最大冷却时间"
 
@@ -820,21 +980,34 @@ msgstr "最大冷却时间"
 msgid "Max Output Tokens"
 msgstr "最大输出 Token 数"
 
-#: src/pages/upstream-llm/fields.tsx:550
-#: src/pages/upstream-llm/fields.tsx:551
-#: src/pages/upstream-llm/view-dialog.tsx:287
+#: src/pages/upstream-llm/fields.tsx:483
+#: src/pages/upstream-llm/fields.tsx:484
+#: src/pages/upstream-llm/view-dialog.tsx:292
 msgid "Max retries"
 msgstr "最大重试次数"
 
-#: src/pages/upstream-llm/fields.tsx:577
+#: src/pages/upstream-llm/fields.tsx:510
 msgid "Maximum concurrent requests; 0 means unlimited."
 msgstr "最大并发请求数；0 表示不限制。"
 
-#: src/pages/upstream-llm/fields.tsx:529
+#: src/pages/upstream-llm/fields.tsx:462
+#: src/pages/upstream-mcp/fields.tsx:229
 msgid "Maximum time to wait for new data before closing the request."
 msgstr "单次请求无新数据时，等待关闭的最大时长。"
 
-#: src/pages/dashboard/index.tsx:437
+#: src/pages/dashboard/integration-guide.tsx:81
+msgid "MCP"
+msgstr "MCP"
+
+#: src/pages/mcp-logs/detail-dialog.tsx:55
+msgid "MCP log"
+msgstr "MCP 日志"
+
+#: src/layouts/nav.ts:36
+msgid "MCP Logs"
+msgstr "MCP 日志"
+
+#: src/pages/dashboard/index.tsx:438
 msgid "Metric"
 msgstr "指标"
 
@@ -851,15 +1024,15 @@ msgid "minutes"
 msgstr "分钟"
 
 #: src/components/model-schema/model-schema-field.tsx:74
-#: src/pages/request-logs/detail-dialog.tsx:437
-#: src/pages/request-logs/index.tsx:505
-#: src/pages/request-logs/index.tsx:591
+#: src/pages/request-logs/detail-dialog.tsx:368
+#: src/pages/request-logs/index.tsx:473
+#: src/pages/request-logs/index.tsx:559
 #: src/pages/router-policy/index.tsx:382
 #: src/pages/router-policy/model-hint.tsx:12
 #: src/pages/router-policy/view-dialog.tsx:83
 #: src/pages/upstream-llm/index.tsx:452
 #: src/pages/upstream-llm/test-dialog.tsx:85
-#: src/pages/upstream-llm/view-dialog.tsx:312
+#: src/pages/upstream-llm/view-dialog.tsx:317
 #: src/pages/virtual-keys/policies-dialog.tsx:248
 msgid "Model"
 msgstr "模型"
@@ -877,11 +1050,6 @@ msgstr "未找到模型"
 msgid "Model schema imported"
 msgstr "已导入模型 schema"
 
-#: src/pages/upstream-llm/fields.tsx:488
-#: src/pages/upstream-llm/fields.tsx:491
-msgid "Model URL"
-msgstr "模型 URL"
-
 #: src/components/quota-fields.tsx:84
 #: src/components/quota-fields.tsx:87
 #: src/components/quota-usage.tsx:93
@@ -893,22 +1061,25 @@ msgstr "每月"
 msgid "More not shown"
 msgstr "更多未显示"
 
-#: src/pages/upstream-llm/pricing-editor.tsx:101
+#: src/pages/upstream-llm/pricing-editor.tsx:110
 msgid "Move period down"
 msgstr "下移时间段"
 
-#: src/pages/upstream-llm/pricing-editor.tsx:95
+#: src/pages/upstream-llm/pricing-editor.tsx:104
 msgid "Move period up"
 msgstr "上移时间段"
 
 #: src/components/model-schema/model-schema-dialog.tsx:339
-#: src/pages/dashboard/index.tsx:276
+#: src/pages/dashboard/index.tsx:277
 #: src/pages/router-policy/fields.tsx:314
 #: src/pages/router-policy/index.tsx:368
 #: src/pages/router-policy/view-dialog.tsx:79
-#: src/pages/upstream-llm/fields.tsx:431
+#: src/pages/upstream-llm/fields.tsx:386
 #: src/pages/upstream-llm/index.tsx:446
-#: src/pages/upstream-llm/view-dialog.tsx:220
+#: src/pages/upstream-llm/view-dialog.tsx:225
+#: src/pages/upstream-mcp/fields.tsx:179
+#: src/pages/upstream-mcp/index.tsx:404
+#: src/pages/upstream-mcp/view-dialog.tsx:93
 #: src/pages/virtual-keys/create-dialog.tsx:88
 #: src/pages/virtual-keys/edit-dialog.tsx:107
 #: src/pages/virtual-keys/index.tsx:379
@@ -939,6 +1110,7 @@ msgstr "不转换：只匹配原生提供请求端点的上游。"
 
 #: src/pages/router-policy/index.tsx:345
 #: src/pages/upstream-llm/index.tsx:423
+#: src/pages/upstream-mcp/index.tsx:381
 #: src/pages/virtual-keys/index.tsx:356
 msgid "New"
 msgstr "新建"
@@ -956,6 +1128,10 @@ msgstr "新建路由策略"
 msgid "New upstream LLM"
 msgstr "新建上游 LLM"
 
+#: src/pages/upstream-mcp/create-dialog.tsx:79
+msgid "New upstream MCP"
+msgstr "新建上游 MCP"
+
 #: src/pages/virtual-keys/create-dialog.tsx:82
 msgid "New virtual key"
 msgstr "新建虚拟密钥"
@@ -964,19 +1140,26 @@ msgstr "新建虚拟密钥"
 msgid "Next"
 msgstr "下一页"
 
-#: src/pages/dashboard/index.tsx:325
-#: src/pages/request-logs/detail-dialog.tsx:518
-#: src/pages/request-logs/filters.tsx:637
-#: src/pages/request-logs/index.tsx:626
+#: src/pages/dashboard/index.tsx:326
+#: src/pages/mcp-logs/index.tsx:355
+#: src/pages/request-logs/detail-dialog.tsx:449
+#: src/pages/request-logs/filters.tsx:640
+#: src/pages/request-logs/index.tsx:599
 #: src/pages/router-policy/index.tsx:421
 #: src/pages/upstream-llm/index.tsx:494
+#: src/pages/upstream-mcp/index.tsx:449
 #: src/pages/virtual-keys/index.tsx:429
 msgid "No data"
 msgstr "暂无数据"
 
-#: src/pages/request-logs/index.tsx:428
+#: src/pages/mcp-logs/index.tsx:203
+#: src/pages/request-logs/index.tsx:402
 msgid "No error"
 msgstr "无错误"
+
+#: src/pages/upstream-mcp/headers-field.tsx:146
+msgid "No headers."
+msgstr "无请求头。"
 
 #: src/components/quota-usage.tsx:58
 msgid "No limit"
@@ -992,7 +1175,7 @@ msgstr "无匹配项"
 msgid "No models"
 msgstr "暂无模型"
 
-#: src/pages/upstream-llm/model-field.tsx:103
+#: src/pages/upstream-llm/model-field.tsx:93
 msgid "No models fetched yet"
 msgstr "尚未获取模型"
 
@@ -1000,11 +1183,11 @@ msgstr "尚未获取模型"
 msgid "No models found"
 msgstr "未找到模型"
 
-#: src/pages/upstream-llm/pricing-editor.tsx:365
+#: src/pages/upstream-llm/pricing-editor.tsx:379
 msgid "No pricing configured; all models are billed at 0."
 msgstr "未配置价格；所有模型按 0 计费。"
 
-#: src/pages/upstream-llm/view-dialog.tsx:84
+#: src/pages/upstream-llm/view-dialog.tsx:88
 msgid "No pricing configured."
 msgstr "未配置价格。"
 
@@ -1016,15 +1199,26 @@ msgstr "暂无已授权的路由策略。"
 msgid "No router policies found"
 msgstr "未找到路由策略"
 
-#: src/pages/upstream-llm/pricing-editor.tsx:262
+#: src/pages/upstream-llm/pricing-editor.tsx:271
 msgid "No time periods; the base prices apply all day."
 msgstr "没有时间段；全天使用基础价格。"
+
+#: src/pages/upstream-mcp/tool-badge-cell.tsx:48
+#: src/pages/upstream-mcp/tool-list-dialog.tsx:59
+#: src/pages/upstream-mcp/tools-field.tsx:126
+#: src/pages/upstream-mcp/view-dialog.tsx:130
+msgid "No tools"
+msgstr "无工具"
+
+#: src/pages/upstream-mcp/tool-select-dialog.tsx:103
+msgid "No tools found"
+msgstr "未找到工具"
 
 #: src/pages/router-policy/import-schema-button.tsx:249
 msgid "No upstream LLMs found"
 msgstr "未找到 upstream LLM"
 
-#: src/pages/request-logs/detail-dialog.tsx:379
+#: src/pages/request-logs/detail-dialog.tsx:310
 msgid "Non-streaming"
 msgstr "非流式"
 
@@ -1032,13 +1226,10 @@ msgstr "非流式"
 msgid "Normal"
 msgstr "正常"
 
-#: src/pages/upstream-llm/fields.tsx:492
-msgid "Not saved; only used for Auto-fetch."
-msgstr "不会被保存，仅用于自动获取模型。"
-
-#: src/pages/upstream-llm/view-dialog.tsx:232
-#: src/pages/upstream-llm/view-dialog.tsx:245
-#: src/pages/upstream-llm/view-dialog.tsx:258
+#: src/pages/upstream-llm/view-dialog.tsx:237
+#: src/pages/upstream-llm/view-dialog.tsx:250
+#: src/pages/upstream-llm/view-dialog.tsx:263
+#: src/pages/upstream-mcp/view-dialog.tsx:101
 msgid "Not set"
 msgstr "未设置"
 
@@ -1046,27 +1237,31 @@ msgstr "未设置"
 msgid "Only affects the value returned by the /models endpoint."
 msgstr "只影响/models接口取值"
 
-#: src/pages/upstream-llm/fields.tsx:446
-#: src/pages/upstream-llm/fields.tsx:449
-#: src/pages/upstream-llm/view-dialog.tsx:228
+#: src/pages/upstream-llm/fields.tsx:401
+#: src/pages/upstream-llm/fields.tsx:404
+#: src/pages/upstream-llm/view-dialog.tsx:233
 msgid "OpenAI Base"
 msgstr "OpenAI Base"
+
+#: src/pages/dashboard/integration-guide.tsx:71
+msgid "OpenAI-compatible"
+msgstr "OpenAI 兼容"
 
 #: src/pages/router-policy/quick-add.tsx:526
 msgid "Operator"
 msgstr "操作符"
 
-#: src/pages/dashboard/index.tsx:175
-#: src/pages/dashboard/index.tsx:608
-#: src/pages/request-logs/detail-dialog.tsx:242
-#: src/pages/upstream-llm/pricing-editor.tsx:156
-#: src/pages/upstream-llm/pricing-editor.tsx:228
-#: src/pages/upstream-llm/view-dialog.tsx:105
-#: src/pages/upstream-llm/view-dialog.tsx:131
+#: src/pages/dashboard/index.tsx:176
+#: src/pages/dashboard/index.tsx:610
+#: src/pages/request-logs/detail-dialog.tsx:173
+#: src/pages/upstream-llm/pricing-editor.tsx:165
+#: src/pages/upstream-llm/pricing-editor.tsx:237
+#: src/pages/upstream-llm/view-dialog.tsx:109
+#: src/pages/upstream-llm/view-dialog.tsx:136
 msgid "Output"
 msgstr "输出"
 
-#: src/pages/request-logs/detail-dialog.tsx:275
+#: src/pages/request-logs/detail-dialog.tsx:206
 msgid "Output Tokens"
 msgstr "输出 Token"
 
@@ -1076,7 +1271,7 @@ msgstr "输出 Token"
 msgid "Over limit"
 msgstr "超限处理"
 
-#: src/pages/upstream-llm/pricing-editor.tsx:144
+#: src/pages/upstream-llm/pricing-editor.tsx:153
 msgid "Overrides"
 msgstr "覆盖价"
 
@@ -1092,11 +1287,11 @@ msgstr "页码"
 msgid "Parameter settings"
 msgstr "参数设置"
 
-#: src/pages/request-logs/detail-dialog.tsx:352
+#: src/pages/request-logs/detail-dialog.tsx:283
 msgid "Parameters"
 msgstr "参数"
 
-#: src/pages/request-logs/detail-dialog.tsx:236
+#: src/pages/request-logs/detail-dialog.tsx:167
 msgid "Parse"
 msgstr "解析"
 
@@ -1116,6 +1311,10 @@ msgstr "每页"
 msgid "Pick a time"
 msgstr "选择时间"
 
+#: src/pages/dashboard/integration-guide.tsx:63
+msgid "Point OpenAI- or Anthropic-compatible clients at the base URLs below."
+msgstr "将 OpenAI 或 Anthropic 兼容客户端指向以下 Base URL。"
+
 #: src/pages/router-policy/policy-label.tsx:13
 #: src/pages/router-policy/policy-label.tsx:14
 #: src/pages/router-policy/view-dialog.tsx:98
@@ -1126,27 +1325,28 @@ msgstr "策略"
 msgid "Previous"
 msgstr "上一页"
 
-#: src/pages/upstream-llm/pricing-editor.tsx:215
+#: src/pages/upstream-llm/pricing-editor.tsx:224
 msgid "Prices"
 msgstr "价格"
 
-#: src/pages/upstream-llm/pricing-editor.tsx:316
+#: src/pages/upstream-llm/pricing-editor.tsx:325
 msgid "Prices are in {currency} per 1M tokens. Unpriced models are billed at 0."
 msgstr "价格单位为 {currency}/1M tokens；未定价模型按 0 计费。"
 
-#: src/pages/upstream-llm/view-dialog.tsx:91
+#: src/pages/upstream-llm/view-dialog.tsx:95
 msgid "Prices are per 1M tokens."
 msgstr "价格单位为每 1M tokens。"
 
-#: src/pages/upstream-llm/fields.tsx:411
-#: src/pages/upstream-llm/view-dialog.tsx:204
+#: src/pages/upstream-llm/fields.tsx:366
+#: src/pages/upstream-llm/view-dialog.tsx:209
 msgid "Pricing"
 msgstr "定价"
 
 #: src/components/priority-field.tsx:29
 #: src/components/priority-field.tsx:33
-#: src/pages/request-logs/index.tsx:671
-#: src/pages/request-logs/index.tsx:719
+#: src/pages/mcp-logs/index.tsx:413
+#: src/pages/request-logs/index.tsx:644
+#: src/pages/request-logs/index.tsx:692
 #: src/pages/router-policy/index.tsx:372
 #: src/pages/router-policy/view-dialog.tsx:80
 #: src/pages/virtual-keys/add-policies-dialog.tsx:184
@@ -1161,22 +1361,22 @@ msgstr "优先级"
 msgid "Protocol converted"
 msgstr "协议已转换"
 
-#: src/pages/request-logs/index.tsx:694
+#: src/pages/request-logs/index.tsx:667
 #: src/pages/upstream-llm/index.tsx:449
 msgid "Provider"
 msgstr "提供商"
 
-#: src/pages/request-logs/detail-dialog.tsx:237
+#: src/pages/request-logs/detail-dialog.tsx:168
 msgid "Queue"
 msgstr "排队"
 
-#: src/pages/dashboard/index.tsx:124
-#: src/pages/dashboard/index.tsx:380
+#: src/pages/dashboard/index.tsx:125
+#: src/pages/dashboard/index.tsx:381
 msgid "Queue time"
 msgstr "排队时间"
 
-#: src/pages/upstream-llm/fields.tsx:420
-#: src/pages/upstream-llm/view-dialog.tsx:207
+#: src/pages/upstream-llm/fields.tsx:375
+#: src/pages/upstream-llm/view-dialog.tsx:212
 #: src/pages/virtual-keys/index.tsx:393
 #: src/pages/virtual-keys/view-dialog.tsx:86
 msgid "Quota"
@@ -1201,6 +1401,7 @@ msgstr "原因"
 #: src/components/auto-refresh.tsx:39
 #: src/pages/router-policy/index.tsx:334
 #: src/pages/upstream-llm/index.tsx:412
+#: src/pages/upstream-mcp/index.tsx:370
 #: src/pages/virtual-keys/index.tsx:346
 msgid "Refresh"
 msgstr "刷新"
@@ -1241,15 +1442,19 @@ msgstr "移除 {model}"
 msgid "Remove endpoint"
 msgstr "移除端点"
 
-#: src/components/multi-select-filter.tsx:59
+#: src/components/multi-select-filter.tsx:60
 msgid "Remove filter"
 msgstr "移除筛选"
 
-#: src/pages/upstream-llm/pricing-editor.tsx:210
+#: src/pages/upstream-mcp/headers-field.tsx:169
+msgid "Remove header"
+msgstr "删除请求头"
+
+#: src/pages/upstream-llm/pricing-editor.tsx:219
 msgid "Remove model pricing"
 msgstr "移除模型定价"
 
-#: src/pages/upstream-llm/pricing-editor.tsx:107
+#: src/pages/upstream-llm/pricing-editor.tsx:116
 msgid "Remove period"
 msgstr "移除时间段"
 
@@ -1261,11 +1466,16 @@ msgstr "移除路由策略"
 msgid "Remove selected router policies"
 msgstr "移除所选路由策略"
 
-#: src/pages/request-logs/detail-dialog.tsx:390
+#: src/pages/dashboard/integration-guide.tsx:85
+msgid "Replace the placeholder with the upstream MCP name."
+msgstr "将占位符替换为上游 MCP 名称。"
+
+#: src/pages/mcp-logs/detail-dialog.tsx:93
+#: src/pages/request-logs/detail-dialog.tsx:321
 msgid "Request"
 msgstr "请求"
 
-#: src/pages/request-logs/detail-dialog.tsx:314
+#: src/pages/request-logs/detail-dialog.tsx:245
 msgid "Request body"
 msgstr "请求体"
 
@@ -1273,8 +1483,8 @@ msgstr "请求体"
 msgid "Request data buffer"
 msgstr "请求数据缓冲"
 
-#: src/pages/request-logs/detail-dialog.tsx:443
-#: src/pages/request-logs/index.tsx:481
+#: src/pages/request-logs/detail-dialog.tsx:374
+#: src/pages/request-logs/index.tsx:449
 msgid "Request Endpoint"
 msgstr "请求端点"
 
@@ -1284,11 +1494,10 @@ msgid "Request failed"
 msgstr "请求失败"
 
 #: src/lib/api.ts:145
-#: src/pages/upstream-llm/models.ts:83
 msgid "Request failed with status {status}"
 msgstr "请求失败，状态码 {status}"
 
-#: src/pages/request-logs/detail-dialog.tsx:331
+#: src/pages/request-logs/detail-dialog.tsx:262
 msgid "Request log"
 msgstr "请求日志"
 
@@ -1296,17 +1505,17 @@ msgstr "请求日志"
 msgid "Request log records are buffered and written to the database once this size is reached."
 msgstr "请求日志的记录缓冲，达到此大小才写入数据库。"
 
-#: src/layouts/nav.ts:29
+#: src/layouts/nav.ts:31
 msgid "Request Logs"
 msgstr "请求日志"
 
-#: src/pages/upstream-llm/fields.tsx:580
+#: src/pages/upstream-llm/fields.tsx:513
 msgid "requests"
 msgstr "请求"
 
-#: src/pages/dashboard/index.tsx:278
-#: src/pages/dashboard/index.tsx:362
-#: src/pages/dashboard/index.tsx:581
+#: src/pages/dashboard/index.tsx:279
+#: src/pages/dashboard/index.tsx:363
+#: src/pages/dashboard/index.tsx:583
 msgid "Requests"
 msgstr "请求数"
 
@@ -1321,7 +1530,8 @@ msgstr "重置"
 msgid "Reset day"
 msgstr "重置日"
 
-#: src/pages/request-logs/index.tsx:555
+#: src/pages/mcp-logs/index.tsx:289
+#: src/pages/request-logs/index.tsx:523
 msgid "Reset filters"
 msgstr "重置筛选"
 
@@ -1346,17 +1556,20 @@ msgstr "重置用量"
 msgid "Resets"
 msgstr "重置时间"
 
-#: src/pages/request-logs/detail-dialog.tsx:315
+#: src/pages/request-logs/detail-dialog.tsx:246
 msgid "Response body"
 msgstr "响应体"
 
-#: src/pages/request-logs/detail-dialog.tsx:342
-#: src/pages/request-logs/filters.tsx:632
-#: src/pages/request-logs/index.tsx:621
+#: src/pages/mcp-logs/detail-dialog.tsx:66
+#: src/pages/mcp-logs/index.tsx:350
+#: src/pages/request-logs/detail-dialog.tsx:273
+#: src/pages/request-logs/filters.tsx:635
+#: src/pages/request-logs/index.tsx:594
 #: src/pages/router-policy/import-schema-button.tsx:244
 #: src/pages/router-policy/index.tsx:416
 #: src/pages/settings/index.tsx:27
 #: src/pages/upstream-llm/index.tsx:489
+#: src/pages/upstream-mcp/index.tsx:444
 #: src/pages/virtual-keys/add-policies-dialog.tsx:164
 #: src/pages/virtual-keys/index.tsx:424
 #: src/pages/virtual-keys/policies-dialog.tsx:276
@@ -1384,9 +1597,9 @@ msgstr "「{0}」的路由策略"
 msgid "Router policies removed from this virtual key"
 msgstr "已从该密钥移除路由策略"
 
-#: src/layouts/nav.ts:44
-#: src/pages/request-logs/detail-dialog.tsx:456
-#: src/pages/request-logs/index.tsx:524
+#: src/layouts/nav.ts:51
+#: src/pages/request-logs/detail-dialog.tsx:387
+#: src/pages/request-logs/index.tsx:492
 msgid "Router Policy"
 msgstr "路由策略"
 
@@ -1406,7 +1619,8 @@ msgstr "路由策略已启用"
 msgid "Router policy removed from this virtual key"
 msgstr "已从该密钥移除该路由策略"
 
-#: src/pages/request-logs/detail-dialog.tsx:435
+#: src/pages/mcp-logs/detail-dialog.tsx:131
+#: src/pages/request-logs/detail-dialog.tsx:366
 msgid "Routing"
 msgstr "路由"
 
@@ -1415,6 +1629,7 @@ msgstr "路由"
 #: src/pages/router-policy/option-picker-dialog.tsx:167
 #: src/pages/settings/settings-form.tsx:198
 #: src/pages/upstream-llm/edit-dialog.tsx:126
+#: src/pages/upstream-mcp/edit-dialog.tsx:127
 #: src/pages/virtual-keys/edit-dialog.tsx:135
 msgid "Save"
 msgstr "保存"
@@ -1430,13 +1645,14 @@ msgstr "Schema 必须是 JSON 对象。"
 
 #: src/pages/router-policy/index.tsx:310
 #: src/pages/upstream-llm/index.tsx:382
+#: src/pages/upstream-mcp/index.tsx:346
 #: src/pages/virtual-keys/index.tsx:322
 #: src/pages/virtual-keys/policies-dialog.tsx:200
 msgid "search"
 msgstr "搜索"
 
-#: src/pages/dashboard/index.tsx:266
 #: src/pages/dashboard/index.tsx:267
+#: src/pages/dashboard/index.tsx:268
 msgid "Search"
 msgstr "搜索"
 
@@ -1447,7 +1663,11 @@ msgstr "搜索"
 msgid "Search by name"
 msgstr "按名称搜索"
 
-#: src/pages/request-logs/filters.tsx:305
+#: src/pages/upstream-mcp/index.tsx:347
+msgid "Search by name, ID or tool"
+msgstr "按名称、ID 或工具搜索"
+
+#: src/pages/request-logs/filters.tsx:308
 #: src/pages/router-policy/quick-add.tsx:205
 #: src/pages/router-policy/quick-add.tsx:298
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:71
@@ -1455,34 +1675,48 @@ msgstr "按名称搜索"
 msgid "Search models"
 msgstr "搜索模型……"
 
-#: src/pages/request-logs/index.tsx:717
+#: src/pages/request-logs/index.tsx:690
 #: src/pages/virtual-keys/add-policies-dialog.tsx:144
 #: src/pages/virtual-keys/add-policies-dialog.tsx:145
 msgid "Search router policies"
 msgstr "搜索路由策略"
 
-#: src/pages/request-logs/index.tsx:692
+#: src/pages/mcp-logs/index.tsx:249
+#: src/pages/upstream-mcp/tool-select-dialog.tsx:93
+#: src/pages/upstream-mcp/tool-select-dialog.tsx:94
+msgid "Search tools"
+msgstr "搜索工具"
+
+#: src/pages/request-logs/index.tsx:665
 #: src/pages/router-policy/import-schema-button.tsx:224
 #: src/pages/router-policy/import-schema-button.tsx:225
 msgid "Search upstream LLMs"
 msgstr "搜索 upstream LLM"
 
-#: src/pages/request-logs/index.tsx:669
+#: src/pages/mcp-logs/index.tsx:386
+msgid "Search upstream MCPs"
+msgstr "搜索上游 MCP"
+
+#: src/pages/mcp-logs/index.tsx:411
+#: src/pages/request-logs/index.tsx:642
 msgid "Search virtual keys"
 msgstr "搜索虚拟密钥"
 
 #: src/pages/settings/settings-form.tsx:49
-#: src/pages/upstream-llm/fields.tsx:534
-#: src/pages/upstream-llm/fields.tsx:545
-#: src/pages/upstream-llm/fields.tsx:569
+#: src/pages/upstream-llm/fields.tsx:467
+#: src/pages/upstream-llm/fields.tsx:478
+#: src/pages/upstream-llm/fields.tsx:502
+#: src/pages/upstream-mcp/fields.tsx:234
+#: src/pages/upstream-mcp/fields.tsx:245
 msgid "seconds"
 msgstr "秒"
 
 #. placeholder {0}: llm.name
+#. placeholder {0}: mcp.name
 #. placeholder {0}: policy.name
-#. placeholder {0}: vk.name
 #: src/pages/router-policy/index.tsx:442
 #: src/pages/upstream-llm/index.tsx:513
+#: src/pages/upstream-mcp/index.tsx:468
 #: src/pages/virtual-keys/index.tsx:448
 #: src/pages/virtual-keys/policies-dialog.tsx:304
 msgid "Select {0}"
@@ -1494,6 +1728,9 @@ msgstr "选择 {0}"
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:86
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:97
 #: src/pages/upstream-llm/index.tsx:442
+#: src/pages/upstream-mcp/index.tsx:400
+#: src/pages/upstream-mcp/tool-select-dialog.tsx:108
+#: src/pages/upstream-mcp/tool-select-dialog.tsx:114
 #: src/pages/virtual-keys/add-policies-dialog.tsx:174
 #: src/pages/virtual-keys/add-policies-dialog.tsx:181
 #: src/pages/virtual-keys/index.tsx:375
@@ -1501,7 +1738,7 @@ msgstr "选择 {0}"
 msgid "Select all"
 msgstr "全选"
 
-#: src/pages/upstream-llm/fields.tsx:340
+#: src/pages/upstream-llm/fields.tsx:293
 msgid "Select endpoints"
 msgstr "选择端点"
 
@@ -1509,19 +1746,28 @@ msgstr "选择端点"
 msgid "Select models"
 msgstr "选择模型"
 
-#: src/pages/request-logs/index.tsx:716
+#: src/pages/request-logs/index.tsx:689
 msgid "Select router policy"
 msgstr "选择路由策略"
 
-#: src/pages/request-logs/index.tsx:691
+#: src/pages/upstream-mcp/tool-select-dialog.tsx:79
+msgid "Select tools"
+msgstr "选择工具"
+
+#: src/pages/request-logs/index.tsx:664
 msgid "Select upstream LLM"
 msgstr "选择上游 LLM"
 
-#: src/pages/request-logs/index.tsx:668
+#: src/pages/mcp-logs/index.tsx:385
+msgid "Select upstream MCP"
+msgstr "选择上游 MCP"
+
+#: src/pages/mcp-logs/index.tsx:410
+#: src/pages/request-logs/index.tsx:641
 msgid "Select virtual key"
 msgstr "选择虚拟密钥"
 
-#: src/pages/request-logs/detail-dialog.tsx:238
+#: src/pages/request-logs/detail-dialog.tsx:169
 msgid "Send"
 msgstr "发送"
 
@@ -1529,9 +1775,12 @@ msgstr "发送"
 msgid "Session expired, please sign in again"
 msgstr "登录已过期，请重新登录"
 
-#: src/pages/request-logs/detail-dialog.tsx:407
-#: src/pages/request-logs/index.tsx:538
-#: src/pages/request-logs/index.tsx:539
+#: src/pages/mcp-logs/detail-dialog.tsx:108
+#: src/pages/mcp-logs/index.tsx:272
+#: src/pages/mcp-logs/index.tsx:273
+#: src/pages/request-logs/detail-dialog.tsx:338
+#: src/pages/request-logs/index.tsx:506
+#: src/pages/request-logs/index.tsx:507
 msgid "Session ID"
 msgstr "会话 ID"
 
@@ -1539,11 +1788,11 @@ msgstr "会话 ID"
 msgid "Session TTL"
 msgstr "会话有效期"
 
-#: src/layouts/nav.ts:49
+#: src/layouts/nav.ts:61
 msgid "Setting"
 msgstr "设置"
 
-#: src/pages/upstream-llm/fields.tsx:515
+#: src/pages/upstream-llm/fields.tsx:448
 msgid "Show API key"
 msgstr "显示 API 密钥"
 
@@ -1555,55 +1804,72 @@ msgstr "显示密钥"
 msgid "Show password"
 msgstr "显示密码"
 
+#: src/pages/upstream-mcp/headers-field.tsx:116
+msgid "Show value"
+msgstr "显示值"
+
 #: src/pages/router-policy/index.tsx:393
 #: src/pages/upstream-llm/index.tsx:466
+#: src/pages/upstream-mcp/index.tsx:421
 #: src/pages/virtual-keys/index.tsx:401
 msgid "Sort by Created At"
 msgstr "按创建时间排序"
+
+#: src/pages/mcp-logs/index.tsx:330
+#: src/pages/request-logs/index.tsx:567
+msgid "Sort by Latency"
+msgstr "按延迟排序"
 
 #: src/pages/router-policy/index.tsx:373
 #: src/pages/virtual-keys/index.tsx:384
 msgid "Sort by Priority"
 msgstr "按优先级排序"
 
-#: src/pages/request-logs/index.tsx:576
+#: src/pages/mcp-logs/index.tsx:310
+#: src/pages/request-logs/index.tsx:544
 msgid "Sort by Time"
 msgstr "按时间排序"
 
-#: src/pages/request-logs/filters.tsx:484
-#: src/pages/upstream-llm/pricing-editor.tsx:118
+#: src/pages/request-logs/filters.tsx:487
+#: src/pages/upstream-llm/pricing-editor.tsx:127
 msgid "Start"
 msgstr "开始"
 
-#: src/pages/upstream-llm/pricing-editor.tsx:136
+#: src/pages/upstream-llm/pricing-editor.tsx:145
 msgid "Start and end must differ."
 msgstr "开始与结束时间不能相同。"
 
-#: src/pages/request-logs/index.tsx:467
-#: src/pages/request-logs/index.tsx:585
+#: src/pages/request-logs/index.tsx:435
+#: src/pages/request-logs/index.tsx:553
 #: src/pages/router-policy/index.tsx:385
 #: src/pages/router-policy/view-dialog.tsx:107
 #: src/pages/upstream-llm/index.tsx:455
-#: src/pages/upstream-llm/view-dialog.tsx:315
+#: src/pages/upstream-llm/view-dialog.tsx:320
+#: src/pages/upstream-mcp/index.tsx:413
+#: src/pages/upstream-mcp/view-dialog.tsx:165
 #: src/pages/virtual-keys/policies-dialog.tsx:251
 msgid "Status"
 msgstr "状态"
 
-#: src/pages/request-logs/index.tsx:493
-#: src/pages/request-logs/index.tsx:582
+#: src/pages/request-logs/index.tsx:461
+#: src/pages/request-logs/index.tsx:550
 msgid "Status Code"
 msgstr "状态码"
 
-#: src/pages/request-logs/detail-dialog.tsx:463
+#: src/pages/request-logs/detail-dialog.tsx:394
 msgid "Stop Reason"
 msgstr "停止原因"
 
-#: src/pages/request-logs/detail-dialog.tsx:379
+#: src/pages/request-logs/detail-dialog.tsx:310
 msgid "Streaming"
 msgstr "流式"
 
-#: src/pages/dashboard/index.tsx:368
-#: src/pages/dashboard/index.tsx:585
+#: src/pages/mcp-logs/badges.tsx:13
+msgid "Success"
+msgstr "成功"
+
+#: src/pages/dashboard/index.tsx:369
+#: src/pages/dashboard/index.tsx:587
 msgid "Success rate"
 msgstr "成功率"
 
@@ -1613,6 +1879,7 @@ msgstr "同步模型"
 
 #: src/pages/upstream-llm/index.tsx:584
 #: src/pages/upstream-llm/test-dialog.tsx:163
+#: src/pages/upstream-mcp/index.tsx:526
 msgid "Test"
 msgstr "测试"
 
@@ -1624,22 +1891,34 @@ msgstr "测试上游 LLM"
 msgid "Text"
 msgstr "文本"
 
+#: src/pages/dashboard/integration-guide.tsx:91
+msgid "The /v1 segment is automatically compatible; add it or omit it."
+msgstr "/v1 自动兼容，可加可不加。"
+
 #: src/pages/not-found/index.tsx:24
 msgid "The page you're looking for doesn't exist."
 msgstr "您访问的页面不存在。"
 
-#: src/pages/upstream-llm/models.ts:95
+#: src/pages/upstream-llm/model-field.tsx:61
 msgid "The provider returned no model entries."
 msgstr "提供商未返回任何模型条目。"
+
+#: src/pages/upstream-mcp/fields.tsx:195
+msgid "The Streamable HTTP endpoint of the MCP server."
+msgstr "MCP 服务器的 Streamable HTTP 端点。"
 
 #: src/pages/settings/settings-form.tsx:437
 msgid "This clears every cached value, including login tokens. All users, including you, will be signed out immediately."
 msgstr "这会清理所有缓存（包括登录令牌），所有用户（包括你）将立即被登出。"
 
-#: src/pages/dashboard/index.tsx:549
-#: src/pages/request-logs/filters.tsx:428
+#: src/pages/dashboard/index.tsx:550
+#: src/pages/request-logs/filters.tsx:431
 msgid "This month"
 msgstr "本月"
+
+#: src/pages/upstream-mcp/tool-schema-dialog.tsx:53
+msgid "This tool has no input schema."
+msgstr "该工具没有输入 Schema。"
 
 #: src/pages/upstream-llm/test-dialog.tsx:114
 msgid "This upstream has no models."
@@ -1655,47 +1934,67 @@ msgstr "该密钥将不再被授权使用「{0}」。"
 msgid "This virtual key will no longer be authorized to use {0} router policies."
 msgstr "该密钥将不再被授权使用 {0} 个路由策略。"
 
-#: src/pages/dashboard/index.tsx:548
-#: src/pages/request-logs/filters.tsx:427
+#: src/pages/dashboard/index.tsx:549
+#: src/pages/request-logs/filters.tsx:430
 msgid "This week"
 msgstr "本周"
 
-#: src/pages/request-logs/index.tsx:575
-#: src/pages/upstream-llm/pricing-editor.tsx:113
+#: src/pages/mcp-logs/index.tsx:309
+#: src/pages/request-logs/index.tsx:543
+#: src/pages/upstream-llm/pricing-editor.tsx:122
 msgid "Time"
 msgstr "时间"
 
-#: src/pages/upstream-llm/pricing-editor.tsx:246
+#: src/pages/upstream-llm/pricing-editor.tsx:255
 msgid "Time periods"
 msgstr "时间段"
 
-#: src/pages/request-logs/filters.tsx:437
-#: src/pages/request-logs/filters.tsx:458
+#: src/pages/request-logs/filters.tsx:440
+#: src/pages/request-logs/filters.tsx:461
 msgid "Time range"
 msgstr "时间范围"
 
-#: src/pages/upstream-llm/fields.tsx:559
+#: src/pages/upstream-llm/fields.tsx:492
 msgid "times"
 msgstr "次"
 
-#: src/pages/request-logs/detail-dialog.tsx:431
+#: src/pages/request-logs/detail-dialog.tsx:362
 msgid "Timing"
 msgstr "耗时"
 
-#: src/pages/dashboard/index.tsx:547
-#: src/pages/request-logs/filters.tsx:426
+#: src/pages/dashboard/index.tsx:548
+#: src/pages/request-logs/filters.tsx:429
 msgid "Today"
 msgstr "今天"
 
-#: src/pages/dashboard/index.tsx:286
-#: src/pages/dashboard/index.tsx:374
-#: src/pages/dashboard/index.tsx:593
-#: src/pages/request-logs/index.tsx:600
+#: src/pages/dashboard/index.tsx:287
+#: src/pages/dashboard/index.tsx:375
+#: src/pages/dashboard/index.tsx:595
+#: src/pages/request-logs/index.tsx:573
 msgid "Tokens"
 msgstr "Token 数"
 
-#: src/pages/dashboard/index.tsx:166
-#: src/pages/request-logs/detail-dialog.tsx:224
+#: src/pages/mcp-logs/detail-dialog.tsx:133
+#: src/pages/mcp-logs/index.tsx:244
+#: src/pages/mcp-logs/index.tsx:322
+msgid "Tool"
+msgstr "工具"
+
+#: src/pages/upstream-mcp/tool-schema-dialog.tsx:64
+msgid "Tool schema"
+msgstr "工具 Schema"
+
+#: src/pages/mcp-logs/index.tsx:388
+#: src/pages/upstream-mcp/index.tsx:410
+#: src/pages/upstream-mcp/tool-list-dialog.tsx:48
+#: src/pages/upstream-mcp/tools-field.tsx:101
+#: src/pages/upstream-mcp/tools-field.tsx:104
+#: src/pages/upstream-mcp/view-dialog.tsx:125
+msgid "Tools"
+msgstr "工具"
+
+#: src/pages/dashboard/index.tsx:167
+#: src/pages/request-logs/detail-dialog.tsx:155
 msgid "Total"
 msgstr "总计"
 
@@ -1704,23 +2003,26 @@ msgstr "总计"
 msgid "Total {0}"
 msgstr "共 {0} 条"
 
-#: src/pages/dashboard/index.tsx:126
-#: src/pages/dashboard/index.tsx:392
-#: src/pages/request-logs/index.tsx:597
+#: src/pages/dashboard/index.tsx:127
+#: src/pages/dashboard/index.tsx:393
 msgid "Total duration"
 msgstr "总时长"
 
-#: src/pages/upstream-llm/fields.tsx:542
+#: src/pages/upstream-llm/fields.tsx:475
+#: src/pages/upstream-mcp/fields.tsx:242
 msgid "Total time limit for one request to the upstream."
 msgstr "单次上游请求的总超时时长。"
 
-#: src/pages/upstream-llm/fields.tsx:539
-#: src/pages/upstream-llm/fields.tsx:540
-#: src/pages/upstream-llm/view-dialog.tsx:280
+#: src/pages/upstream-llm/fields.tsx:472
+#: src/pages/upstream-llm/fields.tsx:473
+#: src/pages/upstream-llm/view-dialog.tsx:285
+#: src/pages/upstream-mcp/fields.tsx:239
+#: src/pages/upstream-mcp/fields.tsx:240
+#: src/pages/upstream-mcp/view-dialog.tsx:158
 msgid "Total timeout"
 msgstr "总超时"
 
-#: src/pages/dashboard/index.tsx:431
+#: src/pages/dashboard/index.tsx:432
 msgid "Trend"
 msgstr "趋势"
 
@@ -1734,9 +2036,9 @@ msgstr "触发条件"
 msgid "Triggered when the value is true."
 msgstr "当取值为true时触发"
 
-#: src/pages/dashboard/index.tsx:125
-#: src/pages/dashboard/index.tsx:386
-#: src/pages/request-logs/detail-dialog.tsx:239
+#: src/pages/dashboard/index.tsx:126
+#: src/pages/dashboard/index.tsx:387
+#: src/pages/request-logs/detail-dialog.tsx:170
 msgid "TTFT"
 msgstr "TTFT"
 
@@ -1756,26 +2058,27 @@ msgstr "价格与额度的单位标签；不会换算历史金额。"
 msgid "Unknown"
 msgstr "未知"
 
-#: src/pages/upstream-llm/view-dialog.tsx:304
+#: src/pages/upstream-llm/view-dialog.tsx:309
 msgid "Unlimited"
 msgstr "不限"
 
-#: src/pages/dashboard/index.tsx:631
+#: src/pages/dashboard/index.tsx:633
 msgid "Unrouted"
 msgstr "未路由"
 
 #: src/pages/router-policy/view-dialog.tsx:118
-#: src/pages/upstream-llm/view-dialog.tsx:332
+#: src/pages/upstream-llm/view-dialog.tsx:337
+#: src/pages/upstream-mcp/view-dialog.tsx:176
 #: src/pages/virtual-keys/view-dialog.tsx:117
 msgid "Updated At"
 msgstr "更新时间"
 
-#: src/pages/upstream-llm/fields.tsx:567
+#: src/pages/upstream-llm/fields.tsx:500
 msgid "Upper bound of the exponential cooldown."
 msgstr "指数退避冷却的时间上限。"
 
-#: src/pages/request-logs/detail-dialog.tsx:446
-#: src/pages/request-logs/index.tsx:487
+#: src/pages/request-logs/detail-dialog.tsx:377
+#: src/pages/request-logs/index.tsx:455
 msgid "Upstream Endpoint"
 msgstr "上游端点"
 
@@ -1783,13 +2086,13 @@ msgstr "上游端点"
 msgid "Upstream health"
 msgstr "上游健康状态"
 
-#: src/layouts/nav.ts:39
-#: src/pages/request-logs/detail-dialog.tsx:449
-#: src/pages/request-logs/index.tsx:518
+#: src/layouts/nav.ts:46
+#: src/pages/request-logs/detail-dialog.tsx:380
+#: src/pages/request-logs/index.tsx:486
 msgid "Upstream LLM"
 msgstr "上游 LLM"
 
-#: src/pages/upstream-llm/view-dialog.tsx:194
+#: src/pages/upstream-llm/view-dialog.tsx:199
 msgid "Upstream LLM details"
 msgstr "上游 LLM 详情"
 
@@ -1805,7 +2108,38 @@ msgstr "上游 LLM 已启用"
 msgid "Upstream LLMs deleted"
 msgstr "上游 LLM 已删除"
 
-#: src/pages/request-logs/detail-dialog.tsx:440
+#: src/layouts/nav.ts:56
+#: src/pages/mcp-logs/detail-dialog.tsx:138
+#: src/pages/mcp-logs/index.tsx:252
+#: src/pages/mcp-logs/index.tsx:316
+msgid "Upstream MCP"
+msgstr "上游 MCP"
+
+#: src/pages/upstream-mcp/view-dialog.tsx:80
+msgid "Upstream MCP details"
+msgstr "上游 MCP 详情"
+
+#: src/pages/upstream-mcp/index.tsx:231
+msgid "Upstream MCP disabled"
+msgstr "上游 MCP 已禁用"
+
+#: src/pages/upstream-mcp/index.tsx:230
+msgid "Upstream MCP enabled"
+msgstr "上游 MCP 已启用"
+
+#: src/pages/upstream-mcp/index.tsx:243
+msgid "Upstream MCP test in progress"
+msgstr "上游 MCP 测试中"
+
+#: src/pages/upstream-mcp/index.tsx:244
+msgid "Upstream MCP test succeeded"
+msgstr "上游 MCP 测试成功"
+
+#: src/pages/upstream-mcp/batch-delete-dialog.tsx:27
+msgid "Upstream MCPs deleted"
+msgstr "上游 MCP 已删除"
+
+#: src/pages/request-logs/detail-dialog.tsx:371
 msgid "Upstream Model"
 msgstr "上游模型"
 
@@ -1813,11 +2147,18 @@ msgstr "上游模型"
 msgid "upstream: a single target matches exactly; multiple targets are tried in order and fall back on failure."
 msgstr "upstream：只有一项时精确匹配；多项时按顺序尝试，失败时回退。"
 
-#: src/pages/dashboard/index.tsx:627
+#: src/pages/dashboard/index.tsx:629
 msgid "Upstreams"
 msgstr "上游"
 
-#: src/pages/request-logs/detail-dialog.tsx:469
+#: src/pages/upstream-mcp/fields.tsx:190
+#: src/pages/upstream-mcp/fields.tsx:193
+#: src/pages/upstream-mcp/index.tsx:407
+#: src/pages/upstream-mcp/view-dialog.tsx:94
+msgid "URL"
+msgstr "URL"
+
+#: src/pages/request-logs/detail-dialog.tsx:400
 #: src/pages/upstream-llm/index.tsx:458
 msgid "Usage"
 msgstr "用量"
@@ -1827,15 +2168,16 @@ msgstr "用量"
 msgid "Usage reset"
 msgstr "用量已重置"
 
-#: src/pages/upstream-llm/fields.tsx:450
+#: src/pages/upstream-llm/fields.tsx:405
 msgid "Used for chat/completions and responses."
 msgstr "用于 chat/completions 和 responses。"
 
-#: src/pages/upstream-llm/fields.tsx:471
+#: src/pages/upstream-llm/fields.tsx:423
 msgid "Used for messages."
 msgstr "用于 messages。"
 
-#: src/pages/request-logs/detail-dialog.tsx:425
+#: src/pages/mcp-logs/detail-dialog.tsx:126
+#: src/pages/request-logs/detail-dialog.tsx:356
 msgid "User Agent"
 msgstr "User Agent"
 
@@ -1853,13 +2195,26 @@ msgstr "值"
 
 #: src/pages/router-policy/index.tsx:483
 #: src/pages/upstream-llm/index.tsx:564
+#: src/pages/upstream-mcp/index.tsx:506
 #: src/pages/virtual-keys/index.tsx:487
 msgid "View"
 msgstr "查看"
 
-#: src/layouts/nav.ts:34
-#: src/pages/request-logs/detail-dialog.tsx:400
-#: src/pages/request-logs/index.tsx:512
+#: src/pages/upstream-mcp/tool-list-dialog.tsx:88
+#: src/pages/upstream-mcp/tool-select-dialog.tsx:144
+msgid "View tool schema"
+msgstr "查看工具 Schema"
+
+#: src/pages/upstream-mcp/view-dialog.tsx:138
+msgid "View tools"
+msgstr "查看工具"
+
+#: src/layouts/nav.ts:41
+#: src/pages/mcp-logs/detail-dialog.tsx:103
+#: src/pages/mcp-logs/index.tsx:258
+#: src/pages/mcp-logs/index.tsx:319
+#: src/pages/request-logs/detail-dialog.tsx:331
+#: src/pages/request-logs/index.tsx:480
 msgid "Virtual Key"
 msgstr "虚拟密钥"
 
@@ -1875,7 +2230,7 @@ msgstr "密钥已禁用"
 msgid "Virtual key enabled"
 msgstr "密钥已启用"
 
-#: src/pages/dashboard/index.tsx:634
+#: src/pages/dashboard/index.tsx:636
 msgid "Virtual Keys"
 msgstr "虚拟密钥"
 

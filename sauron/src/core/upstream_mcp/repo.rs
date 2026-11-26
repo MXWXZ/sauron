@@ -83,6 +83,16 @@ impl UpstreamMcpRepo {
         .await
     }
 
+    pub async fn find_by_name<C>(db: &C, name: &str) -> Result<Option<upstream_mcps::Model>, DbErr>
+    where
+        C: ConnectionTrait,
+    {
+        upstream_mcps::Entity::find()
+            .filter(upstream_mcps::COLUMN.name.eq(name))
+            .one(db)
+            .await
+    }
+
     pub async fn delete<C>(db: &C, id: HyUuid) -> Result<Option<upstream_mcps::Model>, DbErr>
     where
         C: ConnectionTrait,

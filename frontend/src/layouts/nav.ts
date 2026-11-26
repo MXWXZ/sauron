@@ -2,8 +2,10 @@ import type { MessageDescriptor } from "@lingui/core"
 import { msg } from "@lingui/core/macro"
 import {
   Bot,
+  FileClock,
   KeyRound,
   LayoutDashboard,
+  Plug,
   Route,
   ScrollText,
   Settings,
@@ -31,6 +33,11 @@ export const navMain: NavItem[] = [
     icon: ScrollText,
   },
   {
+    title: msg`MCP Logs`,
+    url: routes.mcpLogs,
+    icon: FileClock,
+  },
+  {
     title: msg`Virtual Key`,
     url: routes.virtualKeys,
     icon: KeyRound,
@@ -44,6 +51,11 @@ export const navMain: NavItem[] = [
     title: msg`Router Policy`,
     url: routes.routerPolicies,
     icon: Route,
+  },
+  {
+    title: msg`Upstream MCP`,
+    url: routes.upstreamMcps,
+    icon: Plug,
   },
   {
     title: msg`Setting`,

@@ -5,13 +5,13 @@ use actix_cloud_extra::{
 use anyhow::Result;
 use sea_orm::{
     ColumnTrait, ConnectionTrait, Order,
-    sea_query::{ExprTrait, SimpleExpr},
+    sea_query::{Expr, ExprTrait, SimpleExpr, Value},
 };
 
 use crate::core::{
     entity::mcp_logs,
     ilike_term,
-    mcp_log::{McpLogListQuery, repo::McpLogRepo},
+    mcp_log::{McpLogCreate, McpLogListQuery, repo::McpLogRepo},
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -55,6 +55,13 @@ where
             .map_err(anyhow::Error::from)?
             .ok_or(McpLogServiceError::NotFound)
     }
+
+    /// Persist one forwarded tool call log.
+    pub async fn create(&self, data: McpLogCreate) -> Result<mcp_logs::Model, McpLogServiceError> {
+        McpLogRepo::create(self.db, data)
+            .await
+            .map_err(|err| McpLogServiceError::Other(err.into()))
+    }
 }
 
 /// Build the filter and sort condition shared by the list endpoint.
@@ -69,9 +76,6 @@ fn list_condition(filter: McpLogListQuery) -> Condition {
     }
     if let Some(tools) = &filter.tool_name {
         cond = cond.add(mcp_logs::Column::ToolName.is_in(tools.iter().cloned()));
-    }
-    if let Some(value) = filter.tool_is_error {
-        cond = cond.add(mcp_logs::Column::ToolIsError.eq(value));
     }
     if let Some(expected) = filter.error {
         cond = cond.add(error_condition(expected));
@@ -103,15 +107,19 @@ fn list_condition(filter: McpLogListQuery) -> Condition {
     }
 }
 
-/// A call succeeds only with a 2xx HTTP status, no JSON-RPC error and a tool
-/// result that is not marked `isError`; everything else is an error.
+/// A call succeeds only with a 2xx HTTP status, no JSON-RPC error, a tool
+/// result that is not marked `isError`, and no recorded error text; everything
+/// else, including a missing HTTP status, is an error.
 fn error_condition(expected: bool) -> SimpleExpr {
     let success = mcp_logs::Column::HttpCode
-        .between(200, 299)
+        .is_not_null()
+        .and(mcp_logs::Column::HttpCode.between(200, 299))
         .and(mcp_logs::Column::JsonrpcCode.is_null())
-        .and(mcp_logs::Column::ToolIsError.eq(false));
+        .and(mcp_logs::Column::ToolIsError.eq(false))
+        .and(mcp_logs::Column::Error.is_null());
     if expected {
-        success.is_not(true)
+        // `IS NOT $n` is invalid PostgreSQL, so the literal must not be bound.
+        success.is_not(Expr::Constant(Value::Bool(Some(true))))
     } else {
         success
     }
@@ -142,7 +150,6 @@ mod tests {
             upstream_mcp_id: Some(HyUuid::new()),
             virtual_key_id: Some(HyUuid::new()),
             tool_name: Some(vec!["read_file".to_owned(), "write_file".to_owned()]),
-            tool_is_error: Some(true),
             from: actix_cloud::chrono::DateTime::from_timestamp(1, 0),
             to: actix_cloud::chrono::DateTime::from_timestamp(2, 0),
             session_id: Some("sid".to_owned()),
@@ -155,7 +162,6 @@ mod tests {
             r#""upstream_mcp_id" = "#,
             r#""virtual_key_id" = "#,
             r#""tool_name" IN"#,
-            r#""tool_is_error" = "#,
             r#""created_at" >="#,
             r#""created_at" <="#,
             r#""session_id" ILIKE"#,
@@ -176,9 +182,11 @@ mod tests {
             ..Default::default()
         });
         for expected in [
+            r#""http_code" IS NOT NULL"#,
             r#""http_code" BETWEEN"#,
             r#""jsonrpc_code" IS NULL"#,
             r#""tool_is_error" = FALSE"#,
+            r#""error" IS NULL"#,
         ] {
             assert!(success.contains(expected), "missing {expected}: {success}");
         }
@@ -189,12 +197,33 @@ mod tests {
         });
         for expected in [
             "IS NOT TRUE",
+            r#""http_code" IS NOT NULL"#,
             r#""http_code" BETWEEN"#,
             r#""jsonrpc_code" IS NULL"#,
             r#""tool_is_error" = FALSE"#,
+            r#""error" IS NULL"#,
         ] {
             assert!(error.contains(expected), "missing {expected}: {error}");
         }
+    }
+
+    #[test]
+    fn error_filter_keeps_is_not_true_as_a_literal() {
+        let cond = list_condition(McpLogListQuery {
+            error: Some(true),
+            ..Default::default()
+        });
+        let mut query = Query::select();
+        query
+            .column(Alias::new("name"))
+            .from(Alias::new("t"))
+            .cond_where(cond.cond);
+        let (sql, values) = query.build(PostgresQueryBuilder);
+
+        assert!(sql.contains("IS NOT TRUE"), "{sql}");
+        assert!(!sql.contains("IS NOT $"), "{sql}");
+        // 200, 299 and FALSE; TRUE and the NULL checks are literals.
+        assert_eq!(values.0.len(), 3, "{sql}");
     }
 
     #[test]

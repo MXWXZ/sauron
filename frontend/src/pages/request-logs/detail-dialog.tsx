@@ -1,22 +1,13 @@
 import { Trans, useLingui } from "@lingui/react/macro"
 import { useQuery } from "@tanstack/react-query"
-import ClaudeCode from "@thesvg/react/claude-code"
-import Codex from "@thesvg/react/codex"
-import Opencode from "@thesvg/react/opencode"
-import {
-  memo,
-  Suspense,
-  useMemo,
-  useState,
-  type ComponentType,
-  type ReactNode,
-  type SVGProps,
-} from "react"
+import { memo, Suspense, useMemo, useState } from "react"
 
 import { CopyButton } from "@/components/copy-button.tsx"
 import { DetailField } from "@/components/detail-field.tsx"
 import { DetailSection } from "@/components/detail-section.tsx"
 import { MoneyValue } from "@/components/money-value.tsx"
+import { NameLink } from "@/components/name-link.tsx"
+import { UserAgent } from "@/components/user-agent.tsx"
 import { LazyJsonEditor } from "@/components/model-schema/lazy-json-editor.tsx"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -38,6 +29,7 @@ import {
   formatInteger,
   formatLatency,
 } from "@/lib/format.ts"
+import { statusCodeVariant } from "@/lib/status-code.ts"
 import { cn } from "@/lib/utils"
 import { useBillingCurrency } from "../settings/api.ts"
 import { ViewRouterPolicyDialog } from "../router-policy/view-dialog.tsx"
@@ -55,72 +47,11 @@ import {
   LossesIndicator,
   isConverted,
 } from "./indicators.tsx"
-import {
-  STATUS_TONES,
-  TOKEN_BARS,
-  methodTone,
-  statusCodeVariant,
-} from "./tones.ts"
+import { STATUS_TONES, TOKEN_BARS, methodTone } from "./tones.ts"
 
 /** Display a possibly-missing value. */
 function text(value: string | number | null | undefined) {
   return value === null || value === undefined || value === "" ? "—" : value
-}
-
-/** Recognized coding agents, shown with an icon in the user-agent field. */
-const USER_AGENT_MATCHES: {
-  match: string
-  label: string
-  icon: ComponentType<SVGProps<SVGSVGElement>>
-}[] = [
-  { match: "claude", label: "Claude Code", icon: ClaudeCode },
-  { match: "codex", label: "Codex", icon: Codex },
-  { match: "opencode", label: "OpenCode", icon: Opencode },
-]
-
-/**
- * Known agents show an icon plus their name; others show the first token.
- * The full user agent is always in the tooltip.
- */
-function UserAgent({ value }: { value: string | null }) {
-  const trimmed = value?.trim() ?? ""
-  if (trimmed === "") {
-    return <span className="text-muted-foreground">—</span>
-  }
-  const lower = trimmed.toLowerCase()
-  const known = USER_AGENT_MATCHES.find((item) => lower.includes(item.match))
-  const Icon = known?.icon
-  const label = known?.label ?? trimmed.split(/\s+/)[0]
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={<span className="inline-flex items-center gap-1.5" />}
-      >
-        {Icon && <Icon aria-hidden className="size-3.5" />}
-        {label}
-      </TooltipTrigger>
-      <TooltipContent className="max-w-md break-all">{trimmed}</TooltipContent>
-    </Tooltip>
-  )
-}
-
-/** Hyperlink-styled button opening a related entity's detail dialog. */
-function NameLink({
-  onClick,
-  children,
-}: {
-  onClick: () => void
-  children: ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      className="text-left text-blue-600 underline-offset-4 hover:underline dark:text-blue-400"
-      onClick={onClick}
-    >
-      {children}
-    </button>
-  )
 }
 
 /** Entity name link, or a dash when the log has no related id. */
@@ -490,7 +421,7 @@ export const RequestLogDetailDialog = memo(function RequestLogDetailDialog({
                           <span className="mr-2 font-mono text-xs break-all">
                             {loss.path}
                           </span>
-                          <span className="text-muted-foreground">
+                          <span className="break-words text-muted-foreground">
                             {loss.description}
                           </span>
                         </li>

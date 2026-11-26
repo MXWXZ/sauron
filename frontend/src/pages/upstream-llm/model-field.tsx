@@ -1,7 +1,7 @@
 import { msg } from "@lingui/core/macro"
 import { Trans, useLingui } from "@lingui/react/macro"
 import { Sparkles } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useState } from "react"
 
 import { ModelSchemaField } from "@/components/model-schema/model-schema-field.tsx"
 import type {
@@ -11,75 +11,65 @@ import type {
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
+import { apiErrorDetail } from "@/lib/api"
+import { useAbortableFetch } from "@/lib/use-abortable-fetch.ts"
+import { fetchUpstreamLlmModels, type UpstreamLlmEndpoint } from "./api.ts"
 import { AutoFetchDialog } from "./auto-fetch-dialog.tsx"
-import { fetchProviderModels } from "./models.ts"
 
 /**
- * Model badge box plus Auto-fetch, which queries the Model URL directly from
- * the browser and merges picked entries into the schema.
+ * Model badge box plus Auto-fetch, which asks the backend to query the
+ * upstream's `/models` endpoint and merges picked entries into the schema.
  */
 export function ModelField({
   id,
   schema,
   onChange,
-  modelsUrl,
+  endpoint,
+  base,
   apiKey,
 }: {
   id: string
   schema: ModelSchemas
   onChange: (schema: ModelSchemas) => void
-  /** URL queried by Auto-fetch. */
-  modelsUrl: string
+  /** Declared endpoint whose protocol picks the model-list API. */
+  endpoint: UpstreamLlmEndpoint | null
+  /** Base URL of the selected protocol; the backend appends `/models`. */
+  base: string
   apiKey: string
 }) {
   const { i18n } = useLingui()
-  const [fetching, setFetching] = useState(false)
+  const { fetching, run } = useAbortableFetch()
   /** Provider models waiting for the user to pick which ones to add. */
   const [fetched, setFetched] = useState<ModelSchema[] | null>(null)
-  const abortRef = useRef<AbortController | null>(null)
-  // The key may be empty (providers without authentication); the request then
-  // carries an empty credential and the provider decides whether to accept it.
-  const canFetch = modelsUrl.trim() !== "" && !fetching
-
-  // Abort an in-flight fetch when the field unmounts (a Model URL change
-  // remounts it), so stale results never reach the new schema.
-  useEffect(() => {
-    return () => {
-      abortRef.current?.abort()
-      abortRef.current = null
-    }
-  }, [])
+  // The key may be empty (providers without authentication); the backend then
+  // sends no credential and the provider decides whether to accept it.
+  const canFetch = endpoint !== null && base.trim() !== "" && !fetching
 
   async function handleFetch() {
-    if (!canFetch) {
+    if (!canFetch || endpoint === null) {
       return
     }
-    const controller = new AbortController()
-    abortRef.current = controller
-    setFetching(true)
     try {
-      const results = await fetchProviderModels(
-        modelsUrl,
-        apiKey,
-        controller.signal
+      const response = await run((signal) =>
+        fetchUpstreamLlmModels({ endpoint, base, api_key: apiKey }, signal)
       )
-      if (controller.signal.aborted) {
+      if (response === null) {
         return
       }
-      setFetched(results)
+      const models = Object.values(response.data.model_schema)
+      if (models.length === 0) {
+        throw new Error(i18n._(msg`The provider returned no model entries.`))
+      }
+      setFetched(models)
     } catch (error) {
-      if (!controller.signal.aborted) {
-        toast.add({
-          title: i18n._(msg`Failed to fetch models`),
-          description: error instanceof Error ? error.message : undefined,
-          type: "error",
-        })
-      }
-    } finally {
-      if (abortRef.current === controller) {
-        abortRef.current = null
-        setFetching(false)
-      }
+      toast.add({
+        title:
+          error instanceof Error
+            ? error.message
+            : i18n._(msg`Failed to fetch models`),
+        description: apiErrorDetail(error),
+        type: "error",
+      })
     }
   }
 

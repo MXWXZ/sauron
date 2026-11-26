@@ -1,8 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro"
 import { EyeIcon, EyeOffIcon } from "lucide-react"
-import { useId, useMemo, useState, type ReactNode } from "react"
+import { useId, useMemo, useState } from "react"
 
 import { FormRow } from "@/components/form-row.tsx"
+import { NumberField } from "@/components/number-field.tsx"
 import type { ModelSchemas } from "@/components/model-schema/types.ts"
 import { QuotaLimitFields } from "@/components/quota-fields.tsx"
 import {
@@ -18,7 +19,6 @@ import {
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
-  InputGroupText,
 } from "@/components/ui/input-group"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
@@ -45,7 +45,6 @@ import {
   type UpstreamLlmUpdateInput,
 } from "./api.ts"
 import { ModelField } from "./model-field.tsx"
-import { modelsEndpointUrl } from "./models.ts"
 import {
   pricingDraftFromApi,
   pricingDraftValid,
@@ -93,7 +92,7 @@ export const DEFAULT_MAX_COOLDOWN = 600
 export const DEFAULT_MAX_CONCURRENCY = 0
 /** Shared content sizing for the create and edit dialogs. */
 export const UPSTREAM_LLM_DIALOG_CLASS =
-  "sm:max-w-2xl [--form-row-label-width:9rem]"
+  "sm:max-w-xl [--form-row-label-width:9rem]"
 
 /** Parse a duration in seconds; a positive signed 32-bit integer, or `null`. */
 function parseSeconds(value: string) {
@@ -254,52 +253,6 @@ export function draftToUpdateInput(
   return input
 }
 
-/** Integer input with a unit suffix and a help hint. */
-function NumberField({
-  id,
-  title,
-  hintLabel,
-  hint,
-  value,
-  unit,
-  min = 1,
-  onChange,
-}: {
-  id: string
-  title: ReactNode
-  hintLabel: string
-  hint: ReactNode
-  value: string
-  unit: ReactNode
-  /** Smallest accepted value. */
-  min?: number
-  onChange: (value: string) => void
-}) {
-  return (
-    <FormRow
-      htmlFor={id}
-      label={title}
-      required
-      hint={{ label: hintLabel, content: hint }}
-    >
-      <InputGroup>
-        <InputGroupInput
-          id={id}
-          type="number"
-          min={min}
-          step={1}
-          aria-required
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-        />
-        <InputGroupAddon align="inline-end">
-          <InputGroupText>{unit}</InputGroupText>
-        </InputGroupAddon>
-      </InputGroup>
-    </FormRow>
-  )
-}
-
 /**
  * Endpoint multi-select: the dropdown lists the gateway endpoint ids, and the
  * selected ones render as protocol-colored badges with a remove button.
@@ -376,24 +329,26 @@ export function UpstreamLlmFields({
   const { t } = useLingui()
   const id = useId()
   const [showApiKey, setShowApiKey] = useState(false)
-  // A dialog-local override of the derived Model URL; never submitted.
-  // Editing either base clears it, so the URL follows the bases again.
-  const [modelsUrlOverride, setModelsUrlOverride] = useState<string | null>(
-    null
-  )
   const needsOpenAI = draft.endpoints.some(
     (endpoint) => endpointProvider(endpoint) === "openai"
   )
   const needsAnthropic = draft.endpoints.includes("anthropic.messages")
-  // Derive the model-list URL from the base of the selected protocol; a mixed
-  // upstream uses the OpenAI base, and an empty endpoint list falls back to
-  // whichever base is filled in.
-  const modelBase = needsOpenAI
-    ? draft.openaiBase
+  // Endpoint used for Auto-fetch: a declared protocol wins and a mixed
+  // upstream uses OpenAI; before any endpoint is picked, fall back to
+  // whichever base is filled in. The backend appends `/models` to the base.
+  const modelFetchEndpoint: UpstreamLlmEndpoint | null = needsOpenAI
+    ? "openai.chat_completions"
     : needsAnthropic
+      ? "anthropic.messages"
+      : draft.openaiBase.trim() !== ""
+        ? "openai.chat_completions"
+        : draft.anthropicBase.trim() !== ""
+          ? "anthropic.messages"
+          : null
+  const modelFetchBase =
+    modelFetchEndpoint === "anthropic.messages"
       ? draft.anthropicBase
-      : draft.openaiBase || draft.anthropicBase
-  const modelsUrl = modelsUrlOverride ?? modelsEndpointUrl(modelBase)
+      : draft.openaiBase
   const currency = useBillingCurrency()
   const pricingValid = useMemo(
     () => pricingDraftValid(draft.pricing),
@@ -456,10 +411,7 @@ export function UpstreamLlmFields({
               placeholder="https://api.openai.com/v1"
               aria-required={needsOpenAI}
               value={draft.openaiBase}
-              onChange={(e) => {
-                onChange({ openaiBase: e.target.value })
-                setModelsUrlOverride(null)
-              }}
+              onChange={(e) => onChange({ openaiBase: e.target.value })}
             />
           </FormRow>
           <FormRow
@@ -477,26 +429,7 @@ export function UpstreamLlmFields({
               placeholder="https://api.anthropic.com"
               aria-required={needsAnthropic}
               value={draft.anthropicBase}
-              onChange={(e) => {
-                onChange({ anthropicBase: e.target.value })
-                setModelsUrlOverride(null)
-              }}
-            />
-          </FormRow>
-          <FormRow
-            htmlFor={`${id}-models-url`}
-            label={<Trans>Model URL</Trans>}
-            muted
-            hint={{
-              label: t`Model URL`,
-              content: <Trans>Not saved; only used for Auto-fetch.</Trans>,
-            }}
-          >
-            <Input
-              id={`${id}-models-url`}
-              className="text-muted-foreground"
-              value={modelsUrl}
-              onChange={(e) => setModelsUrlOverride(e.target.value)}
+              onChange={(e) => onChange({ anthropicBase: e.target.value })}
             />
           </FormRow>
           <FormRow htmlFor={`${id}-api-key`} label={<Trans>API Key</Trans>}>
@@ -583,15 +516,17 @@ export function UpstreamLlmFields({
             />
           </div>
           <ModelField
-            // The fetched schemas belong to one Model URL; remount to abort an
-            // in-flight fetch and reset its state when the URL changes.
-            key={modelsUrl}
+            // The fetched schemas belong to one endpoint + base; remount to
+            // abort an in-flight fetch and reset its state when either
+            // changes.
+            key={`${modelFetchEndpoint ?? ""}\u0000${modelFetchBase}`}
             id={`${id}-model`}
             schema={draft.modelSchema}
             onChange={(modelSchema) =>
               onChange({ modelSchema, modelSchemaDirty: true })
             }
-            modelsUrl={modelsUrl}
+            endpoint={modelFetchEndpoint}
+            base={modelFetchBase}
             apiKey={draft.apiKey}
           />
         </FieldGroup>

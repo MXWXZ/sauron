@@ -22,6 +22,7 @@ import { isValidEndTime, isValidTime } from "@/lib/money.ts"
 import { useBillingCurrency } from "../settings/api.ts"
 import { DAYS, type DayId } from "./api.ts"
 import type { ModelPricingDraft, PeriodDraft, PricingDraft } from "./pricing.ts"
+import { isEveryDay } from "./pricing.ts"
 
 function newPeriod(): PeriodDraft {
   return {
@@ -57,15 +58,23 @@ function PeriodCard({
   const endValid = isValidEndTime(period.end)
   const crossesMidnight = startValid && endValid && period.start > period.end
   const equal = period.start !== "" && period.start === period.end
+  // An empty day list means every day; show all days selected in that state.
+  const everyDay = isEveryDay(period.days)
+  const selectedDays: readonly DayId[] = everyDay ? DAYS : period.days
 
   function toggleDay(day: DayId) {
-    const days = new Set(period.days)
+    // Start from all days when the period currently applies to every day, so
+    // the first click excludes one day instead of adding one.
+    const days = new Set(everyDay ? DAYS : period.days)
     if (days.has(day)) {
       days.delete(day)
     } else {
       days.add(day)
     }
-    onChange({ days: DAYS.filter((item) => days.has(item)) })
+    const next = DAYS.filter((item) => days.has(item))
+    // Selecting all seven days is the same as "every day"; keep the canonical
+    // empty list so the editor and the detail summary agree.
+    onChange({ days: next.length === DAYS.length ? [] : next })
   }
 
   return (
@@ -76,15 +85,15 @@ function PeriodCard({
             key={day}
             type="button"
             size="sm"
-            variant={period.days.includes(day) ? "default" : "outline"}
+            variant={selectedDays.includes(day) ? "default" : "outline"}
             className="h-6 px-1.5 text-[10px]"
-            aria-pressed={period.days.includes(day)}
+            aria-pressed={selectedDays.includes(day)}
             onClick={() => toggleDay(day)}
           >
             {day}
           </Button>
         ))}
-        {period.days.length === 0 && (
+        {everyDay && (
           <span className="text-[10px] text-muted-foreground">
             <Trans>Every day</Trans>
           </span>
@@ -349,7 +358,12 @@ export function PricingEditor({
                   })
                 }
               >
-                <span className="font-mono text-xs">{model}</span>
+                <span
+                  className="min-w-0 flex-1 truncate font-mono text-xs"
+                  title={model}
+                >
+                  {model}
+                </span>
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>

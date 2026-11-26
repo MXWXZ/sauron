@@ -425,7 +425,7 @@ fn openai_chunk_interesting(data: &str) -> bool {
 }
 
 /// Consume complete SSE events from `buffer`, then remove them.
-fn take_complete_events(buffer: &mut Vec<u8>, mut f: impl FnMut(&[u8])) {
+pub(crate) fn take_complete_events(buffer: &mut Vec<u8>, mut f: impl FnMut(&[u8])) {
     let mut consumed = 0;
     while let Some((end, separator)) = event_boundary(&buffer[consumed..]) {
         let start = consumed;
@@ -1228,7 +1228,7 @@ const SKIP_RESPONSE_HEADERS: [&str; 11] = [
 
 /// Build a response carrying the forwardable upstream headers.
 /// `skip_content_encoding` is set when a conversion re-serialized the body.
-fn response_builder(
+pub(crate) fn response_builder(
     status: StatusCode,
     headers: &reqwest::header::HeaderMap,
     skip_content_encoding: bool,

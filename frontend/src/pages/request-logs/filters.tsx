@@ -269,6 +269,7 @@ export function SearchableMultiSelect({
   onChange,
   queryKey,
   search,
+  searchPlaceholder,
 }: {
   label: string
   selected: readonly string[]
@@ -276,6 +277,8 @@ export function SearchableMultiSelect({
   /** Query key for the debounced lookup term. */
   queryKey: (q: string) => readonly unknown[]
   search: (q: string) => Promise<ModelOptionPage>
+  /** Placeholder of the popover's search box. */
+  searchPlaceholder?: string
 }) {
   const { t } = useLingui()
   const [open, setOpen] = useState(false)
@@ -302,7 +305,7 @@ export function SearchableMultiSelect({
       <PopoverContent align="start" className="w-64 gap-2 p-2">
         <MultiSelectBody
           label={label}
-          placeholder={t`Search models`}
+          placeholder={searchPlaceholder ?? t`Search models`}
           input={input}
           onInputChange={setInput}
           options={query.data?.options ?? []}

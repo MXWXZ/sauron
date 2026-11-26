@@ -104,7 +104,7 @@ export function TestUpstreamLlmDialog({
                 <SelectContent>
                   {llm.models.map((item) => (
                     <SelectItem key={item} value={item}>
-                      {item}
+                      <span className="min-w-0 truncate">{item}</span>
                     </SelectItem>
                   ))}
                 </SelectContent>

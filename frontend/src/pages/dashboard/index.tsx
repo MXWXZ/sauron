@@ -52,6 +52,7 @@ import {
   type StatisticsRange,
   type StatisticsSeriesPoint,
 } from "./api.ts"
+import { IntegrationGuideButton } from "./integration-guide.tsx"
 
 type ChartMetric =
   "requests" | "success" | "tokens" | "queue" | "ttft" | "total" | "cost"
@@ -551,7 +552,7 @@ export function DashboardPage() {
 
   return (
     <div className="flex flex-1 flex-col gap-4 p-4">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Tabs
           value={range}
           onValueChange={(value) => setRange(value as StatisticsRange)}
@@ -565,6 +566,7 @@ export function DashboardPage() {
           </TabsList>
         </Tabs>
         <div className="ml-auto flex items-center gap-2">
+          <IntegrationGuideButton />
           <AutoRefreshControls
             autoRefresh={autoRefresh}
             onAutoRefreshChange={setAutoRefresh}
