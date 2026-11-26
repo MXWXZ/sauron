@@ -17,8 +17,8 @@ const MAX_LEN: u64 = 256;
 
 /// Router policy list item returned to the frontend.
 ///
-/// Omits `model_schema`; only the model ids (the keys of `model_schema`) are
-/// returned, as `models`.
+/// Omits the CEL expressions (`condition` and `policy`) and `model_schema`;
+/// only the model ids (the keys of `model_schema`) are returned, as `models`.
 #[derive(Debug, Serialize)]
 pub struct RouterPolicyListRespData {
     pub id: HyUuid,
@@ -26,8 +26,6 @@ pub struct RouterPolicyListRespData {
     pub priority: i32,
     /// Model ids supported by the policy.
     pub models: Vec<String>,
-    pub condition: String,
-    pub policy: String,
     /// How upstream endpoints are selected and converted.
     pub conversion: ConversionMode,
     pub enable: bool,
@@ -49,8 +47,6 @@ impl From<router_policies::Model> for RouterPolicyListRespData {
                 .values()
                 .map(|schema| schema.id.clone())
                 .collect(),
-            condition: val.condition,
-            policy: val.policy,
             conversion: val.conversion,
             enable: val.enable,
             last_error: val.last_error,

@@ -287,15 +287,29 @@ export function ViewUpstreamLlmDialog({
                   )}
                 </DetailField>
                 <DetailField label={t`Max retries`}>
-                  {formatInteger(i18n.locale, summary.max_retry)}
+                  {detail ? (
+                    formatInteger(i18n.locale, detail.max_retry)
+                  ) : (
+                    <LoadingValue />
+                  )}
                 </DetailField>
                 <DetailField label={t`Max cooldown`}>
-                  {formatSeconds(i18n.locale, summary.max_cooldown)}
+                  {detail ? (
+                    formatSeconds(i18n.locale, detail.max_cooldown)
+                  ) : (
+                    <LoadingValue />
+                  )}
                 </DetailField>
                 <DetailField label={t`Max concurrency`}>
-                  {summary.max_concurrency === 0
-                    ? t`Unlimited`
-                    : formatInteger(i18n.locale, summary.max_concurrency)}
+                  {detail ? (
+                    detail.max_concurrency === 0 ? (
+                      t`Unlimited`
+                    ) : (
+                      formatInteger(i18n.locale, detail.max_concurrency)
+                    )
+                  ) : (
+                    <LoadingValue />
+                  )}
                 </DetailField>
                 <DetailField label={t`Model`}>
                   <ModelSummary models={models} />
@@ -318,7 +332,11 @@ export function ViewUpstreamLlmDialog({
                   {formatDateTime(i18n.locale, summary.created_at)}
                 </DetailField>
                 <DetailField label={t`Updated At`}>
-                  {formatDateTime(i18n.locale, summary.updated_at)}
+                  {detail ? (
+                    formatDateTime(i18n.locale, detail.updated_at)
+                  ) : (
+                    <LoadingValue />
+                  )}
                 </DetailField>
               </div>
             </TabsContent>

@@ -499,7 +499,6 @@ impl Validate for VirtualKeyQuota {
 pub struct PeriodUsage {
     pub used: Amount,
     pub limit: Option<Amount>,
-    pub remaining: Option<Amount>,
     pub reset_at: DateTime<Utc>,
 }
 

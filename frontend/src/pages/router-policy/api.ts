@@ -12,10 +12,6 @@ export type RouterPolicyListItem = {
   priority: number
   /** Model ids supported by the policy. */
   models: string[]
-  /** CEL expression deciding whether the policy applies. */
-  condition: string
-  /** CEL expression producing the routing decision. */
-  policy: string
   /** How upstream endpoints are selected and converted. */
   conversion: RouterPolicyConversion
   enable: boolean
@@ -36,6 +32,10 @@ export const DEFAULT_CONVERSION: RouterPolicyConversion = "native_first"
 
 /** One router policy as returned by the detail endpoint (snake_case). */
 export type RouterPolicyData = Omit<RouterPolicyListItem, "models"> & {
+  /** CEL expression deciding whether the policy applies. */
+  condition: string
+  /** CEL expression producing the routing decision. */
+  policy: string
   /** Model schemas supported by the policy, keyed by model id. */
   model_schema: ModelSchemas
 }
@@ -44,8 +44,17 @@ export type RouterPolicyData = Omit<RouterPolicyListItem, "models"> & {
 export function toRouterPolicyListItem(
   policy: RouterPolicyData
 ): RouterPolicyListItem {
-  const { model_schema, ...row } = policy
-  return { ...row, models: Object.keys(model_schema) }
+  return {
+    id: policy.id,
+    name: policy.name,
+    priority: policy.priority,
+    models: Object.keys(policy.model_schema),
+    conversion: policy.conversion,
+    enable: policy.enable,
+    last_error: policy.last_error,
+    created_at: policy.created_at,
+    updated_at: policy.updated_at,
+  }
 }
 
 /** One page of the router policy list. */

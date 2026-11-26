@@ -86,13 +86,108 @@ pub struct CompletedLog {
     pub output_ms: Option<i32>,
 }
 
+/// Request log list item returned by `GET /request-logs`.
+///
+/// Omits the fields that are only exposed by the detail endpoint:
+/// `session_id`, `user_agent`, `request_params`, `losses` and `stop_reason`.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct RequestLogListRespData {
+    // create
+    pub id: HyUuid,
+    /// Previous request id when this request retries another one.
+    pub parent_id: Option<HyUuid>,
+    pub virtual_key_id: HyUuid,
+    pub virtual_key_name: String,
+    pub method: String,
+    pub path: String,
+    pub client_ip: Option<String>,
+    pub status: Status,
+
+    // queued
+    pub model: Option<String>,
+    pub upstream_model: Option<String>,
+    pub request_endpoint: Option<String>,
+    pub upstream_endpoint: Option<String>,
+    pub router_policy_id: Option<HyUuid>,
+    pub router_policy_name: Option<String>,
+    pub upstream_llm_id: Option<HyUuid>,
+    pub upstream_llm_name: Option<String>,
+    pub stream: bool,
+    pub parse_ms: Option<i32>,
+
+    // awaked
+    pub queue_ms: Option<i32>,
+
+    // sent
+    pub send_ms: Option<i32>,
+
+    // outputting
+    pub ttft_ms: Option<i32>,
+
+    // complete
+    pub status_code: Option<i32>,
+    pub error: Option<String>,
+    pub input_tokens: Option<i32>,
+    pub output_tokens: Option<i32>,
+    pub cached_tokens: Option<i32>,
+    /// Cost of this attempt in the global currency, serialized as a decimal
+    /// string.
+    #[serde(with = "crate::core::entity::billing::option_amount_serde")]
+    pub cost: Option<Decimal>,
+    pub total_tokens: Option<i32>,
+    pub output_ms: Option<i32>,
+    pub total_ms: Option<i32>,
+
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+impl From<request_logs::Model> for RequestLogListRespData {
+    fn from(log: request_logs::Model) -> Self {
+        Self {
+            id: log.id,
+            parent_id: log.parent_id,
+            virtual_key_id: log.virtual_key_id,
+            virtual_key_name: log.virtual_key_name,
+            method: log.method,
+            path: log.path,
+            client_ip: log.client_ip,
+            status: log.status,
+            model: log.model,
+            upstream_model: log.upstream_model,
+            request_endpoint: log.request_endpoint,
+            upstream_endpoint: log.upstream_endpoint,
+            router_policy_id: log.router_policy_id,
+            router_policy_name: log.router_policy_name,
+            upstream_llm_id: log.upstream_llm_id,
+            upstream_llm_name: log.upstream_llm_name,
+            stream: log.stream,
+            parse_ms: log.parse_ms,
+            queue_ms: log.queue_ms,
+            send_ms: log.send_ms,
+            ttft_ms: log.ttft_ms,
+            status_code: log.status_code,
+            error: log.error,
+            input_tokens: log.input_tokens,
+            output_tokens: log.output_tokens,
+            cached_tokens: log.cached_tokens,
+            cost: log.cost,
+            total_tokens: log.total_tokens,
+            output_ms: log.output_ms,
+            total_ms: log.total_ms,
+            created_at: log.created_at,
+            updated_at: log.updated_at,
+        }
+    }
+}
+
 /// Root request log together with its retry chain.
 #[derive(Debug, Serialize)]
 pub struct RequestLogListChain {
     #[serde(flatten)]
-    pub log: request_logs::Model,
+    pub log: RequestLogListRespData,
     /// Retries of this request, ordered from oldest to newest.
-    pub chain: Vec<request_logs::Model>,
+    pub chain: Vec<RequestLogListRespData>,
 }
 
 /// Detail of one request log, including its captured bodies.

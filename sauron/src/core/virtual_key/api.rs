@@ -20,8 +20,8 @@ use crate::{
         router_policy::{RouterPolicyListQuery, RouterPolicyListRespData},
         virtual_key::{
             VirtualKeyBatchDeleteReqData, VirtualKeyCreateReqData, VirtualKeyListQuery,
-            VirtualKeyRespData, VirtualKeyRouterPolicyIdsReqData, VirtualKeyUpdateReqData,
-            invalidate_caches,
+            VirtualKeyListRespData, VirtualKeyRespData, VirtualKeyRouterPolicyIdsReqData,
+            VirtualKeyUpdateReqData, invalidate_caches,
             service::{VirtualKeyService, VirtualKeyServiceError},
         },
     },
@@ -58,7 +58,7 @@ pub async fn get_virtual_keys(
     let items: Vec<_> = data
         .into_iter()
         .zip(usages)
-        .map(|(vkey, usage)| VirtualKeyRespData::new(vkey, usage))
+        .map(|(vkey, usage)| VirtualKeyListRespData::new(vkey, usage))
         .collect();
     finish_data!(PageData::new((items, total)));
 }

@@ -44,9 +44,10 @@ impl From<upstream_limit::LimitState> for UpstreamLimitRespData {
 
 /// Upstream LLM list item returned to the frontend.
 ///
-/// Omits `openai_base`, `anthropic_base`, `api_key`, `model_schema` and
-/// `pricing`; only the model ids (the keys of `model_schema`) are returned, as
-/// `models`.
+/// Omits `openai_base`, `anthropic_base`, `api_key`, `model_schema`,
+/// `pricing`, `quota`, `max_retry`, `max_cooldown`, `max_concurrency` and
+/// `updated_at`; only the model ids (the keys of `model_schema`) are returned,
+/// as `models`.
 #[derive(Debug, Serialize)]
 pub struct UpstreamLlmListRespData {
     pub id: HyUuid,
@@ -55,14 +56,6 @@ pub struct UpstreamLlmListRespData {
     pub endpoints: Endpoints,
     /// Model ids supported by the upstream.
     pub models: Vec<String>,
-    /// Consecutive failed upstream requests allowed before cooldown.
-    pub max_retry: i32,
-    /// Maximum exponential cooldown, in seconds.
-    pub max_cooldown: i32,
-    /// Concurrency limit passed to the scheduler; `0` means unlimited.
-    pub max_concurrency: i32,
-    /// Daily and monthly spending limits.
-    pub quota: Quota,
     pub enable: bool,
     /// Error of the most recent upstream request or test.
     pub last_error: Option<String>,
@@ -75,7 +68,6 @@ pub struct UpstreamLlmListRespData {
     /// Current daily and monthly usage.
     pub quota_usage: QuotaUsage,
     pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
 }
 
 impl UpstreamLlmListRespData {
@@ -95,17 +87,12 @@ impl UpstreamLlmListRespData {
                 .values()
                 .map(|schema| schema.id.clone())
                 .collect(),
-            max_retry: upstream.max_retry,
-            max_cooldown: upstream.max_cooldown,
-            max_concurrency: upstream.max_concurrency,
-            quota: upstream.quota,
             enable: upstream.enable,
             last_error: upstream.last_error,
             health,
             limit: limit.into(),
             quota_usage,
             created_at: upstream.created_at,
-            updated_at: upstream.updated_at,
         }
     }
 }

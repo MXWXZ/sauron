@@ -1,6 +1,6 @@
 import { Trans } from "@lingui/react/macro"
-import { useMutation } from "@tanstack/react-query"
-import { useMemo, useState } from "react"
+import { useMutation, useQuery } from "@tanstack/react-query"
+import { useEffect, useMemo, useState } from "react"
 
 import { FormRow } from "@/components/form-row.tsx"
 import { PriorityField } from "@/components/priority-field.tsx"
@@ -20,7 +20,9 @@ import { parsePriority } from "@/lib/priority.ts"
 import {
   MAX_LENGTH,
   updateVirtualKey,
+  virtualKeyDetailQuery,
   type VirtualKeyData,
+  type VirtualKeyListItem,
   type VirtualKeyUpdateInput,
 } from "./api.ts"
 import { VkQuotaFields } from "./quota-fields.tsx"
@@ -33,9 +35,10 @@ import {
 } from "./quota.ts"
 
 /**
- * Edit-virtual-key dialog. The parent remounts it (key) on every open, which
- * seeds the fields; only changed fields are submitted, and failures are
- * toasted by `apiRequest`.
+ * Edit-virtual-key dialog. The parent remounts it (key) on every open. The
+ * list row omits the quota configuration, so the dialog fetches the detail
+ * first to seed the fields; only changed fields are submitted, and failures
+ * are toasted by `apiRequest`.
  */
 export function EditVirtualKeyDialog({
   open,
@@ -45,7 +48,51 @@ export function EditVirtualKeyDialog({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  vk: VirtualKeyListItem
+  onSuccess: (updated: VirtualKeyData) => void
+}) {
+  const { data, isError } = useQuery({
+    ...virtualKeyDetailQuery(vk.id),
+    enabled: open,
+  })
+
+  useEffect(() => {
+    if (isError) {
+      onOpenChange(false)
+    }
+  }, [isError, onOpenChange])
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>
+            <Trans>Edit virtual key</Trans>
+          </DialogTitle>
+        </DialogHeader>
+        {data ? (
+          <EditVirtualKeyForm
+            vk={data}
+            onClose={() => onOpenChange(false)}
+            onSuccess={onSuccess}
+          />
+        ) : (
+          <div className="flex justify-center py-8">
+            <Spinner />
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function EditVirtualKeyForm({
+  vk,
+  onClose,
+  onSuccess,
+}: {
   vk: VirtualKeyData
+  onClose: () => void
   onSuccess: (updated: VirtualKeyData) => void
 }) {
   const [name, setName] = useState(vk.name)
@@ -59,7 +106,7 @@ export function EditVirtualKeyDialog({
       updateVirtualKey(vk.id, values),
     onSuccess: ({ message, data }) => {
       toast.add({ title: message, type: "success" })
-      onOpenChange(false)
+      onClose()
       onSuccess(data)
     },
   })
@@ -98,48 +145,41 @@ export function EditVirtualKeyDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
-      <DialogContent className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>
-            <Trans>Edit virtual key</Trans>
-          </DialogTitle>
-        </DialogHeader>
-        <FieldGroup className="gap-4 pt-4">
-          <FormRow
-            htmlFor="edit-virtual-key-name"
-            label={<Trans>Name</Trans>}
-            required
-          >
-            <Input
-              id="edit-virtual-key-name"
-              maxLength={MAX_LENGTH}
-              aria-required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </FormRow>
-          <PriorityField
-            id="edit-virtual-key-priority"
-            value={priority}
-            onChange={setPriority}
+    <>
+      <FieldGroup className="gap-4 pt-4">
+        <FormRow
+          htmlFor="edit-virtual-key-name"
+          label={<Trans>Name</Trans>}
+          required
+        >
+          <Input
+            id="edit-virtual-key-name"
+            maxLength={MAX_LENGTH}
+            aria-required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
           />
-          <VkQuotaFields
-            idPrefix="edit-virtual-key-quota"
-            draft={quota}
-            onChange={(patch) => setQuota((prev) => ({ ...prev, ...patch }))}
-          />
-        </FieldGroup>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            <Trans>Cancel</Trans>
-          </Button>
-          <Button disabled={!canSave} onClick={handleSubmit}>
-            {mutation.isPending && <Spinner data-icon="inline-start" />}
-            <Trans>Save</Trans>
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </FormRow>
+        <PriorityField
+          id="edit-virtual-key-priority"
+          value={priority}
+          onChange={setPriority}
+        />
+        <VkQuotaFields
+          idPrefix="edit-virtual-key-quota"
+          draft={quota}
+          onChange={(patch) => setQuota((prev) => ({ ...prev, ...patch }))}
+        />
+      </FieldGroup>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          <Trans>Cancel</Trans>
+        </Button>
+        <Button disabled={!canSave} onClick={handleSubmit}>
+          {mutation.isPending && <Spinner data-icon="inline-start" />}
+          <Trans>Save</Trans>
+        </Button>
+      </DialogFooter>
+    </>
   )
 }

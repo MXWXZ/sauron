@@ -82,13 +82,6 @@ export type UpstreamLlmListItem = {
   endpoints: UpstreamLlmEndpoint[]
   /** Model ids supported by the upstream. */
   models: string[]
-  /** Consecutive failed upstream requests allowed before cooldown. */
-  max_retry: number
-  /** Maximum exponential cooldown, in seconds. */
-  max_cooldown: number
-  /** Maximum concurrent requests; 0 means unlimited. */
-  max_concurrency: number
-  quota: UpstreamQuota | null
   quota_usage: QuotaUsage
   /** Quota cooldown deadline, RFC3339 UTC; separate from `cooldown_until`. */
   limit_cooldown_until: string | null
@@ -102,7 +95,6 @@ export type UpstreamLlmListItem = {
   /** End of the current cooldown; `null` when the upstream is selectable. */
   cooldown_until: string | null
   created_at: string
-  updated_at: string
 }
 
 /** One upstream LLM as returned by the detail endpoint (snake_case, no renames). */
@@ -221,17 +213,12 @@ export function toUpstreamLlmListItem(
     models: Object.keys(llm.model_schema),
     enable: llm.enable,
     last_error: llm.last_error,
-    max_retry: llm.max_retry,
-    max_cooldown: llm.max_cooldown,
-    max_concurrency: llm.max_concurrency,
-    quota: llm.quota,
     quota_usage: llm.quota_usage,
     limit_cooldown_until: llm.limit_cooldown_until,
     limit_reason: llm.limit_reason,
     failure_count: llm.failure_count,
     cooldown_until: llm.cooldown_until,
     created_at: llm.created_at,
-    updated_at: llm.updated_at,
   }
 }
 

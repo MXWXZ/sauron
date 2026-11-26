@@ -18,6 +18,13 @@ import { formatDateTime } from "@/lib/format.ts"
 import { routerPolicyDetailQuery, type RouterPolicyListItem } from "./api.ts"
 import { CONVERSION_LABELS } from "./conversion.ts"
 
+/** Placeholder for detail-only fields while the full entry is loading. */
+function LoadingValue() {
+  return (
+    <span className="inline-block h-4 w-40 animate-pulse rounded-md bg-muted" />
+  )
+}
+
 /**
  * Read-only router-policy detail dialog: renders the optional placeholder row
  * immediately and fetches the detail for the model schemas while open, closing
@@ -80,18 +87,26 @@ export function ViewRouterPolicyDialog({
             <DetailField label={t`Model`}>
               <ModelSummary models={models} />
             </DetailField>
-            <DetailField label={t`Trigger condition`}>
-              <span className="font-mono text-xs whitespace-pre-wrap">
-                {summary.condition}
-              </span>
-            </DetailField>
-            <DetailField label={t`Policy`}>
-              <span className="font-mono text-xs whitespace-pre-wrap">
-                {summary.policy}
-              </span>
-            </DetailField>
             <DetailField label={t`Conversion`}>
               {i18n._(CONVERSION_LABELS[summary.conversion])}
+            </DetailField>
+            <DetailField label={t`Trigger condition`}>
+              {detail ? (
+                <span className="font-mono text-xs whitespace-pre-wrap">
+                  {detail.condition}
+                </span>
+              ) : (
+                <LoadingValue />
+              )}
+            </DetailField>
+            <DetailField label={t`Policy`}>
+              {detail ? (
+                <span className="font-mono text-xs whitespace-pre-wrap">
+                  {detail.policy}
+                </span>
+              ) : (
+                <LoadingValue />
+              )}
             </DetailField>
             <DetailField label={t`Status`}>
               <StatusCell lastError={summary.last_error} />

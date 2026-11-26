@@ -16,11 +16,7 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { formatDateTime } from "@/lib/format.ts"
 import { useBillingCurrency } from "../settings/api.ts"
-import {
-  getVirtualKey,
-  virtualKeyQueryKey,
-  type VirtualKeyData,
-} from "./api.ts"
+import { virtualKeyDetailQuery, type VirtualKeyListItem } from "./api.ts"
 
 /**
  * Read-only virtual-key detail dialog: renders the optional placeholder row
@@ -37,16 +33,16 @@ export function ViewVirtualKeyDialog({
   onOpenChange: (open: boolean) => void
   vkId: string
   /** List row rendered until the fresh detail loads. */
-  placeholder?: VirtualKeyData
+  placeholder?: VirtualKeyListItem
 }) {
   const { i18n, t } = useLingui()
   const currency = useBillingCurrency()
   const { data, isError, isPending } = useQuery({
-    queryKey: virtualKeyQueryKey(vkId),
-    queryFn: async () => (await getVirtualKey(vkId)).data,
+    ...virtualKeyDetailQuery(vkId),
     enabled: open,
-    // Render the placeholder row until the fresh fetch lands.
-    placeholderData: placeholder,
+    // Render the list row until the fresh fetch lands; the quota configuration
+    // is detail-only and appears with the fresh data.
+    placeholderData: placeholder ? { ...placeholder, quota: null } : undefined,
   })
   const detail = data
 

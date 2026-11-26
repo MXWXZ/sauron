@@ -52,7 +52,7 @@ import {
   getVirtualKeyRouterPolicies,
   virtualKeyRouterPoliciesQueryKey,
   virtualKeyRouterPoliciesQueryScope,
-  type VirtualKeyData,
+  type VirtualKeyListItem,
 } from "./api.ts"
 
 const COLS = 7
@@ -69,7 +69,7 @@ export function VirtualKeyPoliciesDialog({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  vk: VirtualKeyData
+  vk: VirtualKeyListItem
 }) {
   const { i18n, t } = useLingui()
   const [page, setPage] = useState(1)

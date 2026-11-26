@@ -27,8 +27,6 @@ export type QuotaUsageBucket = {
   used: string
   /** Configured limit, `null` when this period is unlimited. */
   limit: string | null
-  /** Left amount, `null` when this period is unlimited. */
-  remaining: string | null
   /** When the current period resets, RFC3339 UTC. */
   reset_at: string
 }

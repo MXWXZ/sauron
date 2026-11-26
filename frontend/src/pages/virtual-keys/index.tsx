@@ -53,11 +53,13 @@ import {
   MAX_PAGE_SIZE,
   getVirtualKeys,
   resetVirtualKeyUsage,
+  toVirtualKeyListItem,
   updateVirtualKey,
   virtualKeyQueryKey,
   virtualKeysQueryKey,
   virtualKeysQueryRoot,
   type VirtualKeyData,
+  type VirtualKeyListItem,
   type VirtualKeyPageData,
   type VirtualKeySort,
 } from "./api.ts"
@@ -93,25 +95,28 @@ export function VirtualKeysPage() {
   // Each dialog's target survives closing (only `open` flips) so the exit
   // animation plays and the dialog keeps rendering its content while
   // animating out.
-  const [viewTarget, setViewTarget] = useState<VirtualKeyData | null>(null)
+  const [viewTarget, setViewTarget] = useState<VirtualKeyListItem | null>(null)
   const [viewOpen, setViewOpen] = useState(false)
-  const [policiesTarget, setPoliciesTarget] = useState<VirtualKeyData | null>(
-    null
-  )
+  const [policiesTarget, setPoliciesTarget] =
+    useState<VirtualKeyListItem | null>(null)
   const [policiesOpen, setPoliciesOpen] = useState(false)
   // Bumped on every open so the dialog remounts with a fresh search/page.
   const [policiesVersion, setPoliciesVersion] = useState(0)
-  const [editTarget, setEditTarget] = useState<VirtualKeyData | null>(null)
+  const [editTarget, setEditTarget] = useState<VirtualKeyListItem | null>(null)
   const [editOpen, setEditOpen] = useState(false)
   // Bumped on every open so the edit dialog remounts with a fresh draft.
   const [editVersion, setEditVersion] = useState(0)
-  const [deleteTarget, setDeleteTarget] = useState<VirtualKeyData | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<VirtualKeyListItem | null>(
+    null
+  )
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const [disableTarget, setDisableTarget] = useState<VirtualKeyData | null>(
+  const [disableTarget, setDisableTarget] = useState<VirtualKeyListItem | null>(
     null
   )
   const [disableOpen, setDisableOpen] = useState(false)
-  const [resetTarget, setResetTarget] = useState<VirtualKeyData | null>(null)
+  const [resetTarget, setResetTarget] = useState<VirtualKeyListItem | null>(
+    null
+  )
   const [resetOpen, setResetOpen] = useState(false)
 
   // Debounce the search box; a changed term always restarts from page 1.
@@ -155,15 +160,15 @@ export function VirtualKeysPage() {
   }
 
   /** Write one updated row into the caches; the PATCH response carries the
-   *  full row, so neither the list page nor the detail view needs a refetch. */
+   *  full row, so neither the list page nor the detail view needs a refetch.
+   *  The list rows omit the quota configuration. */
   function updateRow(updated: VirtualKeyData) {
+    const item = toVirtualKeyListItem(updated)
     queryClient.setQueryData<VirtualKeyPageData>(queryKey, (old) =>
       old
         ? {
             ...old,
-            data: old.data.map((row) =>
-              row.id === updated.id ? updated : row
-            ),
+            data: old.data.map((row) => (row.id === item.id ? item : row)),
           }
         : old
     )
@@ -251,7 +256,7 @@ export function VirtualKeysPage() {
   }
 
   /** Enabling applies directly; disabling asks for confirmation first. */
-  function handleToggle(vk: VirtualKeyData, enable: boolean) {
+  function handleToggle(vk: VirtualKeyListItem, enable: boolean) {
     if (enable) {
       toggleMutation.mutate({ id: vk.id, enable: true })
     } else {
@@ -260,29 +265,29 @@ export function VirtualKeysPage() {
     }
   }
 
-  function openView(vk: VirtualKeyData) {
+  function openView(vk: VirtualKeyListItem) {
     setViewTarget(vk)
     setViewOpen(true)
   }
 
-  function openPolicies(vk: VirtualKeyData) {
+  function openPolicies(vk: VirtualKeyListItem) {
     setPoliciesTarget(vk)
     setPoliciesVersion((v) => v + 1)
     setPoliciesOpen(true)
   }
 
-  function openEdit(vk: VirtualKeyData) {
+  function openEdit(vk: VirtualKeyListItem) {
     setEditTarget(vk)
     setEditVersion((v) => v + 1)
     setEditOpen(true)
   }
 
-  function openDelete(vk: VirtualKeyData) {
+  function openDelete(vk: VirtualKeyListItem) {
     setDeleteTarget(vk)
     setDeleteOpen(true)
   }
 
-  function openResetUsage(vk: VirtualKeyData) {
+  function openResetUsage(vk: VirtualKeyListItem) {
     setResetTarget(vk)
     setResetOpen(true)
   }

@@ -88,7 +88,7 @@ import {
 import {
   getVirtualKeys,
   virtualKeysQueryKey,
-  type VirtualKeyData,
+  type VirtualKeyListItem,
 } from "../virtual-keys/api.ts"
 import { useBillingCurrency } from "../settings/api.ts"
 import {
@@ -670,7 +670,7 @@ export function RequestLogsPage() {
       />
 
       {picker === "virtualKey" && (
-        <EntitySelectDialog<VirtualKeyData>
+        <EntitySelectDialog<VirtualKeyListItem>
           title={i18n._(msg`Select virtual key`)}
           searchPlaceholder={i18n._(msg`Search virtual keys`)}
           selectedId={filters.virtualKey?.id ?? null}

@@ -19,7 +19,8 @@ use crate::core::{
     entity::request_logs,
     request_log::{
         AwakedLog, CompletedLog, CreatedLog, DEFAULT_CACHE_TTL, OutputtingLog, QueuedLog,
-        RequestLogDetailRespData, RequestLogListChain, RequestLogListQuery, SentLog,
+        RequestLogDetailRespData, RequestLogListChain, RequestLogListQuery, RequestLogListRespData,
+        SentLog,
         body::{BodyKind, RequestLogBodyRepo},
         repo::RequestLogRepo,
     },
@@ -282,8 +283,13 @@ where
             roots
                 .into_iter()
                 .map(|root| RequestLogListChain {
-                    chain: chains.remove(&root.id).unwrap_or_default(),
-                    log: root,
+                    chain: chains
+                        .remove(&root.id)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(RequestLogListRespData::from)
+                        .collect(),
+                    log: root.into(),
                 })
                 .collect(),
             total,
@@ -856,7 +862,10 @@ mod tests {
 
     use super::*;
     use crate::core::{
-        entity::{request_log_bodies, request_logs::RequestParams},
+        entity::{
+            request_log_bodies,
+            request_logs::{ConversionLosses, RequestParams},
+        },
         request_log::{
             body::{BodyKind, cache_key},
             test_support::{at, count_row, id_rows, rows, uid},
@@ -1610,8 +1619,8 @@ mod tests {
 
         assert_eq!(total, 1);
         assert_eq!(logs.len(), 1);
-        assert_eq!(logs[0].log, root);
-        assert_eq!(logs[0].chain, [child]);
+        assert_eq!(logs[0].log, RequestLogListRespData::from(root));
+        assert_eq!(logs[0].chain, [RequestLogListRespData::from(child)]);
     }
 
     #[actix_cloud::tokio::test]
@@ -1723,8 +1732,8 @@ mod tests {
 
         assert_eq!(total, 1);
         assert_eq!(logs.len(), 1);
-        assert_eq!(logs[0].log, root);
-        assert_eq!(logs[0].chain, [child]);
+        assert_eq!(logs[0].log, RequestLogListRespData::from(root));
+        assert_eq!(logs[0].chain, [RequestLogListRespData::from(child)]);
     }
 
     #[actix_cloud::tokio::test]
@@ -1761,7 +1770,13 @@ mod tests {
         assert_eq!(logs[0].log.id, db_root.id);
         assert!(logs[0].chain.is_empty());
         assert_eq!(logs[1].log.id, cached_root.id);
-        assert_eq!(logs[1].chain, [cached_child, cached_grandchild]);
+        assert_eq!(
+            logs[1].chain,
+            [
+                RequestLogListRespData::from(cached_child),
+                RequestLogListRespData::from(cached_grandchild),
+            ]
+        );
         // `orphan` has a parent that is not on the page, so it is not attached.
         assert!(
             logs.iter()
@@ -1793,7 +1808,7 @@ mod tests {
 
         assert_eq!(total, 1);
         assert_eq!(logs.len(), 1);
-        assert_eq!(logs[0].log, persisted);
+        assert_eq!(logs[0].log, RequestLogListRespData::from(persisted));
         assert!(logs[0].chain.is_empty());
     }
 
@@ -1840,7 +1855,7 @@ mod tests {
 
         assert_eq!(total, 1);
         assert_eq!(logs.len(), 1);
-        assert_eq!(logs[0].log, root);
+        assert_eq!(logs[0].log, RequestLogListRespData::from(root));
     }
 
     #[actix_cloud::tokio::test]
@@ -1863,16 +1878,35 @@ mod tests {
             .unwrap();
 
         assert_eq!(total, 1);
-        assert_eq!(logs[0].chain, [child]);
+        assert_eq!(logs[0].chain, [RequestLogListRespData::from(child)]);
     }
 
     #[test]
     fn list_chain_serializes_flat_model_fields() {
-        let root = model(1, None, 100);
-        let child = model(2, Some(1), 90);
+        let mut root = model(1, None, 100);
+        root.session_id = Some("session".into());
+        root.user_agent = Some("test-agent".into());
+        root.request_params = Some(RequestParams(BTreeMap::from([(
+            "stream".into(),
+            "true".into(),
+        )])));
+        root.stop_reason = Some("end_turn".into());
+        root.losses = Some(ConversionLosses(vec![nazgul::Loss {
+            path: "/messages/0".into(),
+            kind: nazgul::LossKind::Dropped,
+            description: "dropped".into(),
+            value: None,
+        }]));
+        let mut child = model(2, Some(1), 90);
+        child.session_id = root.session_id.clone();
+        child.user_agent = root.user_agent.clone();
+        child.request_params = root.request_params.clone();
+        child.stop_reason = root.stop_reason.clone();
+        child.losses = root.losses.clone();
+
         let value = serde_json::to_value(RequestLogListChain {
-            log: root.clone(),
-            chain: vec![child.clone()],
+            log: root.clone().into(),
+            chain: vec![child.clone().into()],
         })
         .unwrap();
 
@@ -1883,6 +1917,21 @@ mod tests {
             value["chain"][0]["id"],
             serde_json::Value::String(child.id.to_string())
         );
+        // Fields only exposed by the detail endpoint are omitted from the
+        // root and every retry log.
+        for field in [
+            "session_id",
+            "user_agent",
+            "request_params",
+            "losses",
+            "stop_reason",
+        ] {
+            assert!(value.get(field).is_none(), "root includes {field}");
+            assert!(
+                value["chain"][0].get(field).is_none(),
+                "chain includes {field}"
+            );
+        }
     }
 
     // --- failures ---

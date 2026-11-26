@@ -1,3 +1,5 @@
+import { queryOptions } from "@tanstack/react-query"
+
 import { apiRequest } from "@/lib/api"
 import type { BaseQuota, QuotaUsage } from "@/lib/quota.ts"
 import type {
@@ -15,23 +17,41 @@ export type VirtualKeyQuota = BaseQuota & {
   degraded_priority?: number | null
 }
 
-/** One virtual key as returned by the backend (snake_case, no renames). */
-export type VirtualKeyData = {
+/** One virtual-key list row; the quota configuration is detail-only. */
+export type VirtualKeyListItem = {
   id: string
   name: string
   key: string
   priority: number
   enable: boolean
-  quota: VirtualKeyQuota | null
   quota_usage: QuotaUsage
   created_at: string
   updated_at: string
 }
 
+/** One virtual key as returned by the detail/create/update endpoints. */
+export type VirtualKeyData = VirtualKeyListItem & {
+  quota: VirtualKeyQuota | null
+}
+
+/** Project a detail response onto the list-row shape. */
+export function toVirtualKeyListItem(vk: VirtualKeyData): VirtualKeyListItem {
+  return {
+    id: vk.id,
+    name: vk.name,
+    key: vk.key,
+    priority: vk.priority,
+    enable: vk.enable,
+    quota_usage: vk.quota_usage,
+    created_at: vk.created_at,
+    updated_at: vk.updated_at,
+  }
+}
+
 /** One page of the virtual-key list. */
 export type VirtualKeyPageData = {
   total: number
-  data: VirtualKeyData[]
+  data: VirtualKeyListItem[]
 }
 
 /** Create payload; `key` omitted → the server generates "sk-dl-<uuid>". */
@@ -105,9 +125,21 @@ export function getVirtualKeys(
   })
 }
 
-/** Fetch one virtual key by id. */
+/** Fetch one virtual key by id, including its quota configuration. */
 export function getVirtualKey(id: string) {
   return apiRequest<VirtualKeyData>(`/virtual-keys/${id}`)
+}
+
+/**
+ * Shared detail query for the view and edit dialogs; a short stale window
+ * avoids duplicate detail GETs when both open in a row.
+ */
+export function virtualKeyDetailQuery(id: string) {
+  return queryOptions({
+    queryKey: virtualKeyQueryKey(id),
+    queryFn: async () => (await getVirtualKey(id)).data,
+    staleTime: 60_000,
+  })
 }
 
 /** Create a virtual key; returns HTTP 201 + the created item. */

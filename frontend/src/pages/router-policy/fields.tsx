@@ -339,24 +339,6 @@ export function RouterPolicyFields({
         }
         help={<ModelHint />}
       />
-      <CelField
-        id={`${id}-condition`}
-        label={<ConditionLabel />}
-        value={draft.condition}
-        onChange={(condition) => onChange({ condition })}
-        required
-        quickAdd="condition"
-        onSyncModels={syncModels}
-        syncDisabled={modelIds.length === 0}
-      />
-      <CelField
-        id={`${id}-policy`}
-        label={<PolicyLabel />}
-        value={draft.policy}
-        onChange={(policy) => onChange({ policy })}
-        required
-        quickAdd="policy"
-      />
       <FormRow
         htmlFor={`${id}-conversion`}
         label={<Trans>Conversion</Trans>}
@@ -380,13 +362,6 @@ export function RouterPolicyFields({
                 <Trans>
                   Always: keep the policy target order and convert unsupported
                   endpoints.
-                </Trans>
-              </span>
-              <span>
-                <Trans>
-                  Native support is never converted. Otherwise the fallback
-                  order is Anthropic → Responses → Chat, Responses → Chat →
-                  Anthropic, and Chat → Responses → Anthropic.
                 </Trans>
               </span>
             </span>
@@ -414,6 +389,24 @@ export function RouterPolicyFields({
           </SelectContent>
         </Select>
       </FormRow>
+      <CelField
+        id={`${id}-condition`}
+        label={<ConditionLabel />}
+        value={draft.condition}
+        onChange={(condition) => onChange({ condition })}
+        required
+        quickAdd="condition"
+        onSyncModels={syncModels}
+        syncDisabled={modelIds.length === 0}
+      />
+      <CelField
+        id={`${id}-policy`}
+        label={<PolicyLabel />}
+        value={draft.policy}
+        onChange={(policy) => onChange({ policy })}
+        required
+        quickAdd="policy"
+      />
     </FieldGroup>
   )
 }

@@ -1,6 +1,9 @@
 use std::sync::Arc;
 
-use actix_cloud::memorydb::MemoryDB;
+use actix_cloud::{
+    chrono::{DateTime, Utc},
+    memorydb::MemoryDB,
+};
 use actix_cloud_extra::HyUuid;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -58,7 +61,7 @@ pub struct VirtualKeyBatchDeleteReqData {
     pub ids: Vec<HyUuid>,
 }
 
-/// Virtual key returned by the list/detail/create/update endpoints, together
+/// Virtual key returned by the detail/create/update/reset endpoints, together
 /// with its current quota usage.
 #[derive(Debug, Serialize)]
 pub struct VirtualKeyRespData {
@@ -70,6 +73,38 @@ pub struct VirtualKeyRespData {
 impl VirtualKeyRespData {
     pub fn new(vkey: virtual_keys::Model, quota_usage: QuotaUsage) -> Self {
         Self { vkey, quota_usage }
+    }
+}
+
+/// Virtual key list item returned by `GET /virtual-keys`.
+///
+/// Omits the quota configuration (`quota`); the list only carries the current
+/// `quota_usage`.
+#[derive(Debug, Serialize)]
+pub struct VirtualKeyListRespData {
+    pub id: HyUuid,
+    pub name: String,
+    pub key: String,
+    pub priority: i32,
+    pub enable: bool,
+    /// Current daily and monthly usage.
+    pub quota_usage: QuotaUsage,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+impl VirtualKeyListRespData {
+    pub fn new(vkey: virtual_keys::Model, quota_usage: QuotaUsage) -> Self {
+        Self {
+            id: vkey.id,
+            name: vkey.name,
+            key: vkey.key,
+            priority: vkey.priority,
+            enable: vkey.enable,
+            quota_usage,
+            created_at: vkey.created_at,
+            updated_at: vkey.updated_at,
+        }
     }
 }
 

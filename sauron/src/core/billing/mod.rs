@@ -206,9 +206,6 @@ fn period_usage(spec: PeriodSpec, used: Decimal) -> PeriodUsage {
     PeriodUsage {
         used,
         limit: spec.limit,
-        remaining: spec.limit.map(|limit| {
-            Amount::from_decimal((limit.decimal() - used.decimal()).max(Decimal::ZERO))
-        }),
         reset_at: spec.end,
     }
 }
