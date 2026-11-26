@@ -1,8 +1,5 @@
-//! Independent wire-format validators for the OpenAI Responses API.
-//!
-//! They validate the subset of `POST /responses` request objects, `response`
-//! objects and streaming events that nazgul emits. Unknown keys, wrong types and
-//! malformed event sequences fail the test.
+//! Independent wire-format validators for the OpenAI Responses subset that
+//! nazgul emits; unknown keys, wrong types and malformed event sequences fail.
 
 use serde_json::{Map, Value};
 

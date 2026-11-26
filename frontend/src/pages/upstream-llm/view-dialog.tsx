@@ -150,10 +150,8 @@ function PricingSummary({
 }
 
 /**
- * Read-only upstream-LLM detail dialog: renders the optional placeholder row's
- * fields immediately and fetches the detail for the model schema, base URL and
- * API key while open, closing itself on failure (`apiRequest` has already
- * toasted it).
+ * Read-only upstream detail: renders the placeholder row, then fetches the
+ * detail-only fields while open.
  */
 export function ViewUpstreamLlmDialog({
   open,

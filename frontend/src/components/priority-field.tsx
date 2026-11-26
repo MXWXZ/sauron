@@ -7,9 +7,7 @@ import { Input } from "@/components/ui/input"
 import { MAX_PRIORITY, MIN_PRIORITY, parsePriority } from "@/lib/priority.ts"
 
 /**
- * Signed 32-bit priority input shared by the virtual key and router policy
- * forms. An empty value is incomplete rather than invalid; only a non-empty
- * value that does not parse shows an error.
+ * Signed 32-bit priority input; an empty value is incomplete, not invalid.
  */
 export function PriorityField({
   id,

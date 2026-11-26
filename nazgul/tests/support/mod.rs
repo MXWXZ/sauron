@@ -1,15 +1,5 @@
-//! Shared support for the test suite.
-//!
-//! This module is the common protocol-support layer: conversion wrappers, SSE
-//! parsing, loss assertions, fixtures and independent wire-format validators.
-//! It is used by the protocol/spec/streaming tests.
-//!
-//! Two independent validator modules live alongside this module. They are
-//! included only by their own test targets and are intentionally independent of
-//! the shared validators so they can catch mistakes in them.
-//!
-//! The validators in this module are independent reference implementations of
-//! the official wire formats:
+//! Shared test support: conversion wrappers, SSE parsing, loss assertions,
+//! fixtures and independent wire-format validators.
 //!
 //! * OpenAI Chat Completions — `POST /chat/completions` request, non-streaming
 //!   `chat.completion` response and `chat.completion.chunk` stream, as defined by

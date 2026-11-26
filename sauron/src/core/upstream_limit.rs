@@ -1,8 +1,5 @@
-//! Cache-only quota cooldown of upstreams.
-//!
-//! Unlike [`crate::core::upstream_health`], this state is not related to
-//! consecutive failures. It records when an upstream may next become usable
-//! after exhausting a daily or monthly quota.
+//! Cache-only quota cooldown of upstreams: when an upstream may next become
+//! usable after exhausting a daily or monthly quota.
 
 use std::{sync::Arc, time::Duration};
 

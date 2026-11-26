@@ -1,21 +1,12 @@
-# React + TypeScript + Vite + shadcn/ui
+# Sauron Frontend
 
-This is a template for a new Vite project with React, TypeScript, and shadcn/ui.
+Web UI for Sauron, built with Vite, React 19, TypeScript, Tailwind CSS v4 and shadcn/ui on Base UI. See `CLAUDE.md` for architecture and conventions.
 
-## Adding components
-
-To add components to your app, run the following command:
+## Development
 
 ```bash
-npx shadcn@latest add button
+pnpm install
+pnpm dev
 ```
 
-This will place the ui components in the `src/components` directory.
-
-## Using components
-
-To use the components in your app, import them as follows:
-
-```tsx
-import { Button } from "@/components/ui/button"
-```
+The dev server proxies `/api` to `http://localhost:8080`. Production builds go to `dist/` via `pnpm build`; the root `make static` copies them into the backend's `bin/assets`.

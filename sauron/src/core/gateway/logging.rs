@@ -40,8 +40,7 @@ use crate::{
     },
 };
 
-/// Positive seconds as a [`Duration`]; non-positive or out-of-range values
-/// clamp to one second.
+/// Positive seconds as a [`Duration`]; non-positive values clamp to one second.
 fn positive_secs(seconds: i32) -> Duration {
     Duration::from_secs(u64::try_from(seconds).unwrap_or(1).max(1))
 }
@@ -56,11 +55,9 @@ pub(crate) struct StageTimes {
     pub outputting_at: Option<Instant>,
 }
 
-/// Request-log handle inserted by [`log_request`] for gateway handlers.
-///
-/// Handlers complete the log themselves through
-/// [`RequestLogContext::mark_completed`] when they control the end of the
-/// request; otherwise the middleware completes it once the handler returns.
+/// Request-log handle inserted by [`log_request`]; handlers that control the
+/// end of the request complete the log themselves, otherwise the middleware
+/// completes it.
 #[derive(Clone)]
 pub(crate) struct RequestLogContext {
     id: HyUuid,
@@ -99,12 +96,10 @@ impl RequestLogContext {
         self
     }
 
-    /// Body logging configuration, inherited by retry logs.
     pub(crate) fn body_config(&self) -> Option<BodyLogConfig> {
         self.body.as_ref().map(BodyLogHandle::config)
     }
 
-    /// Body writer, if body logging is enabled.
     pub(crate) fn body_handle(&self) -> Option<BodyLogHandle> {
         self.body.clone()
     }
@@ -117,14 +112,12 @@ impl RequestLogContext {
         }
     }
 
-    /// Set the body cache TTL, normally to the resolved upstream timeout.
     pub(crate) async fn body_set_ttl(&self, seconds: i32) {
         if let Some(body_log) = &self.body {
             body_log.set_ttl(positive_secs(seconds)).await;
         }
     }
 
-    /// Cache lifetime of in-flight request log updates.
     pub(crate) fn cache_ttl(&self) -> Duration {
         *self
             .cache_ttl
@@ -132,7 +125,6 @@ impl RequestLogContext {
             .expect("request log cache ttl poisoned")
     }
 
-    /// Set the cache lifetime, normally to the resolved upstream timeout.
     pub(crate) fn set_cache_ttl(&self, seconds: i32) {
         *self
             .cache_ttl
@@ -140,7 +132,6 @@ impl RequestLogContext {
             .expect("request log cache ttl poisoned") = positive_secs(seconds);
     }
 
-    /// Append a response body chunk.
     pub(crate) async fn body_response(&self, body: &Bytes) {
         if let Some(body_log) = &self.body {
             body_log.response(body).await;
@@ -154,7 +145,6 @@ impl RequestLogContext {
         }
     }
 
-    /// Append conversion losses collected for this attempt.
     pub(crate) fn add_losses(&self, losses: impl IntoIterator<Item = Loss>) {
         self.losses
             .lock()
@@ -162,7 +152,6 @@ impl RequestLogContext {
             .extend(losses);
     }
 
-    /// Conversion losses collected for this attempt.
     fn losses(&self) -> Vec<Loss> {
         self.losses
             .lock()
@@ -170,17 +159,14 @@ impl RequestLogContext {
             .clone()
     }
 
-    /// Id of the request log.
     pub(crate) fn id(&self) -> HyUuid {
         self.id
     }
 
-    /// Time the request entered the logging middleware.
     pub(crate) fn created_at(&self) -> Instant {
         self.stages().created_at
     }
 
-    /// Stage timestamps recorded so far.
     pub(crate) fn stages(&self) -> StageTimes {
         *self
             .stages
@@ -188,23 +174,18 @@ impl RequestLogContext {
             .expect("request log stage times poisoned")
     }
 
-    /// Record the time the request log was queued, keeping the first value.
     pub(crate) fn mark_queued(&self) {
         self.mark(|stages| &mut stages.queued_at);
     }
 
-    /// Record the time the request log was awaked, keeping the first value.
     pub(crate) fn mark_awaked(&self) {
         self.mark(|stages| &mut stages.awaked_at);
     }
 
-    /// Record the time the request log was sent, keeping the first value.
     pub(crate) fn mark_sent(&self) {
         self.mark(|stages| &mut stages.sent_at);
     }
 
-    /// Record the time the request log started outputting, keeping the first
-    /// value.
     pub(crate) fn mark_outputting(&self) {
         self.mark(|stages| &mut stages.outputting_at);
     }
@@ -219,50 +200,40 @@ impl RequestLogContext {
         .get_or_insert_with(Instant::now);
     }
 
-    /// Whether the log was completed.
     fn completed(&self) -> bool {
         self.completed.load(Ordering::Acquire)
     }
 
-    /// Defer completion until a streaming response body ends.
-    ///
-    /// The middleware skips its own completion for a deferred log; whoever
-    /// streams the body must complete it.
+    /// Defer completion until a streaming response body ends; the middleware
+    /// then skips its own completion.
     pub(crate) fn defer_completion(&self) {
         self.deferred.store(true, Ordering::Release);
     }
 
-    /// Whether completion was deferred to the response body.
     pub(crate) fn deferred(&self) -> bool {
         self.deferred.load(Ordering::Acquire)
     }
 
-    /// Milliseconds from `from` to now.
     fn stage_ms(from: Option<Instant>) -> Option<i32> {
         from.and_then(|at| i32::try_from(at.elapsed().as_millis()).ok())
     }
 
-    /// Milliseconds since the context was created.
     pub(crate) fn parse_ms(&self) -> Option<i32> {
         Self::stage_ms(Some(self.created_at()))
     }
 
-    /// Milliseconds since the request was queued.
     pub(crate) fn queue_ms(&self) -> Option<i32> {
         Self::stage_ms(self.stages().queued_at)
     }
 
-    /// Milliseconds since the request was awoken.
     pub(crate) fn send_ms(&self) -> Option<i32> {
         Self::stage_ms(self.stages().awaked_at)
     }
 
-    /// Milliseconds since the request was sent.
     pub(crate) fn ttft_ms(&self) -> Option<i32> {
         Self::stage_ms(self.stages().sent_at)
     }
 
-    /// Milliseconds since outputting started.
     pub(crate) fn output_ms(&self) -> Option<i32> {
         Self::stage_ms(self.stages().outputting_at)
     }
@@ -274,10 +245,8 @@ impl RequestLogContext {
         Self::stage_ms(stages.outputting_at.or(stages.sent_at))
     }
 
-    /// Complete the request log unless it was already completed.
-    ///
-    /// The completion flag is set only after the service succeeds, so a failed
-    /// handler-side completion can still be retried by the middleware.
+    /// Complete the request log once; the completion flag is set only after
+    /// the service succeeds, so a failed completion can be retried.
     pub(crate) async fn mark_completed<C>(
         &self,
         service: &RequestLogService<'_, C>,
@@ -300,12 +269,8 @@ impl RequestLogContext {
     }
 }
 
-/// Best-effort completion guard for the logging middleware.
-///
-/// If the middleware future is dropped before the log is completed (for
-/// example when the HTTP/1 dispatcher drops the service future on a connection
-/// error), the guard spawns a completion task. It cannot run after the process
-/// exits, nor complete a handler that never returns.
+/// Best-effort completion guard: if the middleware future is dropped before
+/// the log is completed, spawn a completion task.
 struct CompletionGuard {
     context: RequestLogContext,
     db: DatabaseConnection,
@@ -350,10 +315,8 @@ impl Drop for CompletionGuard {
     }
 }
 
-/// Read the body logging configuration for this request.
-///
-/// Only gateway POST requests are captured.
-/// Settings failures only disable body logging; they never fail the request.
+/// Read the body logging configuration; only gateway POST requests are
+/// captured, and a settings failure only disables body logging.
 async fn body_logging_config(
     req: &ServiceRequest,
     sauron: &Sauron,
@@ -393,10 +356,8 @@ async fn body_logging_config(
 
 /// Middleware recording every gateway request in `request_logs`.
 ///
-/// Wrapped with `middleware::from_fn` on each gateway route, inside the auth
-/// guard, so the [`Request`] extension is already populated when the log entry
-/// is created. A missing prerequisite returns 500; a failed log write only skips
-/// logging and never affects the request itself.
+/// Runs inside the auth guard, so the [`Request`] extension is populated. A
+/// failed log write only skips logging and never affects the request.
 pub(crate) async fn log_request<B>(
     req: ServiceRequest,
     next: Next<B>,
@@ -517,9 +478,8 @@ async fn insert_log(
     Some(context.with_body(body))
 }
 
-/// Create the request log for `req`, returning its context.
-///
-/// A logging failure is reported and yields `None`; the request continues.
+/// Create the request log for `req`; a logging failure yields `None` and the
+/// request continues.
 async fn create_log(
     req: &ServiceRequest,
     sauron: &Sauron,
@@ -537,10 +497,7 @@ async fn create_log(
     Ok(insert_log(sauron, global, log, created_at, body_config).await)
 }
 
-/// Create the request log of a retry attempt chained to `parent_id`.
-///
-/// A logging failure is reported and yields `None`; the caller decides
-/// whether to retry without a log.
+/// Create the log of a retry attempt; a logging failure yields `None`.
 pub(super) async fn create_retry_log(
     req: &HttpRequest,
     request: &Request,

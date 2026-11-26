@@ -60,10 +60,8 @@ function TimeColumn({
 }
 
 /**
- * Time picker built from the shadcn popover primitives (shadcn has no
- * dedicated time-picker component): a typed `HH:MM` input plus a clock button
- * opening scrollable hour/minute columns. `endOfDay` allows `24:00` (the
- * open right edge of a range).
+ * `HH:MM` input plus a clock button opening scrollable hour/minute columns.
+ * `endOfDay` allows the right-open edge `24:00`.
  */
 export function TimePicker({
   id,

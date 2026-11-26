@@ -5,12 +5,7 @@ import { XIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 
-/**
- * Model ids rendered as badges. The caller owns the container; passing
- * `onEdit` makes the whole badge open the schema editor, and `onRemove` adds a
- * remove button. `widths` optionally pins each badge's width (px), aligned
- * with `models`.
- */
+/** Model ids as badges; `widths` optionally pins each badge width in px. */
 export function ModelBadges({
   models,
   widths,

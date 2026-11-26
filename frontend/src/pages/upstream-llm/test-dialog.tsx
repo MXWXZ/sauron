@@ -30,12 +30,8 @@ import {
 import { EndpointBadge } from "./provider-badge.tsx"
 
 /**
- * Test-upstream-LLM dialog: picks one of the upstream's model ids, then asks
- * the backend to test every declared endpoint with it. The per-endpoint
- * outcome (`[{ endpoint, error }]`) renders inside the dialog, which stays
- * open so another model can be tried; `onTested` refreshes the stored
- * `last_error` summary after every attempt, successful or not. The parent
- * remounts it on every open so the selection and results reset.
+ * Test dialog: picks one model and tests every declared endpoint, showing the
+ * per-endpoint results in place and staying open for another try.
  */
 export function TestUpstreamLlmDialog({
   open,

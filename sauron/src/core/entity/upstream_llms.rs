@@ -108,8 +108,9 @@ pub struct Model {
     pub idle_timeout: i32,
     /// Total timeout of a request to the upstream, in seconds.
     pub timeout: i32,
-    /// Maximum number of concurrent requests passed to the scheduler; `0`
-    /// means unlimited. Enforcement is left to the scheduler.
+    /// Maximum number of concurrent gateway attempts; `0` means unlimited.
+    /// Enforced by the scheduler, with `N-1` priority-ordered slots plus one
+    /// shared slot.
     #[serde(default)]
     pub max_concurrency: i32,
     /// Per-model pricing configuration.

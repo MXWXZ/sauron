@@ -1,8 +1,6 @@
-//! Independent validators used by the spec-conformance tests.
-//!
-//! These helpers encode the *official* OpenAI Chat Completions and Anthropic
-//! Messages wire shapes. They deliberately do not reuse the shared support
-//! layer and do not derive expectations from the crate under test.
+//! Independent validators for the spec-conformance tests, encoding the official
+//! OpenAI Chat Completions and Anthropic Messages wire shapes without reusing
+//! the shared support layer.
 
 #![allow(dead_code)]
 

@@ -1,10 +1,8 @@
 //! Client-to-upstream endpoint planning for protocol conversion.
 //!
-//! Routing records the endpoint requested by the client separately from the
-//! endpoint actually called on the upstream. [`plan`] decides whether an
-//! upstream serves the request natively or through a nazgul conversion; the
-//! forwarding path converts request/response bodies while collecting
-//! `nazgul::Loss` values into the request-log loss field.
+//! [`plan`] decides whether an upstream serves a request natively or through a
+//! nazgul conversion; the forwarding path collects the resulting `nazgul::Loss`
+//! values into the request log.
 
 use nazgul::{ConversionOptions, Format, Loss, MaxTokensField, StreamUsage, TimestampPolicy};
 use serde_json::Value;
@@ -50,9 +48,7 @@ impl From<Endpoint> for Format {
 }
 
 /// Whether `endpoints` can serve `request` through `upstream_endpoint` under
-/// `mode`.
-///
-/// Both routing and cached-session validation go through this predicate.
+/// `mode`; used by routing and cached-session validation.
 pub fn supported(
     endpoints: &Endpoints,
     request: Endpoint,
@@ -67,15 +63,10 @@ pub fn supported(
 /// Choose the upstream endpoint for `request`, or `None` when the upstream
 /// cannot serve it.
 ///
-/// A native endpoint is always preferred. Otherwise the conversion targets are
-/// tried in protocol-family order:
-///
-/// - Anthropic Messages prefers OpenAI Responses, then Chat Completions.
-/// - OpenAI Responses prefers Chat Completions, then Anthropic Messages.
-/// - OpenAI Chat Completions prefers Responses, then Anthropic Messages.
-///
-/// The caller applies the policy's [`ConversionMode`] through [`allows`] and
-/// [`order`].
+/// A native endpoint is always preferred; otherwise the conversion targets are
+/// tried in protocol-family order (Anthropic → Responses → Chat, Responses →
+/// Chat → Anthropic, Chat → Responses → Anthropic). The caller applies the
+/// policy's [`ConversionMode`] through [`allows`] and [`order`].
 pub fn plan(endpoints: &Endpoints, request: Endpoint) -> Option<Conversion> {
     if endpoints.contains(request) {
         return Some(Conversion::identity(request));

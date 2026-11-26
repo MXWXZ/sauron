@@ -10,31 +10,24 @@ use crate::core::{
     entity::{router_policies, upstream_llms},
 };
 
-/// Memory db key of a cached router policy.
 fn policy_key(id: &HyUuid) -> String {
     format!("route:policy:{id}")
 }
 
-/// Memory db key of a cached upstream LLM.
 fn llm_id_key(id: &HyUuid) -> String {
     format!("route:llm:id:{id}")
 }
 
-/// Memory db key of an upstream LLM name to id mapping.
 fn llm_name_key(name: &str) -> String {
     format!("route:llm:name:{name}")
 }
 
-/// Memory db key of a virtual key's authorized policy ids.
 fn vk_key(id: &HyUuid) -> String {
     format!("route:vk:{id}")
 }
 
-/// Memory db key of the policy namespace generation counter.
 const POLICY_GEN_KEY: &str = "route:gen:policy";
-/// Memory db key of the upstream LLM namespace generation counter.
 const LLM_GEN_KEY: &str = "route:gen:llm";
-/// Memory db key of the virtual key namespace generation counter.
 const VK_GEN_KEY: &str = "route:gen:vk";
 
 /// Route cache namespaces, each guarded by its own generation counter.
@@ -71,8 +64,7 @@ const ABSENT_MARKER: &str = "null";
 pub(super) struct RouteCacheRepo;
 
 impl RouteCacheRepo {
-    /// Read the current generation of `namespace`; `0` when it was never
-    /// bumped.
+    /// Read the current generation of `namespace`; `0` when never bumped.
     pub async fn generation(memorydb: &Arc<dyn MemoryDB>, namespace: Namespace) -> Result<i64> {
         let Some(value) = memorydb.get(namespace.generation_key()).await? else {
             return Ok(0);
@@ -82,11 +74,8 @@ impl RouteCacheRepo {
             .map_err(|_| anyhow!("invalid route cache generation: {value:?}"))
     }
 
-    /// Bump the generation of `namespace`.
-    ///
-    /// A filler that read the generation before this bump drops the entry it
-    /// cached afterwards, so a stale database read can never be cached after
-    /// its invalidation.
+    /// Bump the generation of `namespace`: a filler that read the old value
+    /// drops the entry it cached afterwards, so a stale read is never cached.
     pub async fn bump_generation(memorydb: &Arc<dyn MemoryDB>, namespace: Namespace) -> Result<()> {
         memorydb
             .incr(namespace.generation_key())
@@ -95,9 +84,8 @@ impl RouteCacheRepo {
             .map_err(anyhow::Error::from)
     }
 
-    /// Cache `value` under every key in `keys` unless the namespace
-    /// generation changed since `generation` was read; delete the keys when
-    /// it did.
+    /// Cache `value` under `keys` unless the generation changed; delete the
+    /// keys when it did.
     async fn set_many_checked<T>(
         memorydb: &Arc<dyn MemoryDB>,
         namespace: Namespace,
@@ -114,9 +102,8 @@ impl RouteCacheRepo {
         Self::check_generation(memorydb, namespace, generation, keys).await
     }
 
-    /// Cache the absence marker under every key in `keys` unless the
-    /// namespace generation changed since `generation` was read; delete the
-    /// keys when it did.
+    /// Cache the absence marker under `keys` unless the generation changed;
+    /// delete the keys when it did.
     async fn set_absent_checked(
         memorydb: &Arc<dyn MemoryDB>,
         namespace: Namespace,
@@ -132,8 +119,7 @@ impl RouteCacheRepo {
         Self::check_generation(memorydb, namespace, generation, keys).await
     }
 
-    /// Delete `keys` when the generation of `namespace` moved since
-    /// `generation` was read.
+    /// Delete `keys` when the generation moved since `generation` was read.
     async fn check_generation(
         memorydb: &Arc<dyn MemoryDB>,
         namespace: Namespace,
@@ -146,7 +132,6 @@ impl RouteCacheRepo {
         Ok(())
     }
 
-    /// Read the cache entry under `key`, or `None` on a cache miss.
     async fn get_entry<T>(memorydb: &Arc<dyn MemoryDB>, key: &str) -> Result<Option<Cached<T>>>
     where
         T: DeserializeOwned,
@@ -160,7 +145,6 @@ impl RouteCacheRepo {
         Ok(Some(Cached::Value(serde_json::from_str(&data)?)))
     }
 
-    /// Get the cached router policy `id`, or `None` on a cache miss.
     pub async fn get_policy(
         memorydb: &Arc<dyn MemoryDB>,
         id: HyUuid,
@@ -168,8 +152,6 @@ impl RouteCacheRepo {
         Self::get_entry(memorydb, &policy_key(&id)).await
     }
 
-    /// Cache router policy `policy` unless the policy generation changed
-    /// since `generation` was read; delete the entry when it did.
     pub async fn set_policy_checked(
         memorydb: &Arc<dyn MemoryDB>,
         generation: i64,
@@ -185,8 +167,6 @@ impl RouteCacheRepo {
         .await
     }
 
-    /// Cache router policies `policies` unless the policy generation changed
-    /// since `generation` was read; delete the entries when it did.
     pub async fn set_policies_checked(
         memorydb: &Arc<dyn MemoryDB>,
         generation: i64,
@@ -202,9 +182,6 @@ impl RouteCacheRepo {
         Self::check_generation(memorydb, Namespace::Policy, generation, &keys).await
     }
 
-    /// Cache the absence of router policies `ids` unless the policy
-    /// generation changed since `generation` was read; delete the entries
-    /// when it did.
     pub async fn set_policies_absent(
         memorydb: &Arc<dyn MemoryDB>,
         generation: i64,
@@ -214,13 +191,11 @@ impl RouteCacheRepo {
         Self::set_absent_checked(memorydb, Namespace::Policy, generation, &keys).await
     }
 
-    /// Drop the cached router policies `ids`.
     pub async fn delete_policies(memorydb: &Arc<dyn MemoryDB>, ids: &[HyUuid]) -> Result<()> {
         let keys = ids.iter().map(policy_key).collect::<Vec<_>>();
         cache::delete_many(memorydb, &keys).await
     }
 
-    /// Get the cached upstream LLM `id`, or `None` on a cache miss.
     pub async fn get_llm(
         memorydb: &Arc<dyn MemoryDB>,
         id: HyUuid,
@@ -228,9 +203,6 @@ impl RouteCacheRepo {
         Self::get_entry(memorydb, &llm_id_key(&id)).await
     }
 
-    /// Cache upstream LLM `llm` under its id and name unless the upstream
-    /// generation changed since `generation` was read; delete both entries
-    /// when it did.
     pub async fn set_llm_checked(
         memorydb: &Arc<dyn MemoryDB>,
         generation: i64,
@@ -243,9 +215,6 @@ impl RouteCacheRepo {
         Self::check_generation(memorydb, Namespace::Llm, generation, &[id_key, name_key]).await
     }
 
-    /// Cache the absence of upstream LLM `id` and, when known, its `name`
-    /// mapping, unless the upstream generation changed since `generation`
-    /// was read; delete the entries when it did.
     pub async fn set_llm_absent(
         memorydb: &Arc<dyn MemoryDB>,
         generation: i64,
@@ -259,7 +228,6 @@ impl RouteCacheRepo {
         Self::set_absent_checked(memorydb, Namespace::Llm, generation, &keys).await
     }
 
-    /// Cache the absence of an upstream LLM name mapping.
     pub async fn set_llm_name_absent(
         memorydb: &Arc<dyn MemoryDB>,
         generation: i64,
@@ -268,7 +236,6 @@ impl RouteCacheRepo {
         Self::set_absent_checked(memorydb, Namespace::Llm, generation, &[llm_name_key(name)]).await
     }
 
-    /// Drop the cached upstream LLMs `ids` and their `names`.
     pub async fn delete_llms_and_names(
         memorydb: &Arc<dyn MemoryDB>,
         ids: &[HyUuid],
@@ -279,7 +246,6 @@ impl RouteCacheRepo {
         cache::delete_many(memorydb, &keys).await
     }
 
-    /// Get the id mapped to upstream LLM `name`, or `None` on a cache miss.
     pub async fn get_llm_name(
         memorydb: &Arc<dyn MemoryDB>,
         name: &str,
@@ -287,7 +253,6 @@ impl RouteCacheRepo {
         Self::get_entry(memorydb, &llm_name_key(name)).await
     }
 
-    /// Drop the cached name mappings of upstream LLMs `names`.
     pub async fn delete_llm_names(memorydb: &Arc<dyn MemoryDB>, names: &[String]) -> Result<()> {
         let keys = names
             .iter()
@@ -296,15 +261,10 @@ impl RouteCacheRepo {
         cache::delete_many(memorydb, &keys).await
     }
 
-    /// Get the authorized policy ids of virtual key `id`, or `None` on a
-    /// cache miss.
     pub async fn get_vk(memorydb: &Arc<dyn MemoryDB>, id: HyUuid) -> Result<Option<Vec<HyUuid>>> {
         cache::get_json(memorydb, &vk_key(&id)).await
     }
 
-    /// Cache the authorized policy ids of virtual key `id` unless the virtual
-    /// key generation changed since `generation` was read; delete the entry
-    /// when it did.
     pub async fn set_vk_checked(
         memorydb: &Arc<dyn MemoryDB>,
         generation: i64,
@@ -314,12 +274,10 @@ impl RouteCacheRepo {
         Self::set_many_checked(memorydb, Namespace::Vk, generation, &[vk_key(&id)], ids).await
     }
 
-    /// Drop the cached authorized policy ids of virtual key `id`.
     pub async fn delete_vk(memorydb: &Arc<dyn MemoryDB>, id: HyUuid) -> Result<()> {
         cache::delete(memorydb, &vk_key(&id)).await
     }
 
-    /// Drop the cached authorized policy ids of virtual keys `ids`.
     pub async fn delete_vks(memorydb: &Arc<dyn MemoryDB>, ids: &[HyUuid]) -> Result<()> {
         let keys = ids.iter().map(vk_key).collect::<Vec<_>>();
         cache::delete_many(memorydb, &keys).await

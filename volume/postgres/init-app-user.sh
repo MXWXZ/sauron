@@ -1,14 +1,10 @@
-# NOTE: no shebang line on purpose — the postgres entrypoint either sources
-# .sh init files or execs them; without a shebang the exec path falls back to
-# bash interpreting the file, which avoids bind-mount exec quirks (Docker
-# Desktop on macOS: "bad interpreter: Permission denied").
+# NOTE: no shebang line on purpose — the postgres entrypoint sources or execs
+# .sh init files; without a shebang the exec path falls back to bash, which
+# avoids bind-mount exec quirks (Docker Desktop on macOS).
 set -euo pipefail
 
 # Creates the low-privilege application user on first init. The image
-# superuser is always "postgres" (its password comes from
-# POSTGRES_ADMIN_PASSWORD); the app user gets the app database as owner only —
-# no superuser, createdb or createrole.
-
+# superuser is always "postgres"; the app user owns the app database only.
 : "${POSTGRES_APP_USER:?POSTGRES_APP_USER is required}"
 : "${POSTGRES_APP_PASSWORD:?POSTGRES_APP_PASSWORD is required}"
 : "${POSTGRES_DB:?POSTGRES_DB is required}"

@@ -42,13 +42,9 @@ impl From<upstream_limit::LimitState> for UpstreamLimitRespData {
     }
 }
 
-/// Upstream LLM list item returned to the frontend.
-///
-/// Omits `openai_base`, `anthropic_base`, `api_key`, `model_schema`,
-/// `pricing`, `max_retry`, `max_cooldown`, `max_concurrency` and
-/// `updated_at`; only the model ids (the keys of `model_schema`) are returned,
-/// as `models`. `quota` carries the quota configuration merged with the
-/// current usage.
+/// Upstream LLM list item: omits credentials, bases, pricing, retry settings
+/// and `updated_at`, and returns only the model ids (`models`). `quota` is
+/// merged with current usage.
 #[derive(Debug, Serialize)]
 pub struct UpstreamLlmListRespData {
     pub id: HyUuid,
@@ -99,10 +95,8 @@ impl UpstreamLlmListRespData {
     }
 }
 
-/// Upstream LLM detail returned by the detail/create/update/reset endpoints.
-///
-/// Mirrors the persisted entity with `quota` merged into its current usage,
-/// and adds the cache-only breaker and quota cooldown state.
+/// Upstream LLM detail with quota merged into current usage plus the
+/// cache-only breaker and quota cooldown state.
 #[derive(Debug, Serialize)]
 pub struct UpstreamLlmRespData {
     pub id: HyUuid,
@@ -181,14 +175,12 @@ pub struct UpstreamLlmListQuery {
     /// Case-insensitive substring matched against the upstream LLM name or
     /// its model ids.
     pub q: Option<String>,
-    /// Keep only upstream LLMs declaring any of the given `endpoint[]`
-    /// parameters, e.g. `?endpoint[]=openai.chat_completions`.
+    /// Keep only upstreams declaring any `endpoint[]` parameter.
     pub endpoint: Option<Vec<Endpoint>>,
-    /// Keep only upstream LLMs whose enable state matches any of the given
-    /// `enable[]` parameters, e.g. `?enable[]=true&enable[]=false`.
+    /// Keep only upstreams whose enable state matches any `enable[]` parameter.
     pub enable: Option<Vec<bool>>,
-    /// Sort expression, e.g. `created_at`, `+created_at` or `-created_at`.
-    /// Unknown fields are ignored.
+    /// Sort expression such as `created_at`/`-created_at`; unknown fields are
+    /// ignored.
     pub sort: Option<String>,
 }
 

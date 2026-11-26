@@ -83,9 +83,8 @@ const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 ]
 
 /**
- * RFC3339 UTC → time relative to `now`, e.g. "30 minutes ago". `now` is a
- * parameter so callers can tick it and keep the label fresh. Timestamps ahead
- * of `now` (clock skew or a stale caller clock) render as the present.
+ * Relative time; `now` is a parameter so callers can tick it. Future
+ * timestamps clamp to the present.
  */
 export function formatRelativeTime(
   locale: string,

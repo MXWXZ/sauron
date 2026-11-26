@@ -37,9 +37,8 @@ function moneyToScaled(value: string) {
 }
 
 /**
- * Progress of `used` against `limit`: the bar percentage (clamped to
- * `[0, 100]`) and whether the limit is reached. An unlimited period is full
- * once anything is used. Exact BigInt comparison, no floating-point money.
+ * Bar percentage (clamped to `[0, 100]`) and whether `used` reached `limit`.
+ * Uses exact scaled integers, never floating-point money.
  */
 export function moneyProgress(used: string, limit: string | null) {
   const usedValue = moneyToScaled(used)

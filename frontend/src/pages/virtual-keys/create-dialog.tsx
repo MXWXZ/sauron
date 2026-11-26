@@ -28,10 +28,7 @@ import {
   type VirtualKeyQuotaDraft,
 } from "./quota.ts"
 
-/**
- * Create-virtual-key dialog. The parent remounts it (key) on every open,
- * which resets the fields; failures are toasted by `apiRequest`.
- */
+/** Create-key dialog; remounted per open so the fields reset. */
 export function CreateVirtualKeyDialog({
   open,
   onOpenChange,

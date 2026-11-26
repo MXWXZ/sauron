@@ -1,8 +1,7 @@
 //! Billing configuration types shared by upstreams and virtual keys.
 //!
-//! Amounts are stored as decimal strings in JSON and as [`Decimal`] in memory.
-//! Prices use the same currency unit per one million tokens. All schedules are
-//! interpreted in UTC.
+//! Amounts are decimal strings in JSON and [`Decimal`] in memory; prices are in
+//! the global currency per one million tokens. All schedules are UTC.
 
 use std::{collections::BTreeMap, fmt, str::FromStr};
 
@@ -133,10 +132,8 @@ pub mod option_amount_serde {
     }
 }
 
-/// Time of day in UTC, as minutes since midnight.
-///
-/// `24:00` is accepted for end-of-day values: the exclusive end of a price
-/// period and quota reset times.
+/// Time of day in UTC as minutes since midnight; `24:00` is accepted as an
+/// end-of-day value for price periods and quota resets.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ClockTime(pub u16);
 
@@ -282,10 +279,8 @@ pub struct PricePeriod {
 }
 
 impl PricePeriod {
-    /// Whether `at` falls into this band.
-    ///
-    /// Overnight bands (`start > end`) are attributed to the weekday on which
-    /// they start.
+    /// Whether `at` falls into this band; overnight bands (`start > end`) are
+    /// attributed to the weekday on which they start.
     fn matches(&self, at: DateTime<Utc>) -> bool {
         let start = self.start.minutes();
         let end = self.end.minutes();
@@ -574,7 +569,6 @@ pub struct QuotaRespData {
 }
 
 impl QuotaRespData {
-    /// Merge the quota configuration `quota` with its current `usage`.
     pub fn new(quota: &Quota, usage: &QuotaUsage) -> Self {
         Self {
             daily: DailyQuotaRespData::merge(quota.daily.as_ref(), &usage.daily),
@@ -595,7 +589,6 @@ pub struct VirtualKeyQuotaRespData {
 }
 
 impl VirtualKeyQuotaRespData {
-    /// Merge the quota configuration `quota` with its current `usage`.
     pub fn new(quota: &VirtualKeyQuota, usage: &QuotaUsage) -> Self {
         Self {
             daily: DailyQuotaRespData::merge(quota.daily.as_ref(), &usage.daily),

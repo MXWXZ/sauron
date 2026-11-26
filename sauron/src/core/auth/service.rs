@@ -51,11 +51,8 @@ where
         Self { db, memorydb }
     }
 
-    /// Verify the sign-in data, then issue and return a login token with its
-    /// expiration time.
-    ///
-    /// Only the token hash is stored in the memory db; the raw token is
-    /// returned to the caller.
+    /// Verify the credentials and issue a login token; only its hash is
+    /// stored in the memory db.
     pub async fn signin(&self, data: &SigninReqData) -> Result<SigninRespData, AuthServiceError> {
         let setting = SettingService::new(self.db);
         let Some(ttl) = setting
@@ -79,12 +76,8 @@ where
         Ok(SigninRespData { token, expired_at })
     }
 
-    /// Look up `token` and return its cache data, or `None` if the token is
-    /// unknown or expired.
-    ///
-    /// Cache failures fall back to the database. On a cache miss the token is
-    /// looked up as a virtual key; an enabled match is cached with the login
-    /// token TTL, guarded against concurrent virtual key invalidation.
+    /// Look up `token`; on a cache miss it is checked as a virtual key and an
+    /// enabled match is cached, guarded against concurrent invalidation.
     pub async fn check_token(&self, token: &str) -> Result<Option<TokenCache>, AuthServiceError> {
         match AuthRepo::get_token(&self.memorydb, token).await {
             Ok(Some(cache)) => return Ok(Some(cache)),

@@ -167,7 +167,6 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<Response, Error
         }
     }
     ctx.unknown_fields(map, RESPONSE_KEYS, "");
-    ctx.unknown_fields(map, RESPONSE_KEYS, "");
 
     Ok(Response {
         id,

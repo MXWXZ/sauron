@@ -1,10 +1,7 @@
 //! Property, metamorphic and fuzz tests for nazgul's protocol conversions.
 //!
-//! The expectations follow the structural requirements of the official
-//! `anthropic` and `openai` Python SDK models, and exercise round-trip,
-//! chunking-invariance, loss-invariant and arbitrary-input properties.
-//!
-//! Tests whose names start with `sdk_` encode SDK-model expectations.
+//! Expectations follow the official `anthropic` and `openai` Python SDK models;
+//! `sdk_` tests encode SDK-model expectations.
 
 #[path = "support/audit_sdk.rs"]
 mod audit_sdk;

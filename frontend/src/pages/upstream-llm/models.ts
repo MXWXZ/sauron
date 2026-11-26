@@ -43,14 +43,9 @@ function providerErrorMessage(body: unknown): string | null {
 }
 
 /**
- * Fetch the model entries listed by `modelsUrl` (the form's Model URL,
- * `<base>/models` unless edited), directly from the provider rather than
- * through the Sauron backend. Each entry keeps every field of the response so
- * it can be stored as the model's schema. The key may be empty, in which case
- * an empty bearer credential is sent and the provider decides whether to
- * accept it. Throws on network/CORS errors, non-2xx responses, or a body
- * without model entries, with a localized reason in the error message
- * (including the provider's own message when it sent one).
+ * Fetch the provider's model list directly (never through Sauron) and keep
+ * each entry as a model schema. An empty key is sent as an empty credential;
+ * failures throw a localized reason.
  */
 export async function fetchProviderModels(
   modelsUrl: string,

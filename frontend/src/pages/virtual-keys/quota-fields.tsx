@@ -20,9 +20,8 @@ import type { QuotaOverLimit } from "./api.ts"
 import type { VirtualKeyQuotaDraft } from "./quota.ts"
 
 /**
- * Virtual-key quota fields shared by the create and edit dialogs: daily and
- * monthly limits (UTC resets) plus the over-limit behavior and, for
- * "degrade", the degraded priority.
+ * Key quota fields shared by the create/edit dialogs: limits, resets and the
+ * over-limit behavior.
  */
 export function VkQuotaFields({
   idPrefix,

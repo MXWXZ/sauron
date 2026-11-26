@@ -195,11 +195,7 @@ export function getVirtualKeyRouterPolicies(
   )
 }
 
-/**
- * Every router policy id authorized to virtual key `vkId`; the add dialog uses
- * them to disable already-authorized rows. Fetches the first page for its
- * `total`, then requests the remaining pages in parallel.
- */
+/** All authorized policy ids: first page, then the rest in parallel. */
 export async function getVirtualKeyRouterPolicyIds(vkId: string) {
   const first = (await getVirtualKeyRouterPolicies(vkId, 1, MAX_PAGE_SIZE)).data
   const pageCount = Math.ceil(first.total / MAX_PAGE_SIZE)

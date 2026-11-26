@@ -536,9 +536,8 @@ fn encode_cache_diagnostics(
     map.insert("diagnostics".into(), json!({"cache_miss_reason": reason}));
 }
 
-/// Build Anthropic `usage.server_tool_use`. Both counters are required by the
-/// schema; a counter the source could not report is zero-filled and reported as
-/// synthesized.
+/// Build Anthropic `usage.server_tool_use`; both counters are required, so a
+/// missing one is zero-filled and reported as synthesized.
 pub(crate) fn encode_server_tool_use(usage: &Usage, ctx: &mut Ctx<'_>) -> Option<Value> {
     if usage.web_search_requests.is_none() && usage.web_fetch_requests.is_none() {
         return None;

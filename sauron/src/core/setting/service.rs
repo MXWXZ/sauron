@@ -60,10 +60,8 @@ where
     }
 
     /// Read typed setting `def`, serving it from its memory db cache when
-    /// possible and caching the database value on a miss.
-    ///
-    /// Cache failures fall back to the database; a failed cache fill is
-    /// reported and does not fail the read.
+    /// possible and caching the database value on a miss. Cache failures fall
+    /// back to the database.
     pub async fn get_cached<T>(
         &self,
         memorydb: &Arc<dyn MemoryDB>,
@@ -177,11 +175,8 @@ where
         Ok(SettingRepo::get_all(self.db).await?)
     }
 
-    /// Verify the admin credentials, returning the login token TTL on success
-    /// and `None` when they do not match.
-    ///
-    /// The password is always verified, even when the username does not
-    /// match, so that a failed check takes the same time either way.
+    /// Verify the admin credentials, returning the token TTL on success. The
+    /// password is always verified to keep failed checks constant-time.
     pub async fn authenticate_admin(
         &self,
         username: &str,
@@ -220,9 +215,8 @@ impl<'a, C> SettingService<'a, C>
 where
     C: ConnectionTrait + TransactionTrait<Transaction = DatabaseTransaction>,
 {
-    /// Ensure built-in settings exist: the admin user must already be
-    /// initialized (see [`Self::init_admin`]), and missing built-in settings
-    /// are created with their default values.
+    /// Require an initialized admin user and create missing built-in settings
+    /// with their defaults.
     pub async fn init_setting(&self) -> Result<(), SettingServiceError> {
         let settings = self.read_settings().await?;
         if !settings.contains_key(ADMIN_USERNAME_KEY) || !settings.contains_key(ADMIN_PASSWORD_KEY)
@@ -239,10 +233,8 @@ where
         Ok(())
     }
 
-    /// Initialize the admin user with `username` and `password`.
-    ///
-    /// Fails with [`SettingServiceError::AdminUserExists`] when an admin user
-    /// already exists, unless `force` is set to overwrite it.
+    /// Initialize the admin user, overwriting an existing one only when
+    /// `force` is set.
     pub async fn init_admin(
         &self,
         username: &str,
@@ -280,12 +272,8 @@ where
 }
 
 impl<'a> SettingService<'a, DatabaseTransaction> {
-    /// Set typed setting `def` to `value` on the underlying transaction, and
-    /// return the latest value.
-    ///
-    /// Only available when the service is built over a
-    /// [`DatabaseTransaction`]; the caller decides when the transaction is
-    /// committed.
+    /// Set typed setting `def` on the underlying transaction; the caller
+    /// decides when to commit.
     pub async fn set<T>(&self, def: &SettingDef<T>, value: T) -> Result<T, SettingServiceError>
     where
         T: SettingValue,
@@ -346,9 +334,8 @@ pub async fn invalidate_cached(
         return Ok(());
     };
     // The bump must happen before the delete: a filler that read the old
-    // generation before its database read deletes its entry after caching when
-    // the generation changed. Both operations are attempted so a failed bump
-    // still drops the entry; the bump error is returned first.
+    // generation drops its entry after caching. Both operations are attempted;
+    // the bump error is returned first.
     let bumped = SettingCache::bump_generation(memorydb).await;
     let deleted = memorydb
         .del(cache_key)

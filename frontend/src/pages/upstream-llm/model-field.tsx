@@ -15,11 +15,8 @@ import { AutoFetchDialog } from "./auto-fetch-dialog.tsx"
 import { fetchProviderModels } from "./models.ts"
 
 /**
- * Upstream LLM model field: the shared badge box plus Auto-fetch, which
- * requests the form's Model URL (`<base>/models` unless edited) from the
- * provider in the browser and opens a picker where some of the returned
- * entries can be merged into the model schema. Existing badges survive a
- * fetch.
+ * Model badge box plus Auto-fetch, which queries the Model URL directly from
+ * the browser and merges picked entries into the schema.
  */
 export function ModelField({
   id,

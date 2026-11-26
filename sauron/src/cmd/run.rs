@@ -56,11 +56,13 @@ pub async fn command(cli: &Cli, logger: Option<Logger>) {
 
     // run server
     let state = init_info.state.build();
+    let scheduler = Scheduler::new(state.memorydb.clone());
+    scheduler.start();
     let sauron = Data::new(Sauron {
         db: init_info.db,
         config: init_info.config,
         cel: CelEngine::new(max_cel_items),
-        scheduler: Scheduler::new(),
+        scheduler,
     });
 
     let server = HttpServer::new({

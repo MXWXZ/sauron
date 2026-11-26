@@ -2017,10 +2017,6 @@ impl SseTranscoder for ResponsesToOpenAi {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Responses -> Anthropic Messages
-// ---------------------------------------------------------------------------
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ActiveKind {
     Text,

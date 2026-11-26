@@ -1,26 +1,9 @@
 //! OpenAI Responses conversion conformance tests.
 //!
-//! Authority for the expectations encoded here:
-//!
-//! * OpenAI Responses API reference (`POST /responses` create parameters,
-//!   streaming events) — <https://platform.openai.com/docs/api-reference/responses>
-//! * OpenAI OpenAPI specification (`CreateResponse`, `InputItem`, `Item`,
-//!   `Response`, `CustomToolCall`, `FunctionToolCall`, `ResponseUsage`,
-//!   `ResponseError`) —
-//!   <https://raw.githubusercontent.com/openai/openai-openapi/master/openapi.yaml>
-//! * OpenAI Python SDK types (`openai.types.responses`) —
-//!   `response_create_params.py`, `response.py`, `response_input_item_param.py`,
-//!   `custom_tool_call_param.py`, `function_tool_param.py`,
-//!   `response_text_config_param.py`, `response_usage.py` —
-//!   <https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/>
-//! * Anthropic Messages API — <https://docs.anthropic.com/en/api/messages> — and
-//!   the Anthropic Python SDK types (`MessageParam`, `ImageBlockParam`,
-//!   `DocumentBlockParam`, `MessageCreateParams`).
-//!
-//! The Responses validators below are local and stricter than
-//! `tests/support/responses.rs` (the shared validator does not check several
-//! required Responses fields, e.g. `input_image.detail`, item `status`,
-//! `usage` details, and required response-object members).
+//! Expectations follow the OpenAI Responses API reference and OpenAPI
+//! specification (`CreateResponse`, `InputItem`, `Item`, `Response`,
+//! `ResponseUsage`, `ResponseError`) plus the OpenAI and Anthropic Python SDK
+//! types. The validators here are local and stricter than the shared ones.
 
 mod support;
 

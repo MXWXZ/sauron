@@ -35,12 +35,7 @@ function getMeasureContext() {
   return measureContext
 }
 
-/**
- * Water-fill `space` evenly across badges: badges whose full width is below
- * the equal share keep it, and the surplus is redistributed until every badge
- * either fits or gets the remaining equal share. Returned widths never exceed
- * the full width.
- */
+/** Share `space` evenly, letting badges narrower than their share keep it. */
 function distributeEvenly(fullWidths: number[], space: number): number[] {
   const sorted = [...fullWidths].sort((a, b) => a - b)
   let remaining = space
@@ -55,13 +50,9 @@ function distributeEvenly(fullWidths: number[], space: number): number[] {
 }
 
 /**
- * Compute one-line badge widths for the available space:
- * - a badge never shrinks below its natural width or `MIN_BADGE_CHARS`,
- *   whichever is smaller (longer ids truncate with an ellipsis);
- * - if every badge fits at that minimum, all are shown and the remaining space
- *   is shared evenly until each badge is fully visible;
- * - otherwise the maximum number of badges that fit is shown next to an
- *   ellipsis badge, and the remaining space is shared among those badges.
+ * Compute one-line widths: badges shrink at most to their natural width or
+ * `MIN_BADGE_CHARS`; if all fit, leftover space is shared evenly, otherwise as
+ * many as possible fit next to an ellipsis badge.
  */
 function computeLayout(metrics: BadgeMetrics, available: number): BadgeLayout {
   const { gap, fullWidths, minWidths, ellipsisWidth } = metrics
@@ -99,14 +90,7 @@ function computeLayout(metrics: BadgeMetrics, available: number): BadgeLayout {
   }
 }
 
-/**
- * Model ids as a single line of badges in the table. Badge geometry is read
- * from a rendered badge, so the fit follows the shared Badge styles. Each
- * badge shrinks down to its natural width or `MIN_BADGE_CHARS`; when even those
- * minimums do not fit, as many badges as possible are shown next to one
- * ellipsis badge listing the hidden ids in its title. Leftover space is shared
- * evenly before badges truncate.
- */
+/** Single-line model badges for table cells, collapsing overflow into `…`. */
 export const ModelBadgeCell = memo(function ModelBadgeCell({
   models,
 }: {
@@ -122,8 +106,8 @@ export const ModelBadgeCell = memo(function ModelBadgeCell({
     if (!container || !sample || context === null) {
       return
     }
-    // Read the geometry from the rendered badge and container: changes to the
-    // shared Badge styles or the gap flow into the fit automatically.
+    // Geometry comes from the rendered badge and container, so Badge style
+    // changes flow into the fit automatically.
     const containerStyle = getComputedStyle(container)
     const sampleStyle = getComputedStyle(sample)
     const gap = Number.parseFloat(containerStyle.columnGap) || 0

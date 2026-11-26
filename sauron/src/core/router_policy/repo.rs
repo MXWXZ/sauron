@@ -31,7 +31,6 @@ impl From<RouterPolicyUpdateReqData> for router_policies::ActiveModel {
 
 #[default_repo(router_policies)]
 impl RouterPolicyRepo {
-    /// Find router policy `name`, return the model.
     pub async fn find_by_name<C>(db: &C, name: &str) -> Result<Option<router_policies::Model>>
     where
         C: ConnectionTrait,
@@ -43,7 +42,6 @@ impl RouterPolicyRepo {
             .map_err(Into::into)
     }
 
-    /// Find router policies by `ids`.
     pub async fn find_by_ids<C>(db: &C, ids: &[HyUuid]) -> Result<Vec<router_policies::Model>>
     where
         C: ConnectionTrait,
@@ -55,8 +53,6 @@ impl RouterPolicyRepo {
             .map_err(Into::into)
     }
 
-    /// Create a new enabled router policy.
-    /// If the name or priority already exists, the database returns an error.
     pub async fn create<C>(
         db: &C,
         data: RouterPolicyCreateReqData,
@@ -78,10 +74,6 @@ impl RouterPolicyRepo {
         .await
     }
 
-    /// Update router policy `id`, return the updated model.
-    /// If the new name or priority already exists, the database returns an
-    /// error. A changed configuration has an unknown state until it is used
-    /// by a request, so `last_error` is reset in the same statement.
     pub async fn update<C>(
         db: &C,
         id: HyUuid,
@@ -96,7 +88,6 @@ impl RouterPolicyRepo {
         policy.update(db).await
     }
 
-    /// Set the `last_error` of router policy `id`, return the updated model.
     pub async fn update_last_error<C>(
         db: &C,
         id: HyUuid,
@@ -114,8 +105,6 @@ impl RouterPolicyRepo {
         .await
     }
 
-    /// Delete router policy `id`, return the deleted model, or `None` when it
-    /// does not exist.
     pub async fn delete<C>(db: &C, id: HyUuid) -> Result<Option<router_policies::Model>, DbErr>
     where
         C: ConnectionTrait,
@@ -125,8 +114,6 @@ impl RouterPolicyRepo {
             .await
     }
 
-    /// Delete every router policy in `ids`, return the number of deleted rows.
-    /// Missing ids are ignored.
     pub async fn delete_many<C>(db: &C, ids: &[HyUuid]) -> Result<u64, DbErr>
     where
         C: ConnectionTrait,

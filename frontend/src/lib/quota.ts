@@ -70,9 +70,8 @@ export type QuotaDraft = {
 }
 
 /**
- * Shift a monthly reset day by a timezone day shift. A day before the 1st
- * becomes 31 (the backend clamps it to month end); a day past the 31st
- * becomes 1 (the next month's first day).
+ * Shift a reset day by a timezone offset, wrapping within the month; the
+ * backend clamps the result to the actual month end.
  */
 function shiftResetDay(day: number, shift: number) {
   const shifted = day + shift

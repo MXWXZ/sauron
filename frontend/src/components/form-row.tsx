@@ -5,10 +5,8 @@ import { FieldLabel, FieldTitle } from "@/components/ui/field"
 import { cn } from "@/lib/utils"
 
 /**
- * Horizontal form row shared by the data-entry forms: a label (with an
- * optional hint) on the left and the control stack on the right. Rows without
- * a labelable control (a badge box or a group) render a `FieldTitle` instead
- * of a label and can expose its id through `labelId` for `aria-labelledby`.
+ * Label-left / control-right row shared by the data-entry forms; rows without
+ * a labelable control use a `FieldTitle` and `labelId` instead.
  */
 export function FormRow({
   htmlFor,

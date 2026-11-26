@@ -1,19 +1,13 @@
 //! Per-request request/response body capture.
 //!
 //! When `request.log_data` is enabled, every gateway POST request gets a
-//! writer task. The writer keeps the unflushed body bytes locally and mirrors
-//! the valid UTF-8 text to the memory db
-//! (`request-log-body:<log_id>:<kind>`) after every event, so the detail
-//! endpoint can read the latest in-flight content. When the local buffer
-//! reaches `cache.max_request_body_buffer`, or the body ends, the mirror is
-//! updated first and the text is then appended to `request_log_bodies`. A
-//! buffer of zero flushes every incoming event immediately.
-//!
-//! The mirror always holds only the unflushed tail, and it is cleared before
-//! the corresponding bytes reach the database. This ordering keeps a
-//! concurrent detail read from appending bytes that the database already
-//! contains. The mirror TTL is the resolved upstream's total timeout; the
-//! shared fallback TTL is used before the upstream is known.
+//! writer task. It keeps unflushed bytes locally, mirrors the valid UTF-8 tail
+//! to the memory db (`request-log-body:<log_id>:<kind>`) after every event, and
+//! appends the text to `request_log_bodies` when the buffer reaches
+//! `cache.max_request_body_buffer`, the body ends, or the writer finishes (a
+//! buffer of zero flushes immediately). The mirror holds only the unflushed
+//! tail and is cleared before those bytes reach the database, so a concurrent
+//! detail read never appends duplicates.
 
 use std::{sync::Arc, time::Duration};
 
@@ -32,8 +26,7 @@ use sea_orm::{
 
 use crate::core::entity::request_log_bodies;
 
-/// Hard upper bound of the configured buffer, to avoid huge allocations when
-/// the stored setting predates a configuration change.
+/// Hard upper bound of the configured buffer.
 pub(crate) const MAX_BODY_BUFFER: usize = 128 * 1024 * 1024;
 
 /// Prefix of unflushed body cache keys.
@@ -74,12 +67,10 @@ enum BodyEvent {
 }
 
 impl BodyLogHandle {
-    /// Configuration captured when the writer was created.
     pub(crate) fn config(&self) -> BodyLogConfig {
         self.config
     }
 
-    /// Append a piece of the client request body.
     pub(crate) async fn request(&self, body: &Bytes) {
         if !body.is_empty() {
             let _ = self.tx.send(BodyEvent::Request(body.clone())).await;
@@ -91,14 +82,12 @@ impl BodyLogHandle {
         let _ = self.tx.send(BodyEvent::RequestEnd).await;
     }
 
-    /// Append a piece of the response body.
     pub(crate) async fn response(&self, body: &Bytes) {
         if !body.is_empty() {
             let _ = self.tx.send(BodyEvent::Response(body.clone())).await;
         }
     }
 
-    /// Update the mirror TTL, normally to the upstream total timeout.
     pub(crate) async fn set_ttl(&self, ttl: Duration) {
         let _ = self.tx.send(BodyEvent::Ttl(ttl)).await;
     }
@@ -153,8 +142,8 @@ pub(crate) fn cache_key(log_id: HyUuid, kind: BodyKind) -> String {
     format!("{CACHE_PREFIX}{log_id}:{}", kind.key_suffix())
 }
 
-/// Raw unflushed body bytes of one kind. The trailing incomplete UTF-8
-/// character is kept in the buffer until the next chunk or the body end.
+/// Raw unflushed bytes of one kind; a trailing incomplete UTF-8 character is
+/// kept until the next chunk or the body end.
 #[derive(Debug)]
 struct BodyBuffer {
     limit: usize,
@@ -169,7 +158,6 @@ impl BodyBuffer {
         }
     }
 
-    /// Append `bytes`, returning the text chunks that should be persisted.
     fn append(&mut self, kind: BodyKind, bytes: &[u8]) -> Vec<(BodyKind, String)> {
         let mut out = Vec::new();
         if bytes.is_empty() {
@@ -186,7 +174,6 @@ impl BodyBuffer {
         out
     }
 
-    /// Flush everything, including an incomplete UTF-8 tail, lossily.
     fn flush_lossy(&mut self, kind: BodyKind) -> Vec<(BodyKind, String)> {
         if self.buffer.is_empty() {
             return Vec::new();
@@ -200,7 +187,6 @@ impl BodyBuffer {
         }
     }
 
-    /// Valid UTF-8 text of the unflushed buffer, for the memory db mirror.
     fn cached_text(&self) -> Option<String> {
         if self.buffer.is_empty() {
             return None;
@@ -209,8 +195,6 @@ impl BodyBuffer {
         (!text.is_empty()).then_some(text)
     }
 
-    /// No-buffer mode: append the valid prefix immediately and keep at most
-    /// three trailing bytes of an incomplete UTF-8 character.
     fn append_immediate(
         &mut self,
         kind: BodyKind,
@@ -227,7 +211,6 @@ impl BodyBuffer {
         }
     }
 
-    /// Flush complete pieces while the buffer has reached the threshold.
     fn flush_full(&mut self, kind: BodyKind, out: &mut Vec<(BodyKind, String)>) {
         while self.buffer.len() >= self.limit {
             let Some((split, text)) = split_utf8(&self.buffer, self.limit) else {
@@ -241,10 +224,9 @@ impl BodyBuffer {
     }
 }
 
-/// Split `buffer` at a UTF-8 boundary at or after `limit`.
-///
-/// Returns the split index and the valid text before it. `None` means the
-/// buffer only contains an incomplete trailing character; wait for more data.
+/// Split `buffer` at a UTF-8 boundary at or after `limit`, returning the split
+/// index and the valid text before it; `None` means only an incomplete trailing
+/// character is present.
 fn split_utf8(buffer: &[u8], limit: usize) -> Option<(usize, String)> {
     if buffer.is_empty() || limit == 0 {
         return None;

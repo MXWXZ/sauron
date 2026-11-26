@@ -113,11 +113,8 @@ pub struct TokenCache {
     pub quota: VirtualKeyQuota,
 }
 
-/// Resolve the real client address.
-///
-/// When `proxy.enable` is set, the address is taken from the configured
-/// reverse proxy headers instead of the tcp peer address. Missing or
-/// malformed headers fall back to the peer address.
+/// Resolve the client address from the proxy headers when `proxy.enable` is
+/// set, falling back to the peer address.
 pub(crate) fn get_real_ip(req: &ServiceRequest) -> SocketAddr {
     let sauron = req.app_data::<Data<Sauron>>().unwrap();
     let peer = req
@@ -153,9 +150,7 @@ struct LangQuery {
     lang: Option<String>,
 }
 
-/// Identify the request language: the `?lang=` query parameter first, then
-/// the most preferred tag of the `Accept-Language` header.
-///
+/// Identify the request language from `?lang=`, then `Accept-Language`;
 /// `None` falls back to the default locale in `GlobalState`.
 pub fn get_lang(req: &ServiceRequest) -> Option<String> {
     if let Ok(query) = Query::<LangQuery>::from_query(req.query_string())
@@ -169,15 +164,12 @@ pub fn get_lang(req: &ServiceRequest) -> Option<String> {
     }
 }
 
-/// Marker for responses whose body must reach the client even when the
-/// response is a server error.
-///
-/// Gateway proxy responses and rendered error envelopes set it; the error
-/// middleware otherwise drops 5xx bodies to avoid exposing internals.
+/// Marks responses whose body must reach the client even on a server error.
+/// The error middleware otherwise drops 5xx bodies to avoid exposing internals.
 pub(crate) struct KeepErrorBody;
 
-/// Log each request, and strip server error bodies so internal details are
-/// not exposed to the client. Bodies marked with [`KeepErrorBody`] are kept.
+/// Log each request and strip server error bodies unless marked with
+/// [`KeepErrorBody`].
 pub async fn error_middleware(
     req: ServiceRequest,
     next: Next<impl MessageBody + 'static>,
@@ -245,8 +237,7 @@ impl RootSpanBuilder for TracingMiddleware {
     }
 }
 
-/// Request context prepared by [`AuthChecker::check_token`] and extracted by
-/// handlers through [`actix_web::web::ReqData`].
+/// Request context prepared by [`AuthChecker::check_token`].
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub(crate) struct Request {
     /// Login token data, [`UserLevel::Guest`] when the request has no valid token.
@@ -291,11 +282,8 @@ impl AuthChecker {
             .filter(|token| !token.is_empty())
     }
 
-    /// Parse the login token (if any), look it up in the memory db and store
-    /// the result as [`Request`].
-    ///
-    /// Returns the caller's level, [`UserLevel::Guest`] for anonymous, invalid
-    /// or malformed tokens.
+    /// Parse the token, look it up and store the result as [`Request`],
+    /// returning the caller's level.
     async fn check_token(req: &mut ServiceRequest) -> Result<UserLevel> {
         let sauron = req.app_data::<Data<Sauron>>().unwrap();
         let global = req.app_data::<Data<GlobalState>>().unwrap();

@@ -1,10 +1,6 @@
-//! Shared state for streamed Responses output.
-//!
-//! Responses streams deliver content both incrementally (`*.delta`) and as
-//! snapshots (`*.done`, `content_part.*`, and the terminal `response.output`).
-//! Both target transcoders must key delivered content by output index, item id
-//! and content index, reconcile snapshots with the streamed prefix, and replay
-//! anything the terminal snapshot carries that the incremental events did not.
+//! Shared state for streamed Responses output: delivered content is keyed by
+//! output index, item id and content index, snapshots are reconciled with the
+//! streamed prefix, and content missing from incremental events is replayed.
 
 use std::collections::{HashMap, HashSet};
 

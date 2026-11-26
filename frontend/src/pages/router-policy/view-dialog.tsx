@@ -25,11 +25,7 @@ function LoadingValue() {
   )
 }
 
-/**
- * Read-only router-policy detail dialog: renders the optional placeholder row
- * immediately and fetches the detail for the model schemas while open, closing
- * itself on failure (`apiRequest` has already toasted it).
- */
+/** Read-only policy detail; renders the placeholder row, then the detail. */
 export function ViewRouterPolicyDialog({
   open,
   onOpenChange,

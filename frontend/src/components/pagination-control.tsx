@@ -116,10 +116,7 @@ export function PaginationControl({
   onPageChange: (page: number) => void
   /** Called when the page size changes; only used while the selector shows. */
   onSizeChange?: (size: number) => void
-  /**
-   * Dialog mode: fixed page size, no size selector, and only Previous/Next
-   * around an editable "current / total" indicator.
-   */
+  /** Dialog mode: fixed size, no selector, Previous/Next only. */
   compact?: boolean
 }) {
   const { i18n } = useLingui()

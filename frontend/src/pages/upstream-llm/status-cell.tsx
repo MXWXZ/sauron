@@ -47,10 +47,8 @@ function QuotaCooldown({
 }
 
 /**
- * Upstream status: the shared last-error icon plus breaker and quota state.
- * Consecutive failures/cooldown add an amber hourglass; an active
- * `limit_cooldown_until` adds a separate red coins icon so the two cooldowns
- * never mix. Cooling upstreams stay enabled — routing only skips them.
+ * Last-error icon plus breaker state (hourglass) and quota cooldown (coins);
+ * cooling upstreams stay enabled and are only skipped by routing.
  */
 export function UpstreamStatusCell({
   lastError,

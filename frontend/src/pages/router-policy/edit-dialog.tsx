@@ -27,10 +27,8 @@ import {
 } from "./fields.tsx"
 
 /**
- * Edit-router-policy dialog. The parent remounts it (key) on every open. The
- * list row only carries model ids, so the dialog fetches the detail first to
- * seed the model schema. All fields are prefilled; only changed fields are
- * submitted and failures are toasted by `apiRequest`.
+ * Edit-policy dialog: fetches the detail to seed the model schema, then
+ * submits only changed fields.
  */
 export function EditRouterPolicyDialog({
   open,

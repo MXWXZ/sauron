@@ -63,10 +63,8 @@ function isEditableTarget(target: EventTarget | null) {
 }
 
 /**
- * Applies the theme to `<html>` and keeps it in sync: system-preference
- * changes while on "system", other tabs via the storage event, and the `d`
- * key toggles dark/light. No context: there is no theme UI yet, so the
- * theme choice is only ever persisted here.
+ * Applies the theme to `<html>` and tracks system, cross-tab and keyboard
+ * (`d`) changes.
  */
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = React.useState<Theme>(() => {
@@ -78,8 +76,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     return DEFAULT_THEME
   })
 
-  // The single persistence path: both the keyboard toggle and any future
-  // theme UI write the choice here.
   const setTheme = React.useCallback((nextTheme: Theme) => {
     localStorage.setItem(STORAGE_KEY, nextTheme)
     setThemeState(nextTheme)

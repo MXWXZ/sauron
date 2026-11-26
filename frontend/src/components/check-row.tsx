@@ -3,11 +3,7 @@ import type { ReactNode } from "react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { cn } from "@/lib/utils"
 
-/**
- * One selectable row of a checkbox list; clicking anywhere toggles it. A
- * disabled row renders checked but cannot be toggled (e.g. an item that is
- * already selected elsewhere).
- */
+/** Selectable checkbox row; a disabled row renders checked but cannot toggle. */
 export function CheckRow({
   ariaLabel,
   checked,

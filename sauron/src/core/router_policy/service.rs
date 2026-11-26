@@ -45,14 +45,9 @@ where
         Self { db }
     }
 
-    /// List router policies, lowest priority first by default, one page at a
-    /// time.
-    ///
-    /// When `q` is set, only policies whose name or one of whose model ids
-    /// matches it case-insensitively are kept. When `enable` is set, only
-    /// policies whose enable state is in the list are kept. `sort` accepts
-    /// `priority` and `created_at`, ascending by default or descending with a
-    /// `-` prefix; unknown values are ignored.
+    /// List router policies, lowest priority first by default; `q` matches
+    /// names and model ids, `enable` filters the enable state, and `sort`
+    /// accepts `priority`/`created_at`.
     pub async fn list(
         &self,
         filter: RouterPolicyListQuery,
@@ -64,10 +59,8 @@ where
             .map_err(anyhow::Error::from)?)
     }
 
-    /// Create a router policy from `data`; the new policy is enabled.
-    ///
-    /// The `condition` and `policy` fields must be syntactically valid CEL
-    /// expressions.
+    /// Create an enabled router policy; `condition` and `policy` must be
+    /// syntactically valid CEL expressions.
     pub async fn create(
         &self,
         data: RouterPolicyCreateReqData,
@@ -93,7 +86,6 @@ where
         }
     }
 
-    /// Get router policy `id`, return the model.
     pub async fn get(
         &self,
         id: HyUuid,
@@ -104,7 +96,6 @@ where
             .ok_or(RouterPolicyServiceError::NotFound)
     }
 
-    /// Find router policies by `ids`.
     pub async fn find_many(
         &self,
         ids: &[HyUuid],
@@ -112,11 +103,8 @@ where
         Ok(RouterPolicyRepo::find_by_ids(self.db, ids).await?)
     }
 
-    /// Update the provided fields of router policy `id`, return the updated
-    /// model. An empty payload returns the current model unchanged.
-    ///
-    /// A provided `condition` or `policy` must be a syntactically valid CEL
-    /// expression.
+    /// Update the provided fields of router policy `id`; provided CEL
+    /// expressions must parse.
     pub async fn update(
         &self,
         id: HyUuid,
@@ -153,8 +141,7 @@ where
         }
     }
 
-    /// Store `last_error` of router policy `id` without touching the route
-    /// cache, and return the updated model.
+    /// Store `last_error` without touching the route cache.
     pub async fn set_last_error(
         &self,
         id: HyUuid,
@@ -168,7 +155,6 @@ where
             })
     }
 
-    /// Delete router policy `id`, return the deleted model.
     pub async fn delete(
         &self,
         id: HyUuid,
@@ -179,8 +165,6 @@ where
         model.ok_or(RouterPolicyServiceError::NotFound)
     }
 
-    /// Delete every router policy in `ids`, return the number of deleted rows.
-    /// Missing ids are ignored.
     pub async fn delete_many(&self, ids: &[HyUuid]) -> Result<u64, RouterPolicyServiceError> {
         Ok(RouterPolicyRepo::delete_many(self.db, ids)
             .await
@@ -188,8 +172,7 @@ where
     }
 }
 
-/// Build the filter and sort condition shared by the router policy list
-/// endpoints.
+/// Build the filter and sort condition shared by the policy list endpoints.
 pub(crate) fn list_condition(filter: RouterPolicyListQuery) -> Condition {
     let RouterPolicyListQuery { q, enable, sort } = filter;
     let cond = Condition::new_all()
@@ -217,11 +200,8 @@ pub(crate) fn list_condition(filter: RouterPolicyListQuery) -> Condition {
     }
 }
 
-/// Check that `expr` is a syntactically valid CEL expression.
-///
-/// Variables are resolved when a program is executed, so references to
-/// variables are accepted even when no value is bound to them yet. On failure,
-/// the returned string describes the parse error.
+/// Check that `expr` parses as CEL. Variables are resolved at execution time,
+/// so references to unbound variables are accepted.
 pub fn check_cel(cel: &CelEngine, expr: &str) -> Result<(), RouterPolicyServiceError> {
     cel.check(expr)
         .map_err(|e| RouterPolicyServiceError::InvalidCel(e.to_string()))

@@ -5,7 +5,7 @@ volume
 test_data
 .env
 .env.prod
-# Mounted at runtime by docker-compose.prod.yml; never bake it into the image.
+# Mounted at runtime by docker-compose.prod.yml.
 conf.prod.yml
 frontend/node_modules
 frontend/dist

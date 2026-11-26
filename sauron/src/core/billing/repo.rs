@@ -11,13 +11,9 @@ use sea_orm::{
 
 use crate::core::entity::{request_logs, usage_counters};
 
-/// Scope value of an upstream usage row.
 pub(super) const SCOPE_UPSTREAM: &str = "upstream";
-/// Scope value of a virtual key usage row.
 pub(super) const SCOPE_VIRTUAL_KEY: &str = "virtual_key";
-/// Period value of a daily usage row.
 pub(super) const PERIOD_DAILY: &str = "daily";
-/// Period value of a monthly usage row.
 pub(super) const PERIOD_MONTHLY: &str = "monthly";
 
 fn usage_conflict() -> OnConflict {
@@ -30,8 +26,7 @@ fn usage_conflict() -> OnConflict {
     .to_owned()
 }
 
-/// Load the daily and monthly amounts of `scope_id` for the given period
-/// starts. Missing rows are returned as `None`.
+/// Load the daily and monthly amounts of `scope_id`; missing rows are `None`.
 pub(super) async fn find_amounts<C>(
     db: &C,
     scope: &str,
@@ -202,7 +197,6 @@ where
     Ok(total.unwrap_or(Decimal::ZERO))
 }
 
-/// Delete every usage row of one scope.
 pub(super) async fn delete_scope<C>(db: &C, scope: &str, scope_id: HyUuid) -> Result<()>
 where
     C: ConnectionTrait,
@@ -210,7 +204,6 @@ where
     delete_scope_many(db, scope, &[scope_id]).await
 }
 
-/// Delete every usage row of `ids` in one scope.
 pub(super) async fn delete_scope_many<C>(db: &C, scope: &str, ids: &[HyUuid]) -> Result<()>
 where
     C: ConnectionTrait,

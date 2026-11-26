@@ -78,11 +78,9 @@ export type UpstreamQuota = BaseQuota
 export type UpstreamLlmListItem = {
   id: string
   name: string
-  /** Gateway endpoints supported by the upstream. */
   endpoints: UpstreamLlmEndpoint[]
-  /** Model ids supported by the upstream. */
+  /** Model ids only; list rows omit the full schema. */
   models: string[]
-  /** Quota configuration merged with the current usage. */
   quota: QuotaData
   /** Quota cooldown deadline, RFC3339 UTC; separate from `cooldown_until`. */
   limit_cooldown_until: string | null
@@ -160,15 +158,10 @@ export type UpstreamLlmCreateInput = {
   anthropic_base?: string
   /** API key; may be empty for providers that need no credentials. */
   api_key: string
-  /** Maximum idle time between two response chunks, in seconds. */
   idle_timeout: number
-  /** Total timeout of a request to the upstream, in seconds. */
   timeout: number
-  /** Consecutive failed upstream requests allowed before cooldown. */
   max_retry: number
-  /** Maximum exponential cooldown, in seconds. */
   max_cooldown: number
-  /** Maximum concurrent requests; 0 means unlimited. */
   max_concurrency?: number
   /** Per-model pricing; omitted or `{}` means no pricing. */
   pricing?: UpstreamPricing
@@ -280,17 +273,10 @@ export function getUpstreamLlm(id: string) {
   return apiRequest<UpstreamLlmData>(`/upstream-llms/${id}`)
 }
 
-/**
- * Detail is refreshed by the PATCH responses written into the cache, so a
- * short stale window avoids refetching it when view/edit/clone open in a row.
- */
+/** Short stale window: PATCH responses keep the cache fresh. */
 const UPSTREAM_LLM_DETAIL_STALE_TIME = 60_000
 
-/**
- * Shared detail query options: the view/edit dialogs use it with `useQuery`,
- * and Clone uses it with `queryClient.fetchQuery` (which also fills the cache
- * and shares in-flight requests).
- */
+/** Shared detail query, reused by view/edit/clone. */
 export function upstreamLlmDetailQuery(id: string) {
   return queryOptions({
     queryKey: upstreamLlmQueryKey(id),
@@ -330,11 +316,8 @@ export type UpstreamLlmTestResult = {
 }
 
 /**
- * Test every declared endpoint of an upstream LLM using `model`; the backend
- * stores a failure summary in `last_error`. Both a passing (code 0) and a
- * failing (3002) test resolve with one result per endpoint — a failed test
- * arrives as an `ApiError` whose `data` is the result list. `silent` leaves
- * failure reporting to the caller.
+ * Test every declared endpoint with `model`. Both success and the 3002
+ * failure carry one result per endpoint; failures arrive as an `ApiError`.
  */
 export function testUpstreamLlm(id: string, model: string) {
   return apiRequest<UpstreamLlmTestResult[]>(`/upstream-llms/${id}/test`, {

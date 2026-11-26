@@ -22,8 +22,8 @@ COPY sauron sauron
 COPY migration migration
 COPY nazgul nazgul
 
-# Build only the service binary; cargo, the registry and the target directory
-# are kept in BuildKit cache mounts so dependency artifacts survive rebuilds.
+# Build only the service binary; cargo, the registry and target directory live
+# in BuildKit cache mounts so dependency artifacts survive rebuilds.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/build/target \
     cargo build --locked --release -p sauron \

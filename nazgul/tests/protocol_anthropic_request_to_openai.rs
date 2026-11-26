@@ -1,8 +1,5 @@
-//! Anthropic Messages request → OpenAI Chat Completions request conformance.
-//!
-//! Each test converts a spec-shaped Anthropic request, validates the complete
-//! OpenAI output against the official request schema, and checks the reported
-//! information losses at their source location.
+//! Anthropic Messages request → OpenAI Chat Completions request conformance:
+//! converts spec-shaped requests, validates the OpenAI output and checks losses.
 
 mod support;
 

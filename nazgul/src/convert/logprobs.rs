@@ -1,9 +1,5 @@
-//! OpenAI token-logprob schema normalization.
-//!
-//! Chat Completions and Responses use different required members for token
-//! logprobs. Chat requires `bytes` (nullable) and `top_logprobs`; Responses
-//! requires `bytes` to be a non-null array. Conversions must not pass entries
-//! through verbatim across that schema boundary.
+//! OpenAI token-logprob schema normalization. Chat permits nullable `bytes`;
+//! Responses requires an array, so entries cannot pass through verbatim.
 
 use serde_json::{Map, Value, json};
 

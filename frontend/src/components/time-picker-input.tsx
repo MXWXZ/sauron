@@ -1,11 +1,7 @@
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 
-/**
- * Native `type="time"` input: the browser picker and manual typing in one
- * control, shared by the request-log range filter and the billing forms.
- * `step` is 60 for `HH:MM` values and 1 for `HH:MM:SS`.
- */
+/** Native `type="time"` input; `step` is 60 for `HH:MM` or 1 for `HH:MM:SS`. */
 export function TimePickerInput({
   id,
   value,

@@ -14,8 +14,8 @@ pub struct CelEngine {
 }
 
 impl CelEngine {
-    /// Build the engine with the standard library and every shipped extension
-    /// library registered, keeping at most `max_cel_items` compiled programs.
+    /// Build the engine with the CEL standard library and shipped extensions,
+    /// caching at most `max_cel_items` compiled programs.
     pub fn new(max_cel_items: u64) -> Self {
         let mut env = Env::stdlib();
         env.add_extension(extensions::encoders)
@@ -32,8 +32,7 @@ impl CelEngine {
         }
     }
 
-    /// Compile `expr`, reusing a previously compiled program when the same
-    /// source was compiled before.
+    /// Compile `expr`, reusing the cached program for the same source.
     pub fn compile(&self, expr: &str) -> Result<Arc<Program>, ParseErrors> {
         if let Some(program) = self.cache().get(expr) {
             return Ok(program.clone());
@@ -79,12 +78,9 @@ impl CelEngine {
     }
 }
 
-/// Random choice for router policy expressions.
-///
-/// The argument is a non-empty list of `[target, weight]` pairs, where
-/// `target` is a non-empty string and `weight` a positive integer. One target
-/// is returned, chosen with probability proportional to its weight, e.g.
-/// `random([["up-a.model", 40], ["up-b.model", 50], ["up-c.model", 10]])`.
+/// Random choice for router policy expressions: one target from a non-empty
+/// list of `[target, weight]` pairs, with probability proportional to the
+/// positive integer weights.
 pub fn random(choices: Value) -> Result<Value, ExecutionError> {
     let choices = parse_weighted(choices)?;
     // `rand::random::<f64>()` is uniform in `[0, 1)`.
@@ -121,12 +117,10 @@ fn parse_weighted(choices: Value) -> Result<Vec<(Arc<String>, i64)>, ExecutionEr
         .collect()
 }
 
-/// Pick a target from `choices` for a roll in `[0, 1)`, where each target is
-/// chosen with probability proportional to its positive weight.
+/// Pick a target for a roll in `[0, 1)`, weighted by the positive weights.
 fn pick_weighted(choices: &[(Arc<String>, i64)], roll: f64) -> Arc<String> {
     let total: i128 = choices.iter().map(|(_, weight)| i128::from(*weight)).sum();
-    // `roll` is in `[0, 1)`, so `point` is in `[0, total)`; the clamp only
-    // guards against float rounding at the upper bound.
+    // `point` is in `[0, total)`; the clamp only guards float rounding.
     let point = ((roll * total as f64) as i128).min(total - 1);
     let mut accumulated = 0;
     for (target, weight) in choices {

@@ -41,6 +41,7 @@ use crate::{
         gateway::{
             error::{GatewayError, sse_error_event},
             logging::RequestLogContext,
+            scheduler::SlotLease,
             session::{self, SessionRoute},
         },
         request_log::{CompletedLog, OutputtingLog, SentLog, service::RequestLogService},
@@ -69,6 +70,9 @@ pub(super) struct ForwardRequest<'a> {
     /// Session route to cache once a streaming response completes without
     /// error.
     pub session: Option<SessionCache>,
+    /// Scheduler slot held by this attempt; released when the upstream output
+    /// ends (buffered return, or the end/drop of a streaming body).
+    pub lease: Option<SlotLease>,
 }
 
 /// A session route to cache after a successful streaming response.
@@ -449,10 +453,7 @@ fn event_boundary(buffer: &[u8]) -> Option<(usize, usize)> {
 /// Anthropic API version used when the client did not provide one.
 pub(crate) const ANTHROPIC_VERSION: &str = "2023-06-01";
 
-/// Forward `request` to its upstream and return the upstream outcome.
-///
-/// Routing chooses the upstream endpoint through [`crate::core::conversion`];
-/// only non-native conversions pass through nazgul.
+/// Forward `request` to its upstream through [`forward_http`].
 pub(super) async fn forward(
     sauron: &Sauron,
     global: &GlobalState,
@@ -461,12 +462,9 @@ pub(super) async fn forward(
     forward_http(sauron, global, request).await
 }
 
-/// Forward `request` to its upstream.
-///
-/// The request is sent to `{base_url}/{endpoint path}` with the upstream API
-/// key as a bearer token, and the request model is replaced by the routed one.
-/// The idle time between chunks and the total request time are bounded by the
-/// upstream `idle_timeout` and `timeout` settings.
+/// Forward `request` to `{base_url}/{endpoint path}` with the upstream API key,
+/// replacing the model. The idle and total time are bounded by `idle_timeout`
+/// and `timeout`.
 async fn forward_http(
     sauron: &Sauron,
     global: &GlobalState,
@@ -484,6 +482,7 @@ async fn forward_http(
         vkey_quota,
         started_at,
         session,
+        lease,
     } = request;
     let upstream_endpoint = conversion.upstream;
     let stream_usage = conversion::stream_usage(&payload, conversion.request);
@@ -630,6 +629,9 @@ async fn forward_http(
                 started_at,
                 vkey_id,
                 vkey_quota: vkey_quota.clone(),
+                // The lease belongs to the stream from here on; buffered
+                // returns release it when this function returns.
+                lease,
             },
         );
         // Log the bytes actually sent to the client, after protocol conversion.
@@ -681,10 +683,8 @@ async fn forward_http(
     })
 }
 
-/// Convert a client request body to the upstream protocol.
-///
-/// Only called for non-native conversions; the caller has already rewritten
-/// `model`, which nazgul preserves across formats.
+/// Convert a client request body to the upstream protocol; `model` is already
+/// rewritten and nazgul preserves it.
 fn convert_input(
     payload: Value,
     conversion: Conversion,
@@ -719,9 +719,8 @@ fn convert_body(
     Ok((Bytes::from(output.body), output.losses, output.is_stream))
 }
 
-/// Convert an upstream response body to the client protocol.
-///
-/// Returns the converted body, its losses and whether it is an SSE stream.
+/// Convert an upstream response body to the client protocol, returning the
+/// body, its losses and whether it is an SSE stream.
 fn convert_output(
     body: Bytes,
     conversion: Conversion,
@@ -735,8 +734,7 @@ fn convert_output(
     convert_body(body, conversion, options)
 }
 
-/// Convert a non-success upstream body, keeping the raw body when it is not a
-/// recognizable JSON error.
+/// Convert a non-success upstream body, keeping it raw when it is not JSON.
 fn convert_error_body(
     body: &[u8],
     conversion: Conversion,
@@ -755,11 +753,8 @@ fn convert_error_body(
         .map(|(body, losses, _)| (body, losses))
 }
 
-/// Stream forwarding the upstream body that completes `log` when it ends.
-///
-/// The request-log middleware skips completion for a deferred log, so the end
-/// (or drop) of the body is where the log is completed and `output_ms` covers
-/// the whole output.
+/// Stream forwarding the upstream body and completing `log` when it ends (or
+/// is dropped), where `output_ms` covers the whole output.
 struct CompletionStream<S> {
     inner: Pin<Box<S>>,
     done: bool,
@@ -795,6 +790,9 @@ struct StreamCompletion {
     vkey_id: HyUuid,
     /// Quota configuration of the virtual key.
     vkey_quota: VirtualKeyQuota,
+    /// Scheduler slot of this attempt; released when the stream ends or is
+    /// dropped.
+    lease: Option<SlotLease>,
 }
 
 impl<S> CompletionStream<S> {
@@ -841,6 +839,9 @@ impl<S> CompletionStream<S> {
             return;
         }
         self.done = true;
+        // The upstream output ended (normally, on error, or because the body
+        // was dropped): free the scheduler slot before the completion task.
+        drop(self.completion.lease.take());
         if let Some(converter) = self.converter.as_mut() {
             self.completion.log.add_losses(converter.take_losses());
         }
@@ -1053,8 +1054,8 @@ impl<S> Drop for CompletionStream<S> {
     }
 }
 
-/// Buffer that removes the usage-only SSE chunk that the gateway forced into
-/// an OpenAI stream.
+/// Buffer that hides the usage-only SSE chunk that the gateway forced into an
+/// OpenAI stream.
 struct UsageEventFilter {
     buffer: Vec<u8>,
 }
@@ -1084,13 +1085,9 @@ impl UsageEventFilter {
     }
 }
 
-/// Append one complete SSE event to `output`, minus gateway-forced usage.
-///
-/// A usage-only chunk (empty `choices`) is dropped entirely. When a provider
-/// attaches `usage` to a content chunk, the field is removed and the event is
-/// re-serialized so the client stream still matches a request that did not ask
-/// for usage. Events with additional SSE fields or unexpected shapes are
-/// forwarded unchanged.
+/// Append one SSE event to `output`, minus gateway-forced usage: a usage-only
+/// chunk is dropped, and a `usage` field attached to a content chunk is removed.
+/// Events with other SSE fields or unexpected shapes pass through unchanged.
 fn append_usage_filtered(event: &[u8], output: &mut Vec<u8>) {
     let text = String::from_utf8_lossy(event);
     let mut data = None;
@@ -1149,10 +1146,8 @@ fn append_usage_filtered(event: &[u8], output: &mut Vec<u8>) {
     output.extend_from_slice(b"\n\n");
 }
 
-/// Client headers forwarded to `provider`.
-///
-/// Account identity headers such as `openai-organization` are deliberately not
-/// forwarded: the upstream is always authenticated with its own key.
+/// Client headers forwarded to `provider`; account identity headers are not
+/// forwarded because the upstream always uses its own key.
 fn forward_headers(provider: Provider) -> &'static [&'static str] {
     match provider {
         Provider::Anthropic => &["anthropic-version", "anthropic-beta"],
@@ -1160,15 +1155,10 @@ fn forward_headers(provider: Provider) -> &'static [&'static str] {
     }
 }
 
-/// Adjust a client payload before forwarding it to `endpoint`.
-///
-/// OpenAI Chat Completions streaming usage is only returned when the request
-/// asks for it, so force `stream_options.include_usage` to keep request-log
-/// tokens for streams. Other stream options are preserved; malformed
-/// non-object values are left for the upstream to reject.
-///
-/// Returns whether the gateway added the option on the client's behalf; the
-/// streaming response then hides the extra usage again.
+/// Force `stream_options.include_usage` for OpenAI Chat streams so usage is
+/// available for request logs; other options are preserved and malformed values
+/// are left for the upstream. Returns whether the option was added, in which
+/// case the extra usage is hidden from the client.
 fn prepare_payload(endpoint: Endpoint, payload: &mut Value, stream: bool) -> bool {
     if endpoint != Endpoint::OpenAiChatCompletions
         || !stream
@@ -1195,18 +1185,14 @@ fn prepare_payload(endpoint: Endpoint, payload: &mut Value, stream: bool) -> boo
     }
 }
 
-/// URL of `endpoint` under `base_url`.
-///
-/// The base URL is only normalized by trimming trailing `/`; whether the API
-/// prefix (`/v1`) is part of it is up to the configured upstream.
+/// URL of `endpoint` under `base_url`; only trailing `/` is normalized, so the
+/// API prefix (`/v1`) is up to the configured upstream.
 pub(crate) fn endpoint_url(base_url: &str, endpoint: Endpoint) -> String {
     format!("{}/{}", base_url.trim_end_matches('/'), endpoint.path())
 }
 
-/// Build an HTTP client bounded by the upstream `idle_timeout` and `timeout`.
-///
-/// A fresh client is created for every request, so connection pools are not
-/// shared between requests.
+/// Build an HTTP client bounded by `idle_timeout` and `timeout`; a fresh client
+/// per request means connection pools are not shared.
 pub(crate) fn upstream_client(
     idle_timeout: i32,
     timeout: i32,
@@ -1223,11 +1209,9 @@ fn payload_bytes(mut payload: Value, model: &str) -> Vec<u8> {
     serde_json::to_vec(&payload).expect("request payload is not serializable")
 }
 
-/// Headers that must not be copied from the upstream response.
-///
-/// Hop-by-hop headers are connection-scoped, `content-length` is recomputed
-/// for the rebuilt body, and `server` is not forwarded to avoid fingerprinting.
-/// `content-encoding` is kept: the body is forwarded undecompressed.
+/// Headers not copied from the upstream response: hop-by-hop headers,
+/// `content-length` (recomputed) and `server` (fingerprinting). `content-encoding`
+/// is kept because the body is forwarded undecompressed.
 const SKIP_RESPONSE_HEADERS: [&str; 11] = [
     "connection",
     "keep-alive",
@@ -1243,9 +1227,7 @@ const SKIP_RESPONSE_HEADERS: [&str; 11] = [
 ];
 
 /// Build a response carrying the forwardable upstream headers.
-///
-/// `skip_content_encoding` is set when the body is re-serialized by a protocol
-/// conversion; the upstream encoding no longer applies.
+/// `skip_content_encoding` is set when a conversion re-serialized the body.
 fn response_builder(
     status: StatusCode,
     headers: &reqwest::header::HeaderMap,

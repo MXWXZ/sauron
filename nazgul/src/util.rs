@@ -95,10 +95,8 @@ pub(crate) fn join_key(base: &str, key: &str) -> String {
     join_path(base, &escape_json_pointer_segment(key))
 }
 
-/// Source key of a top-level request field in the source protocol. Loss paths
-/// must point at the source document, so encoders use this to name fields that
-/// differ between the protocols (for example `stop`/`stop_sequences`, or the
-/// Responses API's nested `text.verbosity`).
+/// Source key of a top-level request field in the source protocol, used for
+/// loss paths and fields whose names differ per protocol.
 pub(crate) fn source_field<'a>(
     from: Format,
     anthropic: &'a str,
@@ -184,10 +182,9 @@ pub(crate) fn type_name(value: &Value) -> &'static str {
     }
 }
 
-/// Parse the JSON-encoded arguments of a function tool call. Invalid or
-/// non-object arguments are replaced with an empty object so the tool call
-/// keeps its id and name (and its `tool_result` stays paired); the replacement
-/// is reported at `path`.
+/// Parse JSON-encoded function arguments. Invalid or non-object arguments are
+/// replaced with an empty object so the call keeps its id/name and stays paired
+/// with its result; the replacement is reported at `path`.
 pub(crate) fn parse_tool_arguments(arguments: &str, path: &str, ctx: &mut Ctx<'_>) -> Value {
     if arguments.trim().is_empty() {
         ctx.losses.synthesized(
@@ -221,12 +218,9 @@ pub(crate) fn parse_tool_arguments(arguments: &str, path: &str, ctx: &mut Ctx<'_
     }
 }
 
-/// Decode tool arguments into the IR object.
-///
-/// Both OpenAI protocols carry the arguments as an opaque string, so invalid or
-/// non-object JSON is representable when the target is OpenAI and must not be
-/// reported. Anthropic requires an object, so there the usual lossy parse is
-/// used.
+/// Decode tool arguments into the IR object. OpenAI targets keep invalid or
+/// non-object strings representable; Anthropic requires an object and reports
+/// the loss.
 pub(crate) fn decode_tool_arguments(arguments: &str, path: &str, ctx: &mut Ctx<'_>) -> Value {
     if crate::convert::capabilities::tool_arguments_are_strings(ctx.to) {
         return serde_json::from_str::<Value>(arguments)
@@ -374,13 +368,9 @@ pub(crate) fn synthetic_tool_id(prefix: &str, seed: &str) -> String {
     format!("{prefix}_{:016x}", fnv1a64(seed.as_bytes()))
 }
 
-/// Returns a sanitized id when `id` is not a valid Anthropic tool id.
-///
-/// Anthropic `tool_use.id` and `tool_result.tool_use_id` must match
-/// `^[a-zA-Z0-9_-]+$`. OpenAI tool call ids are opaque and may contain other
-/// characters (for example `call.1` or `a:b.c`). Invalid ids are replaced by a
-/// deterministic id derived from the original value so that a `tool_use` and
-/// its `tool_result` keep matching.
+/// Returns a sanitized id when `id` is not a valid Anthropic tool id
+/// (`^[a-zA-Z0-9_-]+$`). The deterministic replacement keeps a `tool_use` and
+/// its `tool_result` matching.
 pub(crate) fn sanitized_anthropic_tool_id(id: &str) -> Option<String> {
     let valid = !id.is_empty()
         && id
@@ -390,20 +380,13 @@ pub(crate) fn sanitized_anthropic_tool_id(id: &str) -> Option<String> {
 }
 
 /// Returns a sanitized function name when `name` is not valid for the OpenAI
-/// Responses API.
-///
-/// Responses `FunctionToolParam.name` allows `[A-Za-z0-9_-]` and at most 128
-/// characters (twice the Chat Completions limit).
+/// Responses API (`[A-Za-z0-9_-]`, at most 128 characters).
 pub(crate) fn sanitized_openai_responses_function_name(name: &str) -> Option<String> {
     sanitized_function_name(name, 128)
 }
 
-/// Returns a sanitized function name when `name` is not valid for OpenAI.
-///
-/// OpenAI `FunctionObject.name` allows `[A-Za-z0-9_-]` and at most 64
-/// characters. Anthropic tool names are longer (128 for definitions, 200 in a
-/// `tool_use` block), so long names are shortened with a deterministic hash
-/// suffix to keep distinct tools distinct.
+/// Returns a sanitized function name when `name` is not valid for OpenAI
+/// (`[A-Za-z0-9_-]`, at most 64 characters).
 pub(crate) fn sanitized_openai_function_name(name: &str) -> Option<String> {
     sanitized_function_name(name, 64)
 }
@@ -441,10 +424,8 @@ pub(crate) fn sanitize_openai_chat_function_name(
     )
 }
 
-/// Sanitize a Responses `call_id`, which is limited to 1-64 characters.
-///
-/// The same mapping must be applied to the call and its output; callers should
-/// build an id map before rewriting the IR.
+/// Sanitize a Responses `call_id` (1-64 characters). The same mapping must be
+/// applied to the call and its output; callers should build an id map first.
 pub(crate) fn sanitize_openai_responses_call_id(id: &str, path: &str, ctx: &mut Ctx<'_>) -> String {
     if !id.is_empty() && id.chars().count() <= 64 {
         return id.to_owned();

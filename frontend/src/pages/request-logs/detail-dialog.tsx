@@ -57,7 +57,6 @@ import {
   statusCodeVariant,
 } from "./tones.ts"
 
-/** One titled block of the detail dialog. */
 /** Display a possibly-missing value. */
 function text(value: string | number | null | undefined) {
   return value === null || value === undefined || value === "" ? "—" : value
@@ -75,8 +74,8 @@ const USER_AGENT_MATCHES: {
 ]
 
 /**
- * Known agents render an icon plus their name; anything else shows the first
- * whitespace-separated token. The full user agent is always in the tooltip.
+ * Known agents show an icon plus their name; others show the first token.
+ * The full user agent is always in the tooltip.
  */
 function UserAgent({ value }: { value: string | null }) {
   const trimmed = value?.trim() ?? ""
@@ -180,10 +179,7 @@ type BarItem = {
   bar: string
 }
 
-/**
- * Stacked proportion bar with a colored legend and total, shared by the
- * timing and usage sections.
- */
+/** Stacked proportion bar shared by the timing and usage sections. */
 function StackedBar({
   items,
   total,

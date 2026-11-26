@@ -1,8 +1,6 @@
 //! OpenAI Chat Completions chunk stream → Anthropic Messages SSE stream.
-//!
-//! Every converted stream is checked against the official Anthropic event
-//! grammar with a strict reference client, and the accumulated message is
-//! compared with the non-streaming conversion of the equivalent response.
+//! Converted streams are checked against the event grammar and compared with
+//! the equivalent non-streaming conversion.
 
 mod support;
 

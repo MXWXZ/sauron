@@ -33,11 +33,8 @@ pub(super) enum PolicyDecision {
     Targets(Vec<String>),
 }
 
-/// Parsed router policy target.
-///
-/// `<upstream name>.<model id>` selects an upstream and replaces the model;
-/// `<upstream name>` selects the upstream and passes the client model through
-/// unchanged.
+/// Parsed router policy target: `<upstream>.<model>` replaces the model, while
+/// `<upstream>` passes the client model through.
 pub(super) struct RawTarget {
     pub upstream_name: String,
     /// Model that replaces the client-requested model; `None` keeps the
@@ -45,8 +42,8 @@ pub(super) struct RawTarget {
     pub model: Option<String>,
 }
 
-/// Evaluate the policy condition; only a boolean true triggers. Evaluation
-/// errors are returned so the caller can record them on the policy.
+/// Evaluate the policy condition; only boolean `true` triggers. Errors are
+/// returned so the caller can record them on the policy.
 pub(super) fn condition_matches(
     cel: &CelEngine,
     policy: &router_policies::Model,
@@ -69,8 +66,8 @@ pub(super) fn condition_matches(
     }
 }
 
-/// Evaluate the policy expression. Evaluation errors are returned so the
-/// caller can record them on the policy.
+/// Evaluate the policy expression. Errors are returned so the caller can record
+/// them on the policy.
 pub(super) fn evaluate_policy(
     cel: &CelEngine,
     policy: &router_policies::Model,
@@ -119,11 +116,8 @@ pub(super) fn evaluate_policy(
     }
 }
 
-/// Parse a router policy target.
-///
-/// Splits `<upstream name>.<model id>` at the first dot. A target without a
-/// dot is an upstream-only target: the client-requested model is passed
-/// through unchanged.
+/// Parse a router policy target, splitting at the first dot; a target without
+/// a dot passes the client model through.
 pub(super) fn parse_target(raw: &str) -> Option<RawTarget> {
     let raw = raw.trim();
     if raw.is_empty() {

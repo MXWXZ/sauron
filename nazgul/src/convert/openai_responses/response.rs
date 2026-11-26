@@ -361,9 +361,8 @@ pub(crate) fn report_failed_response_fields(
     }
 }
 
-/// Derive a target stop reason from the Responses status fields. Shared by the
-/// non-streaming decoder and the streaming transcoders; `path_prefix` is empty
-/// for a complete response object and `/response` inside stream events.
+/// Derive a target stop reason from the Responses status fields; shared by the
+/// non-streaming decoder and the streaming transcoders.
 pub(crate) fn stop_from_response(
     status: Option<&str>,
     incomplete_reason: Option<&str>,
@@ -1249,7 +1248,7 @@ fn encode_output_items(response: &Response, ctx: &mut Ctx<'_>) -> Vec<Value> {
     output
 }
 
-/// Map a target stop reason to the Responses status fields. Shared by the
+/// Map a target stop reason to the Responses status fields; shared by the
 /// non-streaming encoder and the streaming transcoders.
 pub(crate) fn encode_status(
     stop: &Option<StopReason>,
@@ -1316,8 +1315,8 @@ pub(crate) fn encode_status(
     }
 }
 
-/// Build a complete Responses `response` object. Shared with the streaming
-/// transcoder, which assembles output items and usage itself.
+/// Build a complete Responses `response` object; shared with the streaming
+/// transcoder.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn response_object(
     id: &str,

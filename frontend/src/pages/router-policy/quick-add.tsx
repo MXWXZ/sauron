@@ -726,12 +726,7 @@ function buildRandomExpression(
   return `random([${pairs.join(", ")}])`
 }
 
-/**
- * Policy statement builder: `reject` / `continue` insert the quoted keyword,
- * `upstream` inserts a target (bare `<upstream name>` or `<name>.<model>`) or
- * target list, and `random`
- * inserts a weighted `random([...])` call.
- */
+/** Policy statement builder: decision keywords, targets and `random`. */
 export function PolicyQuickAdd({
   onInsert,
 }: {

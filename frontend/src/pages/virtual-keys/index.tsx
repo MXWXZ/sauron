@@ -90,9 +90,7 @@ export function VirtualKeysPage() {
   const [createOpen, setCreateOpen] = useState(false)
   // Bumped on every open so the dialog remounts with empty fields.
   const [createVersion, setCreateVersion] = useState(0)
-  // Each dialog's target survives closing (only `open` flips) so the exit
-  // animation plays and the dialog keeps rendering its content while
-  // animating out.
+  // Targets survive closing so the exit animation still has content.
   const [viewTarget, setViewTarget] = useState<VirtualKeyData | null>(null)
   const [viewOpen, setViewOpen] = useState(false)
   const [policiesTarget, setPoliciesTarget] = useState<VirtualKeyData | null>(

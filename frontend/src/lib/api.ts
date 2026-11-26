@@ -88,25 +88,18 @@ type ApiRequestInit = RequestInit & {
 }
 
 /**
- * Keep `[]` literal in query keys: the backend's strict `QsQuery` parser only
- * recognizes unencoded brackets, while `URLSearchParams` would emit the
- * percent-encoded `%5B` / `%5D` forms and silently drop the field.
+ * Keep `[]` literal in query keys: the backend's `QsQuery` parser only
+ * recognizes unencoded brackets.
  */
 function encodeQueryKey(key: string) {
   return encodeURIComponent(key).replace(/%5B/gi, "[").replace(/%5D/gi, "]")
 }
 
 /**
- * Request the backend API. `path` is relative to `/api` — same origin in
- * production, proxied by Vite in dev. The active UI locale is sent as the
- * `lang` query parameter, so backend messages arrive localized. Business
- * errors come back as HTTP 200 with `code != 0`, so the envelope decides
- * success. Success resolves with `{ message, data }` (message is the
- * backend's localized message); a `204 No Content` success (delete) resolves
- * with an empty message and no data. Any failure is rethrown after a toast
- * (unless `silent` is set); business errors are `ApiError`s carrying the
- * envelope's `data`. A 401 clears the stored session, shows a toast, and
- * returns to the login page a second later.
+ * Request the backend API under `/api`. The envelope's `code` decides success
+ * (business errors are HTTP 200), the active locale is sent as `lang`, and
+ * failures are toasted and rethrown unless `silent` is set. A 401 clears the
+ * session and returns to the login page.
  */
 export async function apiRequest<T>(
   path: string,
@@ -122,8 +115,6 @@ export async function apiRequest<T>(
     headers.set("Content-Type", "application/json")
   }
   const url = new URL(`/api${path}`, location.origin)
-  // Build the query string by hand instead of via URLSearchParams: array
-  // parameters such as `enable[]` must keep their brackets unencoded.
   const query: string[] = []
   for (const [key, value] of Object.entries(params ?? {})) {
     if (value === undefined) {
@@ -166,10 +157,8 @@ export async function apiRequest<T>(
     return { message: body.message, data: body.data as T }
   } catch (error) {
     if (error instanceof UnauthorizedError) {
-      // The stored session was rejected: drop it, tell the user, then return
-      // to the login page. The full reload also clears any in-memory state
-      // of the dead session, and `replace` keeps the dead page out of
-      // history.
+      // A full reload clears in-memory state; `replace` keeps the dead page
+      // out of history.
       clearAuth()
       if (!redirecting) {
         redirecting = true

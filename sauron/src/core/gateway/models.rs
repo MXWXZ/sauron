@@ -11,10 +11,8 @@ pub(super) struct ModelList {
     pub(super) data: Vec<ModelSchema>,
 }
 
-/// Union of the policy model schemas, deduplicated by model id.
-///
-/// Policies are already ordered by ascending priority; within one policy the
-/// schema map is ordered by model id, so the first occurrence wins.
+/// Union of the policy model schemas, deduplicated by model id in ascending
+/// policy priority order (the first occurrence wins).
 pub(super) fn collect_models(policies: Vec<router_policies::Model>) -> Vec<ModelSchema> {
     let mut seen = HashSet::new();
     let mut models = Vec::new();

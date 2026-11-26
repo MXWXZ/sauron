@@ -60,9 +60,6 @@ where
     }
 
     /// Create a request log in the cache with the `created` status.
-    ///
-    /// When the cache rejects the write, the whole log is inserted into the
-    /// database instead and every later transition goes through the database.
     #[cfg(test)]
     pub async fn mark_created(
         &self,
@@ -73,11 +70,9 @@ where
             .map(|(model, _)| model)
     }
 
-    /// Create a request log, preferring the database when `persist` is set.
-    ///
-    /// Body logging needs the parent row before body rows can reference it
-    /// through the foreign key, so those requests persist at creation and skip
-    /// the cache. Returns the model and whether it is in the database.
+    /// Create a request log, preferring the database when `persist` is set
+    /// (body logging needs the row before body rows can reference it). Returns
+    /// the model and whether it is in the database.
     pub async fn mark_created_with(
         &self,
         log: CreatedLog,
@@ -114,9 +109,7 @@ where
     }
 
     /// Mark request log `id` as queued, recording the routing decision.
-    ///
-    /// `ttl` is the cache lifetime, normally the routed upstream's total
-    /// timeout.
+    /// `ttl` is normally the routed upstream's total timeout.
     pub async fn mark_queued(
         &self,
         id: HyUuid,
@@ -134,7 +127,6 @@ where
         self.update_log(id, data, Persist::Cache(ttl)).await
     }
 
-    /// Mark request log `id` as awaked, recording the queue time.
     pub async fn mark_awaked(
         &self,
         id: HyUuid,
@@ -144,7 +136,6 @@ where
         self.update_log(id, data, Persist::Cache(ttl)).await
     }
 
-    /// Mark request log `id` as sent, recording the send time.
     pub async fn mark_sent(
         &self,
         id: HyUuid,
@@ -154,7 +145,6 @@ where
         self.update_log(id, data, Persist::Cache(ttl)).await
     }
 
-    /// Mark request log `id` as outputting, recording the time to first token.
     pub async fn mark_outputting(
         &self,
         id: HyUuid,
@@ -176,10 +166,8 @@ where
         self.update_log(id, data, Persist::Final).await
     }
 
-    /// Apply `update` to request log `id`: cache first, database fallback.
-    ///
-    /// The database update is derived from the same value that patches the
-    /// cached model, so both stores always receive identical fields.
+    /// Apply `update` to request log `id`, cache first with a database
+    /// fallback; both stores receive identical fields.
     async fn update_log<U>(
         &self,
         id: HyUuid,
@@ -260,11 +248,8 @@ where
     }
 
     /// List root request logs newest first by default, together with their
-    /// retry chains.
-    ///
-    /// Cached and persisted logs form a single ordered set. A cache failure
-    /// degrades to the persisted logs only. Filters apply to root logs; the
-    /// returned chain is always complete.
+    /// retry chains. Filters apply to roots; a cache failure degrades to the
+    /// persisted logs only.
     pub async fn list(
         &self,
         page: PaginationParam,
@@ -296,13 +281,9 @@ where
         ))
     }
 
-    /// Return one request log with its captured request and response bodies.
-    ///
-    /// Persisted logs are read from the database; cache-only in-flight logs
-    /// are read from the memory db. For persisted in-flight logs the unflushed
-    /// body cache is appended after the persisted part. Retry logs only
-    /// capture their own response body, so the client request body is read
-    /// from the root log of the retry chain.
+    /// Return one request log with its captured bodies. The request body is
+    /// read from the root of the retry chain; in-flight bodies merge the
+    /// unflushed cache tail.
     pub async fn detail(
         &self,
         id: HyUuid,
@@ -360,9 +341,8 @@ where
         }))
     }
 
-    /// Find request log `id` in the database, falling back to the cache.
-    ///
-    /// Returns the model and whether it came from the database.
+    /// Find request log `id` in the database, falling back to the cache;
+    /// returns the model and whether it came from the database.
     async fn find_log(
         &self,
         id: HyUuid,
@@ -376,10 +356,8 @@ where
         }
     }
 
-    /// Return the root log's id, persistence and status.
-    ///
-    /// Follows `parent_id` until a log without a parent. Missing parents and
-    /// cycles return `None`.
+    /// Return the root log's id, persistence and status, following
+    /// `parent_id`; missing parents and cycles return `None`.
     async fn root_log(
         &self,
         log: &request_logs::Model,
@@ -726,13 +704,10 @@ impl LogUpdate for CompletedLog {
     }
 }
 
-/// Maximum character lengths of the `request_logs` varchar columns.
-///
-/// Only values that are not already constrained by validation or routing are
-/// truncated: the session id, User-Agent and model user input, the unvalidated
-/// policy target model id, and the upstream stop reason. The method and path
-/// are fixed by the matched gateway route, validated names and the endpoint
-/// ids fit their columns by construction.
+/// Maximum character lengths of the `request_logs` varchar columns. Only
+/// values not constrained by validation or routing are truncated: session id,
+/// User-Agent, model user input, the policy target model id and the upstream
+/// stop reason.
 const SESSION_ID_MAX_LEN: usize = 256;
 const MODEL_MAX_LEN: usize = 256;
 const STOP_REASON_MAX_LEN: usize = 64;
@@ -797,10 +772,8 @@ fn oldest_cmp(a: &request_logs::Model, b: &request_logs::Model) -> Ordering {
 }
 
 /// Merge cached roots into a database window and return the requested page.
-///
 /// `database_roots` starts at database index `offset` and is ordered by
-/// `ascending` (creation time, then id). Cached roots that sort before the
-/// window start are excluded, since they cannot appear on this page.
+/// `ascending`; cached roots cannot appear before the window start.
 fn merge_root_page(
     cached_roots: Vec<request_logs::Model>,
     mut database_roots: Vec<request_logs::Model>,

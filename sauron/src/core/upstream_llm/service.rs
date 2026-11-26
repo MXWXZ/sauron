@@ -60,14 +60,8 @@ where
         Self { db }
     }
 
-    /// List upstream LLMs, newest first by default, one page at a time.
-    ///
-    /// When `q` is set, only upstreams whose name or one of whose model ids
-    /// matches it case-insensitively are kept. When `endpoint` is set, only
-    /// upstreams declaring at least one of the endpoints are kept. When
-    /// `enable` is set, only whose enable state is in the list are kept.
-    /// `sort` accepts `created_at`/`+created_at` (ascending) or `-created_at`
-    /// (descending); unknown values are ignored.
+    /// List upstream LLMs, newest first by default; `q` matches names and
+    /// model ids, `endpoint`/`enable` filter, and `sort` accepts `created_at`.
     pub async fn list(
         &self,
         filter: UpstreamLlmListQuery,
@@ -104,7 +98,6 @@ where
             .map_err(anyhow::Error::from)?)
     }
 
-    /// Get upstream LLM `id`, return the model.
     pub async fn get(&self, id: HyUuid) -> Result<upstream_llms::Model, UpstreamLlmServiceError> {
         UpstreamLlmRepo::find_by_id(self.db, &id)
             .await
@@ -112,7 +105,6 @@ where
             .ok_or(UpstreamLlmServiceError::NotFound)
     }
 
-    /// Find upstream LLM `name`, return the model.
     pub async fn find_by_name(
         &self,
         name: &str,
@@ -120,7 +112,6 @@ where
         Ok(UpstreamLlmRepo::find_by_name(self.db, name).await?)
     }
 
-    /// Create an upstream LLM from `data`; the new upstream is enabled.
     pub async fn create(
         &self,
         data: UpstreamLlmCreateReqData,
@@ -139,8 +130,8 @@ where
         }
     }
 
-    /// Update the provided fields of upstream LLM `id`, return the updated
-    /// model. An empty payload returns the current model unchanged.
+    /// Update the provided fields of upstream LLM `id`; a base URL is required
+    /// for every declared provider family.
     pub async fn update(
         &self,
         id: HyUuid,
@@ -174,9 +165,8 @@ where
         }
     }
 
-    /// Test every declared endpoint of upstream LLM `id` with `model`, store a
-    /// failure summary in `last_error` (`None` when all endpoints pass), and
-    /// return the updated model together with the per-endpoint results.
+    /// Test every declared endpoint and store a failure summary in
+    /// `last_error` (`None` when all pass).
     pub async fn test(
         &self,
         id: HyUuid,
@@ -194,8 +184,7 @@ where
         Ok((upstream, results))
     }
 
-    /// Store `last_error` of upstream LLM `id` without touching the route
-    /// cache, and return the updated model.
+    /// Store `last_error` without touching the route cache.
     pub async fn set_last_error(
         &self,
         id: HyUuid,
@@ -206,7 +195,6 @@ where
             .map_err(UpstreamLlmServiceError::from_update_err)
     }
 
-    /// Delete upstream LLM `id`, return the deleted model.
     pub async fn delete(
         &self,
         id: HyUuid,
@@ -217,8 +205,6 @@ where
         model.ok_or(UpstreamLlmServiceError::NotFound)
     }
 
-    /// Delete every upstream LLM in `ids`, return the deleted models.
-    /// Missing ids are ignored.
     pub async fn delete_many(
         &self,
         ids: &[HyUuid],
@@ -268,11 +254,8 @@ fn endpoint_condition(endpoints: &[Endpoint]) -> sea_orm::Condition {
         })
 }
 
-/// Send the test prompt to every endpoint declared by `upstream` using `model`.
-///
-/// Return the failure summary stored in `last_error` (only failed endpoints,
-/// `None` when all pass) and one result per endpoint. A failure on one endpoint
-/// does not stop the remaining endpoints from being tested.
+/// Send the test prompt to every declared endpoint; one failure does not stop
+/// the remaining endpoints. Returns the `last_error` summary and the results.
 async fn test_upstream(
     upstream: &upstream_llms::Model,
     model: &str,
@@ -459,8 +442,7 @@ async fn test_anthropic(
     Ok(message_text(&value))
 }
 
-/// Join the text blocks of a Messages response, ignoring thinking and other
-/// block types.
+/// Join the text blocks of a Messages response, ignoring other block types.
 fn message_text(value: &serde_json::Value) -> String {
     value
         .get("content")

@@ -10,7 +10,6 @@ pub(super) struct VirtualKeyRepo;
 
 #[default_repo(virtual_keys)]
 impl VirtualKeyRepo {
-    /// Find virtual key `name`, return the model.
     pub async fn find_by_name<C>(db: &C, name: &str) -> Result<Option<virtual_keys::Model>>
     where
         C: ConnectionTrait,
@@ -22,7 +21,6 @@ impl VirtualKeyRepo {
             .map_err(Into::into)
     }
 
-    /// Find virtual key `key`, return the model.
     pub async fn find_by_key<C>(db: &C, key: &str) -> Result<Option<virtual_keys::Model>>
     where
         C: ConnectionTrait,
@@ -34,8 +32,6 @@ impl VirtualKeyRepo {
             .map_err(Into::into)
     }
 
-    /// Create a new enabled virtual key.
-    /// If the name or key already exists, the database returns an error.
     pub async fn create<C>(
         db: &C,
         name: &str,
@@ -58,9 +54,6 @@ impl VirtualKeyRepo {
         .await
     }
 
-    /// Update the name, priority and/or enable state of virtual key `id`,
-    /// return the updated model.
-    /// If the new name already exists, the database returns an error.
     pub async fn update<C>(
         db: &C,
         id: HyUuid,
@@ -91,8 +84,6 @@ impl VirtualKeyRepo {
         vkey.update(db).await
     }
 
-    /// Delete virtual key `id`, return the deleted model, or `None` when it
-    /// does not exist.
     pub async fn delete<C>(db: &C, id: HyUuid) -> Result<Option<virtual_keys::Model>, DbErr>
     where
         C: ConnectionTrait,
@@ -102,8 +93,6 @@ impl VirtualKeyRepo {
             .await
     }
 
-    /// Delete every virtual key in `ids`, return the deleted models.
-    /// Missing ids are ignored.
     pub async fn delete_many<C>(db: &C, ids: &[HyUuid]) -> Result<Vec<virtual_keys::Model>, DbErr>
     where
         C: ConnectionTrait,
@@ -118,7 +107,6 @@ impl VirtualKeyRepo {
 pub(super) struct VirtualKeyRouterPolicyRepo;
 
 impl VirtualKeyRouterPolicyRepo {
-    /// Select the router policy ids authorized to virtual key `id`.
     fn authorized_policy_id_query(id: HyUuid) -> Select<virtual_key_router_policies::Entity> {
         virtual_key_router_policies::Entity::find()
             .select_only()
@@ -126,8 +114,6 @@ impl VirtualKeyRouterPolicyRepo {
             .filter(virtual_key_router_policies::COLUMN.virtual_key_id.eq(id))
     }
 
-    /// List router policies authorized to virtual key `id`, applying `cond`
-    /// filters, sort and pagination.
     pub async fn find_authorized_policies<C>(
         db: &C,
         id: HyUuid,
@@ -144,7 +130,6 @@ impl VirtualKeyRouterPolicyRepo {
             .map_err(anyhow::Error::from)
     }
 
-    /// Find the router policy ids authorized to virtual key `id`.
     pub async fn find_policy_ids<C>(db: &C, id: HyUuid) -> Result<Vec<HyUuid>>
     where
         C: ConnectionTrait,
@@ -156,7 +141,6 @@ impl VirtualKeyRouterPolicyRepo {
             .map_err(Into::into)
     }
 
-    /// Find the ids of virtual keys authorized to any of `policy_ids`.
     pub async fn find_virtual_key_ids<C>(db: &C, policy_ids: &[HyUuid]) -> Result<Vec<HyUuid>>
     where
         C: ConnectionTrait,
@@ -176,8 +160,6 @@ impl VirtualKeyRouterPolicyRepo {
             .map_err(Into::into)
     }
 
-    /// Authorize router policies `policy_ids` to virtual key `id`, ignoring
-    /// pairs that are already authorized.
     pub async fn create_many<C>(db: &C, id: HyUuid, policy_ids: &[HyUuid]) -> Result<()>
     where
         C: ConnectionTrait,
@@ -205,8 +187,6 @@ impl VirtualKeyRouterPolicyRepo {
             .map_err(Into::into)
     }
 
-    /// Delete the authorizations of `ids` from virtual key `id`, return the
-    /// number of deleted rows. Missing authorizations are ignored.
     pub async fn delete_many_pairs<C>(db: &C, id: HyUuid, ids: &[HyUuid]) -> Result<u64>
     where
         C: ConnectionTrait,

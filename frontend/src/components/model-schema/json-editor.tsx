@@ -72,10 +72,8 @@ const BASIC_SETUP = {
 }
 
 /**
- * JSON editor with CodeMirror 6 and JSON syntax highlighting. Keeps the
- * controlled `value`/`onChange` contract of the dialog; styling follows the
- * app's light/dark tokens. Set `readOnly` to reuse it as a highlighted viewer
- * and `wrap` to soft-wrap long lines.
+ * CodeMirror 6 JSON editor; `readOnly` makes it a highlighted viewer and
+ * `wrap` soft-wraps long lines.
  */
 export function JsonEditor({
   ariaLabel,

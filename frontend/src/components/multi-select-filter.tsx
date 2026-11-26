@@ -24,11 +24,7 @@ export type FilterChip<T extends string = string> = {
   badgeVariant?: BadgeVariant
 }
 
-/**
- * Trigger content of a multi-select filter: filter icon, the label or one
- * removable chip per selection, and a clear-all control. Shared by the
- * DropdownMenu filter and the Popover-based request-log filters.
- */
+/** Chip/clear trigger content shared by every multi-select filter. */
 export function FilterChips<T extends string>({
   label,
   items,
@@ -89,19 +85,15 @@ export function FilterChips<T extends string>({
   )
 }
 
-/**
- * Outlined chip-filter trigger classes, shared by the dropdown filter and the
- * popover-based request-log filters.
- */
+/** Outlined trigger classes shared by all chip filters. */
 export const filterTriggerClass = cn(
   buttonVariants({ variant: "outline" }),
   "h-auto min-h-8 flex-wrap gap-1 py-1"
 )
 
 /**
- * Multi-select list filter: a button-styled DropdownMenu whose label is
- * replaced by removable badges for the active conditions. The trigger is a
- * non-native element (a div) so the badges can contain their own buttons.
+ * Checkbox dropdown filter whose trigger shows removable chips; the trigger
+ * is non-native so the chips can carry their own buttons.
  */
 export function MultiSelectFilter<T extends string>({
   label,

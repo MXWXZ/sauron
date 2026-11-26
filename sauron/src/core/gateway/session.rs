@@ -30,9 +30,8 @@ pub(super) struct SessionRoute {
     /// client model through unchanged.
     #[serde(default)]
     pub upstream_model: Option<String>,
-    /// Endpoint actually called on the upstream when the session was routed.
-    /// Sessions without it predate endpoint conversion and are treated as
-    /// identity.
+    /// Endpoint actually called on the upstream when the session was routed;
+    /// absent in legacy entries and treated as identity.
     #[serde(default)]
     pub upstream_endpoint: Option<Endpoint>,
     /// Router policy that produced the route, when there is one.
@@ -41,19 +40,14 @@ pub(super) struct SessionRoute {
     #[serde(default)]
     pub router_policy_name: Option<String>,
     /// Fingerprint of the routing policy configuration when the session was
-    /// routed, see [`policy_version`]. Sessions without it predate the field
-    /// and are upgraded on their next successful request.
+    /// routed; entries without it are upgraded on their next request.
     #[serde(default)]
     pub router_policy_version: Option<String>,
 }
 
-/// Fingerprint of the routing-relevant configuration of `policy`.
-///
-/// Sessions remember the fingerprint of the policy that routed them and are
-/// dropped when it changes, so configuration edits apply to existing
-/// conversations without enumerating session keys. Fields that do not affect
-/// routing (`name`, `last_error`, timestamps) and the informational
-/// `model_schema` are ignored.
+/// Fingerprint of the routing-relevant configuration of `policy`; sessions are
+/// dropped when it changes. Fields that do not affect routing (`name`,
+/// `last_error`, timestamps) and `model_schema` are ignored.
 pub(super) fn policy_version(policy: &router_policies::Model) -> String {
     let mut hasher = Sha256::new();
     hasher.update(policy.priority.to_le_bytes());

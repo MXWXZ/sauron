@@ -51,7 +51,6 @@ where
         Self { db }
     }
 
-    /// Find virtual key `key`, return the model.
     pub async fn find_by_key(
         &self,
         key: &str,
@@ -59,12 +58,9 @@ where
         Ok(VirtualKeyRepo::find_by_key(self.db, key).await?)
     }
 
-    /// List virtual keys, newest first by default, one page at a time.
-    ///
-    /// When `q` is set, only keys whose name matches it case-insensitively
-    /// are kept. When `enable` is set, only keys whose enable state is in the
-    /// list are kept. `sort` accepts `priority` and `created_at`, ascending by
-    /// default or descending with a `-` prefix; unknown values are ignored.
+    /// List virtual keys, newest first by default; `q` matches names
+    /// case-insensitively, `enable` filters the enable state, and `sort`
+    /// accepts `priority`/`created_at` with an optional `-` prefix.
     pub async fn list(
         &self,
         filter: VirtualKeyListQuery,
@@ -96,8 +92,7 @@ where
             .map_err(anyhow::Error::from)?)
     }
 
-    /// List router policies authorized to virtual key `id`, using the same
-    /// filters, sort options and pagination as `GET /router-policies`.
+    /// List router policies authorized to virtual key `id`.
     pub async fn list_router_policies(
         &self,
         id: HyUuid,
@@ -109,7 +104,6 @@ where
         Ok(VirtualKeyRouterPolicyRepo::find_authorized_policies(self.db, id, cond).await?)
     }
 
-    /// Get virtual key `id`, return the model.
     pub async fn get(&self, id: HyUuid) -> Result<virtual_keys::Model, VirtualKeyServiceError> {
         VirtualKeyRepo::find_by_id(self.db, &id)
             .await
@@ -117,8 +111,6 @@ where
             .ok_or(VirtualKeyServiceError::NotFound)
     }
 
-    /// Find the router policy ids authorized to virtual key `id`, regardless
-    /// of the policies' enable state.
     pub async fn router_policy_ids(
         &self,
         id: HyUuid,
@@ -126,7 +118,6 @@ where
         Ok(VirtualKeyRouterPolicyRepo::find_policy_ids(self.db, id).await?)
     }
 
-    /// Find the ids of virtual keys authorized to any of `policy_ids`.
     pub async fn virtual_key_ids_for_policies(
         &self,
         policy_ids: &[HyUuid],
@@ -134,8 +125,8 @@ where
         Ok(VirtualKeyRouterPolicyRepo::find_virtual_key_ids(self.db, policy_ids).await?)
     }
 
-    /// Authorize `policy_ids` to virtual key `id`, ignoring ids that are
-    /// already authorized. Returns the requested policies in request order.
+    /// Authorize `policy_ids` to virtual key `id`, returning the policies in
+    /// request order; already-authorized ids are ignored.
     pub async fn authorize_router_policies(
         &self,
         id: HyUuid,
@@ -163,8 +154,6 @@ where
             .collect())
     }
 
-    /// Update the name, priority and/or enable state of virtual key `id`,
-    /// return the updated model.
     pub async fn update(
         &self,
         id: HyUuid,
@@ -193,8 +182,6 @@ where
         }
     }
 
-    /// Delete every virtual key in `ids`, return the deleted models.
-    /// Missing ids are ignored.
     pub async fn delete_many(
         &self,
         ids: &[HyUuid],
@@ -204,7 +191,6 @@ where
             .map_err(anyhow::Error::from)?)
     }
 
-    /// Delete virtual key `id`, return the deleted model.
     pub async fn delete(&self, id: HyUuid) -> Result<virtual_keys::Model, VirtualKeyServiceError> {
         let model = VirtualKeyRepo::delete(self.db, id)
             .await
@@ -212,8 +198,6 @@ where
         model.ok_or(VirtualKeyServiceError::NotFound)
     }
 
-    /// Delete the authorizations of `policy_ids` from virtual key `id`, return
-    /// the number of deleted rows. Missing authorizations are ignored.
     pub async fn delete_router_policies(
         &self,
         id: HyUuid,
@@ -223,8 +207,6 @@ where
         Ok(VirtualKeyRouterPolicyRepo::delete_many_pairs(self.db, id, policy_ids).await?)
     }
 
-    /// Delete the authorization of router policy `policy_id` from virtual key
-    /// `id`.
     pub async fn delete_router_policy(
         &self,
         id: HyUuid,
@@ -240,9 +222,8 @@ where
         }
     }
 
-    /// Create a virtual key named `name` with `priority`, an optional
-    /// client-provided `key` and an optional `quota`; a `sk-dl-<uuid>` key is
-    /// generated when it is omitted. The new key is enabled.
+    /// Create an enabled virtual key, generating a `sk-dl-<uuid>` key when
+    /// `key` is omitted.
     pub async fn create(
         &self,
         name: &str,

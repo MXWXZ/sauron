@@ -62,11 +62,7 @@ export const DEFAULT_CURRENCY = "CNY"
 
 export const settingsQueryKey = ["settings"]
 
-/**
- * Shared settings query. Billing currency readers are mounted by many pages,
- * so keep the result fresh without refetching on every mount or window focus;
- * setting updates write the authoritative response into this cache.
- */
+/** Shared settings query; updates write their response into this cache. */
 const settingsQueryOptions = queryOptions({
   queryKey: settingsQueryKey,
   queryFn: async () => (await getSettings()).data,
@@ -84,11 +80,7 @@ export function useBillingCurrency() {
   return data?.billing.currency ?? DEFAULT_CURRENCY
 }
 
-/**
- * Update payload; each group and field is optional, and omitted fields keep
- * their current value. `flush_cache` is a one-shot flag rather than a stored
- * setting and is not returned by the API.
- */
+/** Omitted fields keep their value; `flush_cache` is a one-shot flag. */
 export type SettingsUpdateInput = {
   auth?: Partial<SettingsData["auth"]>
   cache?: Partial<SettingsData["cache"]>

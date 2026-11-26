@@ -57,10 +57,7 @@ const CALENDAR_LOCALES: Record<Locale, DateFnsLocale> = {
   "zh-CN": zhCN,
 }
 
-/**
- * Outlined trigger shared by the multi-select filters: the label, replaced by
- * removable chips for every selected value, with a clear-all control.
- */
+/** Outlined multi-select trigger showing removable chips. */
 function MultiSelectTrigger({
   label,
   selected,
@@ -95,11 +92,7 @@ function MultiSelectTrigger({
   )
 }
 
-/**
- * Popover body shared by the static and server-searched multi-selects: search
- * box, checkbox options, an optional "more not shown" hint and an "add" row
- * for values typed by hand.
- */
+/** Popover body shared by the static and server-searched multi-selects. */
 function MultiSelectBody({
   label,
   placeholder,
@@ -269,11 +262,7 @@ export function CreatableMultiSelect({
   )
 }
 
-/**
- * Multi-select whose options come from a debounced server-side search, used
- * for the model filter: the router-policy `q` search matches policy model ids.
- * Manual entries stay supported, and `hasMore` notes a truncated lookup.
- */
+/** Multi-select backed by a debounced server-side lookup (model filter). */
 export function SearchableMultiSelect({
   label,
   selected,
@@ -351,10 +340,7 @@ function withTime(date: Date, time: string) {
   )
 }
 
-/**
- * Created-at range filter: preset ranges plus a lazily loaded calendar and
- * start/end times. The stored bounds are RFC3339 UTC strings.
- */
+/** Created-at range filter; stored bounds are RFC3339 UTC strings. */
 export function TimeRangeFilter({
   from,
   to,
@@ -557,11 +543,7 @@ export function EntityFilter({
   )
 }
 
-/**
- * Searchable, paginated single-select dialog shared by the entity filters,
- * laid out like the "add router policies" picker. Mounted only while open, so
- * search and page reset on every open.
- */
+/** Searchable, paginated single-select dialog used by the entity filters. */
 export function EntitySelectDialog<
   T extends { id: string; name: string; enable: boolean },
 >({

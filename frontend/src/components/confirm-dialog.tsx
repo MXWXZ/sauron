@@ -13,10 +13,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Spinner } from "@/components/ui/spinner"
 
-/**
- * Confirmation dialog shared by the delete and disable flows; the caller
- * owns the mutation and closes the dialog from its success handler.
- */
+/** Shared confirmation dialog; the caller owns the mutation. */
 export function ConfirmDialog({
   open,
   onOpenChange,

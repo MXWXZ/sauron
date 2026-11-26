@@ -1,8 +1,5 @@
-//! Protocol-neutral intermediate representation.
-//!
-//! The IR is a superset of the constructs exposed by the supported endpoints. A
-//! value that a source protocol can express but the target cannot is represented
-//! here (when possible) and reported as a [`crate::Loss`] when rendered.
+//! Protocol-neutral intermediate representation: a superset of the supported
+//! endpoints, with protocol-specific extras kept for loss reporting.
 
 use std::collections::BTreeMap;
 
@@ -23,16 +20,12 @@ pub(crate) struct Request {
     pub messages: Vec<Message>,
     pub tools: Vec<Tool>,
     pub tool_choice: Option<ToolChoice>,
-    /// JSON pointer of the source tool-choice field. Chat Completions' legacy
-    /// `function_call` is flat and named differently from `tool_choice`, so
-    /// encoders cannot infer the source path from the target field name.
+    /// JSON pointer of the source tool-choice field. Chat's legacy
+    /// `function_call` is flat and named differently from `tool_choice`.
     pub tool_choice_source_path: String,
     pub max_tokens: Option<u64>,
-    /// JSON pointer of the token limit in the source document. The field name
-    /// differs per protocol (`max_tokens` in Anthropic Messages, either
-    /// `max_completion_tokens` or the deprecated `max_tokens` in Chat
-    /// Completions, `max_output_tokens` in Responses), so encoders cannot infer
-    /// it from the target field name.
+    /// JSON pointer of the token limit in the source document; the field name
+    /// differs per protocol and cannot be inferred.
     pub max_tokens_source_path: String,
     pub temperature: Option<serde_json::Number>,
     pub top_p: Option<serde_json::Number>,
@@ -235,10 +228,8 @@ pub(crate) struct TextBlock {
     pub annotations_path: String,
     /// Per-token log probabilities from an OpenAI source, kept for OpenAI targets.
     pub logprobs: Vec<Value>,
-    /// JSON pointer of the logprob array in the source document. Empty means the
-    /// logprobs live at `<block path>/logprobs`. Chat Completions stores token
-    /// logprobs on the choice (`/choices/<n>/logprobs/content`), not inside the
-    /// message content, so the block path alone is not enough.
+    /// JSON pointer of the logprob array in the source document. Chat stores
+    /// token logprobs on the choice, not inside the message content.
     pub logprobs_path: String,
     /// JSON pointer of this block in the source document.
     pub source_path: String,

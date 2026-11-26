@@ -15,11 +15,8 @@ import { useSelectionSet } from "@/lib/use-selection-set.ts"
 import { parseWeight, pruneWeights, weightOf } from "./weight.ts"
 
 /**
- * Editor for the quick-add multi-select's current selection: lists only the
- * selected values with a select-all row at the top, so entries can be dropped
- * before saving. When `weights` is given, every selected row also carries a
- * positive-integer weight (default 1). The parent mounts it on every open, so
- * the draft starts from the current selection.
+ * Editor for a quick-add multi-select's current selection, with an optional
+ * positive-integer weight per selected row.
  */
 export function OptionPickerDialog({
   onClose,

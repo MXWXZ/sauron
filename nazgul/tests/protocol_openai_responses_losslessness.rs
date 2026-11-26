@@ -1,7 +1,5 @@
-//! Offline regression cases for the OpenAI Responses API.
-//!
-//! These tests encode official-schema expectations for fields shared by the
-//! OpenAI Chat Completions and Responses protocols.
+//! Offline regression cases for OpenAI Responses conversions, encoding
+//! official-schema expectations for fields shared with Chat Completions.
 
 mod support;
 

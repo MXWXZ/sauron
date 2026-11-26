@@ -207,11 +207,7 @@ export type ModelOptionPage = {
   hasMore: boolean
 }
 
-/**
- * Model ids of the enabled router policies matching `q`; the policy list
- * search matches the policy name or one of its model ids. A small page keeps
- * the lookup cheap, with `hasMore` reporting the truncation.
- */
+/** Distinct model ids of enabled router policies matching `q`. */
 export async function getModelFilterOptions(
   q: string
 ): Promise<ModelOptionPage> {

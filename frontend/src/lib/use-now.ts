@@ -37,10 +37,7 @@ export function useNow() {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
-/**
- * Advance the shared clock to the current time and notify subscribers, e.g.
- * after a list refetch so relative labels follow the fresh data.
- */
+/** Advance the shared clock and notify subscribers (e.g. after a refetch). */
 export function refreshNow() {
   emit()
 }

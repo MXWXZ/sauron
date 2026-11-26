@@ -28,12 +28,8 @@ import {
 } from "./fields.tsx"
 
 /**
- * Edit-upstream-LLM dialog. The parent remounts it (key) on every open. The
- * list row only carries model ids, so the dialog fetches the detail first to
- * seed the model schema, base URL and API key. All fields, the API key
- * included, are prefilled; only changed fields are submitted, so clearing the
- * key sends an empty string while an untouched key is omitted; failures are
- * toasted by `apiRequest`.
+ * Edit-upstream dialog: fetches the detail to seed every field, then submits
+ * only changed fields (an untouched API key is omitted).
  */
 export function EditUpstreamLlmDialog({
   open,

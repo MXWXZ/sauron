@@ -1,15 +1,11 @@
-# Local development stack for sauron.
-#
-# `tilt up` starts PostgreSQL (docker compose), the sauron service
-# and the frontend dev server. Tilt watches the sources and restarts/reloads
-# resources on change.
+# Local development stack: PostgreSQL, the sauron service and the frontend dev
+# server. Tilt watches the sources and rebuilds/reloads on change.
 
-# PostgreSQL via docker compose. Reads variables from .env and waits
-# for the healthchecks defined in docker-compose.yml before dependents start.
+# PostgreSQL via docker compose; waits for the healthcheck in docker-compose.yml.
 docker_compose('./docker-compose.yml', env_file='.env', wait=True)
 
-# sauron backend: build, then (re)start the server. If the build fails, the
-# previously running server keeps serving while Tilt surfaces the error.
+# Backend: build, then (re)start the server. A failed build keeps the previous
+# server running while Tilt surfaces the error.
 local_resource(
     'sauron',
     cmd='make build',
@@ -26,9 +22,8 @@ local_resource(
     links=['http://localhost:8080'],
 )
 
-# Frontend dev server (Vite) from frontend/. Only files that require a dev
-# server restart are watched: source changes are handled by Vite HMR, while
-# dependency and config changes re-run `pnpm install` and restart the server.
+# Frontend dev server (Vite); source changes use HMR, dependency/config changes
+# re-run `pnpm install` and restart the server.
 local_resource(
     'frontend',
     cmd='pnpm install',

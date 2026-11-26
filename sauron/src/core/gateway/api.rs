@@ -42,19 +42,13 @@ use crate::{
     },
 };
 
-/// Fallback for unknown paths under the gateway provider prefixes.
-///
-/// Registered behind the user checker and the request log middleware, so only
-/// authenticated gateway requests are logged. Returns a standard empty 404;
-/// the middleware records its status code.
+/// Fallback for unknown gateway paths: an authenticated, request-logged 404.
 pub(crate) async fn gateway_not_found() -> HttpResponse {
     HttpResponse::NotFound().finish()
 }
 
-/// Handler of `GET /openai/models` and `GET /anthropic/models`.
-///
-/// Returns the deduplicated model schemas of the enabled router policies
-/// authorized to the calling virtual key, in policy priority order.
+/// `GET /openai/models` and `GET /anthropic/models`: the deduplicated model
+/// schemas of the enabled policies authorized to the calling key.
 pub(crate) async fn list_models(
     req: ReqData<Request>,
     sauron: Data<Sauron>,
@@ -83,8 +77,8 @@ struct ResolvedRoute {
     /// Router policy that produced the route, absent only on legacy session
     /// cache entries without policy information.
     policy: Option<(HyUuid, String)>,
-    /// Fingerprint of the routing policy configuration, stored in the session
-    /// so that a policy edit invalidates it.
+    /// Fingerprint of the routing policy configuration, used to invalidate
+    /// the session route when the policy changes.
     policy_version: Option<String>,
 }
 
@@ -141,15 +135,10 @@ gateway_handler!(
     Endpoint::OpenAiResponses
 );
 
-/// Shared handler for a gateway `endpoint`.
-///
-/// Parses the requested model and resolves the upstream route candidates
-/// (session cache first, then the router policies). Each candidate is logged,
-/// queued in the scheduler until it is woken and forwarded in turn; a failed
-/// attempt, including a non-success upstream response, is completed and
-/// retried with a child request log. The route that answered successfully is
-/// cached in the session; when every candidate fails, the last response is
-/// returned.
+/// Shared gateway handler: parse the model, resolve candidates (session cache
+/// first, then policies), and forward them in order with a child request log
+/// per retry. Caches the successful route and returns the last response when
+/// every candidate fails.
 async fn gateway_messages(
     endpoint: Endpoint,
     req: HttpRequest,
@@ -413,14 +402,39 @@ async fn gateway_messages(
         };
         queue_log(&sauron, &global, &log, data).await;
 
-        sauron
+        // A slot may be held for at most the upstream timeout plus three
+        // seconds; the lease also covers crashed instances.
+        let lease = Duration::from_secs(u64::try_from(route.upstream.timeout).unwrap_or(0))
+            .saturating_add(Duration::from_secs(3));
+        let slot = match sauron
             .scheduler
             .wait(ScheduleRequest::new(
                 priority,
                 route.upstream.id,
                 route.upstream.max_concurrency,
+                lease,
             ))
-            .await;
+            .await
+        {
+            Ok(slot) => slot,
+            Err(err) => {
+                warn!(
+                    upstream = %route.upstream.name,
+                    error = %err,
+                    "gateway scheduler unavailable"
+                );
+                return Ok(complete_error(
+                    error_protocol,
+                    GatewayError::Unavailable("scheduler unavailable".to_owned()),
+                    &req,
+                    &request,
+                    &sauron,
+                    &global,
+                    &log,
+                )
+                .await);
+            }
+        };
         let started_at = Utc::now();
         let queue_ms = log.queue_ms();
         log.mark_awaked();
@@ -450,6 +464,7 @@ async fn gateway_messages(
                 vkey_quota: &vkey_quota,
                 started_at,
                 session: session_cache,
+                lease: slot,
             },
         )
         .await
@@ -627,19 +642,11 @@ async fn gateway_messages(
 
 /// Resolve the upstream route candidates for `model` and `endpoint`.
 ///
-/// The session route cache is consulted first when `session_id` is present.
-/// On a hit the cached route is reused and its TTL refreshed; a stale route
-/// (deleted or disabled upstream, no longer supported endpoint/conversion,
-/// changed policy configuration) is dropped and the router policies are
-/// evaluated instead. Policies are evaluated in priority order: `reject` stops
-/// the request, `continue` falls through, and the first policy that yields
-/// resolvable targets contributes all of its targets in order. Targets whose
-/// upstream cannot natively serve or convert the request endpoint under the
-/// policy's `conversion` mode are skipped; `native_first` then stable-partitions
-/// native candidates ahead of converted ones. A target is
-/// `<upstream name>.<model id>` (replace the model) or `<upstream name>`
-/// (pass the client model through unchanged). The caller caches the route it
-/// actually uses in the session after a successful request.
+/// A valid session route is reused first; otherwise policies are evaluated in
+/// priority order (`reject` stops, `continue` falls through, the first policy
+/// with usable targets supplies the list). Targets are `<upstream>.<model>` or
+/// `<upstream>`; unusable targets are skipped and `native_first` puts native
+/// candidates before converted ones.
 async fn resolve_route(
     sauron: &Sauron,
     memorydb: &Arc<dyn MemoryDB>,
@@ -834,8 +841,8 @@ async fn resolve_route(
     Ok(RouteOutcome::Unavailable)
 }
 
-/// Check whether `upstream` has exhausted a spending limit and cache the
-/// resulting quota cooldown. Return the rejection reason when blocked.
+/// Check whether `upstream` has exhausted a spending limit, caching the
+/// resulting cooldown. Returns the rejection reason when blocked.
 async fn blocked_by_quota(
     memorydb: &Arc<dyn MemoryDB>,
     db: &sea_orm::DatabaseConnection,

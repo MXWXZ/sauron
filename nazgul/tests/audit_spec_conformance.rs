@@ -1,9 +1,8 @@
-//! OpenAI Chat Completions and Anthropic Messages conformance tests for `nazgul`.
+//! OpenAI Chat Completions and Anthropic Messages conformance tests.
 //!
-//! Every expectation below is derived from the official OpenAI Chat
-//! Completions OpenAPI document and the official Anthropic Messages API
-//! reference. The independent validator helpers under `support` check the
-//! *target* wire protocol.
+//! Expectations derive from the official OpenAI Chat Completions OpenAPI
+//! document and Anthropic Messages API reference; the `support` validators
+//! check the target wire protocol.
 
 #[path = "support/audit_spec.rs"]
 mod audit_spec;

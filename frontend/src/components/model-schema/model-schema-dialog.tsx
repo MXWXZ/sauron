@@ -127,11 +127,9 @@ type EditorState = {
 }
 
 /**
- * Create/edit dialog for one model schema. The left form and the right JSON
- * editor stay in sync through the same four fields (`id`, `name`,
- * `context_window`, `max_output_tokens`); every other JSON key is kept in the
- * schema and saved as-is but has no form control. The parent remounts the
- * dialog on every open so it starts from the latest entry.
+ * Create/edit dialog for one model schema. The form and the JSON editor sync
+ * through `id`, `name`, `context_window` and `max_output_tokens`; other keys
+ * are preserved untouched.
  */
 export function ModelSchemaDialog({
   open,

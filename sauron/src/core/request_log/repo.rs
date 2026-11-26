@@ -29,7 +29,6 @@ pub(super) struct RequestLogRepo;
 
 #[default_repo(request_logs)]
 impl RequestLogRepo {
-    /// Get cached request log `id`, or `None` on a cache miss.
     pub async fn cache_get(
         memorydb: &Arc<dyn MemoryDB>,
         id: HyUuid,
@@ -37,7 +36,6 @@ impl RequestLogRepo {
         cache::get_json(memorydb, &cache_key(id)).await
     }
 
-    /// Cache `model` without expiration.
     pub async fn cache_set(
         memorydb: &Arc<dyn MemoryDB>,
         model: &request_logs::Model,
@@ -45,7 +43,6 @@ impl RequestLogRepo {
         cache::set_json(memorydb, &cache_key(model.id), model).await
     }
 
-    /// Cache `model` with `ttl`.
     pub async fn cache_set_ex(
         memorydb: &Arc<dyn MemoryDB>,
         model: &request_logs::Model,
@@ -54,15 +51,12 @@ impl RequestLogRepo {
         cache::set_json_ex(memorydb, &cache_key(model.id), model, ttl).await
     }
 
-    /// Drop cached request log `id`.
     pub async fn cache_delete(memorydb: &Arc<dyn MemoryDB>, id: HyUuid) -> Result<()> {
         cache::delete(memorydb, &cache_key(id)).await
     }
 
-    /// Load every cached request log.
-    ///
-    /// Entries that cannot be read or parsed are skipped so the caller can
-    /// still serve the database rows.
+    /// Load every cached request log, skipping entries that cannot be read or
+    /// parsed.
     pub async fn cache_list(memorydb: &Arc<dyn MemoryDB>) -> Result<Vec<request_logs::Model>> {
         let keys = memorydb.keys(&format!("{CACHE_PREFIX}*")).await?;
         let mut models = Vec::with_capacity(keys.len());
@@ -123,7 +117,6 @@ impl RequestLogRepo {
         active
     }
 
-    /// Update the fields set on `active`; `false` when the row does not exist.
     pub async fn update_active<C>(db: &C, active: request_logs::ActiveModel) -> Result<bool>
     where
         C: ConnectionTrait,
@@ -135,7 +128,6 @@ impl RequestLogRepo {
         }
     }
 
-    /// Return the subset of `ids` that already exists in the database.
     pub async fn find_ids<C>(db: &C, ids: &[HyUuid]) -> Result<Vec<HyUuid>>
     where
         C: ConnectionTrait,
@@ -184,7 +176,6 @@ impl RequestLogRepo {
             .map_err(Into::into)
     }
 
-    /// Count matching root request logs.
     pub async fn count_roots<C>(db: &C, filter: &RequestLogListQuery) -> Result<u64>
     where
         C: ConnectionTrait,
@@ -196,7 +187,6 @@ impl RequestLogRepo {
             .map_err(Into::into)
     }
 
-    /// List the direct children of `ids`.
     pub async fn find_children<C>(db: &C, ids: &[HyUuid]) -> Result<Vec<request_logs::Model>>
     where
         C: ConnectionTrait,

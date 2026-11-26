@@ -1,17 +1,8 @@
 #!/usr/bin/env bash
 #
-# Rolling update for the production stack.
-#
-# For each instance:
-#   1. mark it `down` in the nginx upstream and reload: nginx stops sending
-#      new requests to it;
-#   2. wait until all old nginx workers have exited: requests that were
-#      already in flight (LLM streams can be slow) run to completion, so the
-#      container is never stopped under them;
-#   3. stop and recreate the container, wait until it is healthy;
-#   4. mark it up again and reload nginx.
-#
-# Build or pull the new image before running this script; it does not build.
+# Rolling update for the production stack. For each instance: mark it down in
+# the nginx upstream, wait for in-flight requests, recreate the container, then
+# put it back into rotation. Build or pull the new image before running this.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"

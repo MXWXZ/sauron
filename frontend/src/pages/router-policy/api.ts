@@ -146,11 +146,7 @@ export function getRouterPolicy(id: string) {
  */
 const ROUTER_POLICY_DETAIL_STALE_TIME = 60_000
 
-/**
- * Shared detail query options: the view/edit dialogs use it with `useQuery`,
- * and Clone uses it with `queryClient.fetchQuery` (which also fills the cache
- * and shares in-flight requests).
- */
+/** Shared detail query, reused by view/edit/clone. */
 export function routerPolicyDetailQuery(id: string) {
   return queryOptions({
     queryKey: routerPolicyQueryKey(id),
@@ -211,9 +207,7 @@ const OPTION_LOOKUP_PAGE_SIZE = 10
 export type UpstreamLlmOptions = {
   /** Distinct model ids across the matched upstreams, sorted. */
   models: string[]
-  /** Routing targets across the matched upstreams, sorted: the bare
-   *  `<upstream name>` (the requested model is passed through unchanged) and
-   *  `<upstream name>.<model id>` for every supported model. */
+  /** Routing targets: bare `<upstream name>` and `<name>.<model>`. */
   targets: string[]
   /** Whether more upstreams match beyond the returned page. */
   hasMore: boolean
@@ -233,12 +227,8 @@ export function upstreamLlmOptionsQueryKey(q: string, target: boolean) {
 }
 
 /**
- * Model ids and routing targets offered by the quick-add controls: searches
- * enabled upstreams server-side (matching the upstream name or a model id,
- * like the list search) and flattens one page of results. A target lookup
- * turns the `<name>.<model>` dot into `+`, which the backend reads as an AND
- * between the upstream name and a model id. `hasMore` tells whether more
- * upstreams match beyond that page.
+ * Quick-add suggestions from enabled upstreams; target searches turn the
+ * `<name>.<model>` dot into `+`, which the backend reads as an AND.
  */
 export async function getUpstreamLlmOptions(
   q = "",

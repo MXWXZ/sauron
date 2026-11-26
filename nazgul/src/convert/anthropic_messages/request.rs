@@ -1337,10 +1337,9 @@ fn last_block_breakpoint_ttl(messages: &[Value]) -> Option<&'static str> {
 }
 
 /// Enforce Anthropic's four-breakpoint limit by dropping the earliest
-/// block-level breakpoints. OpenAI writes only the latest explicit breakpoints
-/// (latest four in `explicit` mode, latest three plus one implicit breakpoint
-/// otherwise), so keeping the newest ones preserves the effective cached
-/// prefixes. `reserve` leaves room for the synthesized automatic breakpoint.
+/// block-level breakpoints; OpenAI writes only the latest ones, so this
+/// preserves the effective cached prefixes. `reserve` leaves room for a
+/// synthesized automatic breakpoint.
 fn enforce_cache_breakpoint_limit(
     system: &mut [TextBlock],
     messages: &mut [Message],
@@ -1439,10 +1438,8 @@ enum CacheSlot {
     Message(usize, usize),
 }
 
-/// Anthropic only accepts a mid-conversation system message when it directly
-/// follows a user turn and ends the conversation or is followed by an
-/// assistant turn. Convert invalid placements into user messages so the target
-/// request stays valid, reporting the role change.
+/// Convert invalid mid-conversation system-message placements into user
+/// messages so the target request stays valid, reporting the role change.
 fn normalize_mid_system_messages(messages: &mut [Message], ctx: &mut Ctx<'_>) {
     let leading = messages
         .iter()
@@ -1519,12 +1516,9 @@ fn normalize_prefill_whitespace(messages: &mut Vec<Message>, ctx: &mut Ctx<'_>) 
     }
 }
 
-/// Anthropic requires longer cache TTLs before shorter ones. Upgrade earlier
-/// 5m breakpoints when a later breakpoint uses 1h.
-///
-/// This runs on the IR before rendering so every loss can point at the source
-/// document. The rendered `cache_control` objects no longer know where they
-/// came from (`prompt_cache_breakpoint` in the OpenAI protocols).
+/// Anthropic requires longer cache TTLs before shorter ones; upgrade earlier
+/// 5m breakpoints when a later breakpoint uses 1h. Runs on the IR so losses can
+/// point at the source document.
 fn normalize_cache_ttl_order(
     system: &mut [TextBlock],
     messages: &mut [Message],
@@ -1695,10 +1689,9 @@ fn append_message_blocks(
     }
 }
 
-/// Normalize OpenAI tool-call/tool-result ordering into Anthropic's contract:
-/// every `tool_result` must immediately follow the assistant turn that issued
-/// the corresponding `tool_use`, every `tool_use` must be answered, and all
-/// `tool_result` blocks must come first in the merged user message.
+/// Normalize tool-call/tool-result ordering into Anthropic's contract: every
+/// `tool_result` follows the assistant turn that issued the `tool_use`, every
+/// `tool_use` is answered, and results come first in the merged user message.
 fn normalize_tool_pairing(messages: &[Message], ctx: &mut Ctx<'_>) -> Vec<Message> {
     let mut output = Vec::with_capacity(messages.len());
     let mut pending: Vec<(String, String)> = Vec::new();

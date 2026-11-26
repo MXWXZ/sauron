@@ -1,10 +1,6 @@
 import { useCallback, useState } from "react"
 
-/**
- * Draft selection for a checkbox list: seeds from `initial` and reports
- * whether all (or some) of the given `items` are selected. `clear` drops the
- * whole selection, e.g. when the list query changes.
- */
+/** Draft selection state for a checkbox list. */
 export function useSelectionSet(items: string[], initial: string[]) {
   const [selected, setSelected] = useState<Set<string>>(() => new Set(initial))
   const allSelected =

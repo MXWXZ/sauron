@@ -58,9 +58,8 @@ import {
 const COLS = 7
 
 /**
- * Router policies authorized to one virtual key: a searchable, paginated table
- * with per-row removal and batch removal (both confirmed), plus the add dialog
- * that authorizes more policies.
+ * Router policies authorized to one virtual key: searchable, paginated table
+ * with per-row and batch removal plus the add picker.
  */
 export function VirtualKeyPoliciesDialog({
   open,

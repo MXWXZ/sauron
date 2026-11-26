@@ -44,10 +44,8 @@ import {
 const EMPTY_SET: ReadonlySet<string> = new Set()
 
 /**
- * Policy picker opened by the virtual-key policies dialog: a searchable,
- * paginated list of every router policy, with the ones already authorized
- * shown checked and disabled. The selection survives page and search changes;
- * only the newly checked ids are submitted.
+ * Picker over all router policies; already-authorized rows are checked and
+ * disabled, and only newly checked ids are submitted.
  */
 export function AddVirtualKeyPoliciesDialog({
   vkId,

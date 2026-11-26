@@ -1,6 +1,4 @@
-//! Regression tests for protocol-conversion defects.
-//!
-//! Every test here is offline and derived from a previously failing reproducer.
+//! Offline regression tests derived from previously failing reproducers.
 
 mod support;
 

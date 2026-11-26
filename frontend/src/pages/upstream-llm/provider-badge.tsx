@@ -35,10 +35,8 @@ function endpointBadgeVariant(endpoint: UpstreamLlmEndpoint) {
 }
 
 /**
- * Endpoint badge: the compact endpoint label colored by its protocol; the
- * full endpoint id (`openai.chat_completions` / `openai.responses` /
- * `anthropic.messages`) shows in a tooltip. A null endpoint renders a muted dash; `onRemove` adds a remove
- * button inside the badge (the upstream form's chip).
+ * Compact endpoint badge colored by protocol; the full endpoint id shows in
+ * the tooltip.
  */
 export function EndpointBadge({
   endpoint,
@@ -91,12 +89,7 @@ export const ENDPOINT_FILTER_OPTIONS: MultiSelectFilterOption<UpstreamLlmEndpoin
     badgeVariant: endpointBadgeVariant(endpoint),
   }))
 
-/**
- * One provider badge per protocol declared by `endpoints`, in display order;
- * hovering a badge lists the full endpoint ids that protocol serves.
- * Memoized: list rows re-render on every search keystroke while the cached
- * `endpoints` array keeps its identity.
- */
+/** One protocol badge per declared endpoint family, memoized for list rows. */
 export const ProviderBadges = memo(function ProviderBadges({
   endpoints,
   className,

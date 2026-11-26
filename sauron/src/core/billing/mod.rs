@@ -97,7 +97,7 @@ fn month_reset(year: i32, month: u32, reset_day: u8, reset: ClockTime) -> DateTi
     )
 }
 
-/// Current daily period of `now`.
+/// Current daily period of `now`, honoring `reset`.
 pub fn daily_period(now: DateTime<Utc>, reset: ClockTime) -> (DateTime<Utc>, DateTime<Utc>) {
     let today = now.date_naive();
     let today_reset = reset_at(today, reset);
@@ -108,7 +108,7 @@ pub fn daily_period(now: DateTime<Utc>, reset: ClockTime) -> (DateTime<Utc>, Dat
     }
 }
 
-/// Current monthly period of `now`.
+/// Current monthly period of `now`, honoring `reset_day` and `reset`.
 pub fn monthly_period(
     now: DateTime<Utc>,
     reset_day: u8,
@@ -421,8 +421,8 @@ fn usage_row(
     }
 }
 
-/// Record `cost` for one completed upstream attempt in the current periods of
-/// both the upstream and the virtual key.
+/// Record `cost` for one completed attempt in the current periods of both the
+/// upstream and the virtual key.
 pub async fn record_usage<C>(
     db: &C,
     vkey_id: HyUuid,
@@ -578,8 +578,7 @@ where
 
 /// Cost of one attempt in the global currency.
 ///
-/// `None` means the response carried no usage information. A model without a
-/// price is billed as zero.
+/// `None` means the response carried no usage; an unpriced model costs zero.
 pub fn cost(
     provider: Provider,
     pricing: &Pricing,

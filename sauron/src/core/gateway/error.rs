@@ -32,6 +32,8 @@ pub(super) enum GatewayError {
     ModelForbidden(String),
     /// A quota or spending limit rejected the request.
     RateLimited(String),
+    /// A gateway dependency is temporarily unavailable.
+    Unavailable(String),
     /// The upstream request failed, with a human-readable detail.
     Upstream(String),
 }
@@ -43,6 +45,7 @@ impl fmt::Display for GatewayError {
             Self::ModelNotFound(model) => write!(f, "model not found: {model}"),
             Self::ModelForbidden(model) => write!(f, "model forbidden: {model}"),
             Self::RateLimited(message) => write!(f, "rate limited: {message}"),
+            Self::Unavailable(message) => write!(f, "service unavailable: {message}"),
             Self::Upstream(message) => write!(f, "upstream error: {message}"),
         }
     }
@@ -78,6 +81,7 @@ fn gateway_status(error: &GatewayError) -> StatusCode {
         GatewayError::ModelNotFound(_) => StatusCode::NOT_FOUND,
         GatewayError::ModelForbidden(_) => StatusCode::FORBIDDEN,
         GatewayError::RateLimited(_) => StatusCode::TOO_MANY_REQUESTS,
+        GatewayError::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
         GatewayError::Upstream(_) => StatusCode::BAD_GATEWAY,
     }
 }
@@ -156,6 +160,7 @@ fn anthropic_message(error: &GatewayError) -> String {
         GatewayError::ModelNotFound(model) => format!("model: {model}"),
         GatewayError::ModelForbidden(model) => format!("model: {model}: permission denied"),
         GatewayError::RateLimited(message) => message.clone(),
+        GatewayError::Unavailable(message) => message.clone(),
         GatewayError::Upstream(message) => message.clone(),
     }
 }
@@ -167,6 +172,7 @@ fn anthropic_kind(error: &GatewayError) -> &'static str {
         GatewayError::ModelNotFound(_) => "not_found_error",
         GatewayError::ModelForbidden(_) => "permission_error",
         GatewayError::RateLimited(_) => "rate_limit_error",
+        GatewayError::Unavailable(_) => "api_error",
         GatewayError::Upstream(_) => "api_error",
     }
 }
@@ -227,7 +233,7 @@ struct OpenAiErrorDetail {
 /// Message of `error` in OpenAI's format.
 fn openai_message(error: &GatewayError) -> String {
     match error {
-        GatewayError::Upstream(message) => message.clone(),
+        GatewayError::Upstream(message) | GatewayError::Unavailable(message) => message.clone(),
         other => other.to_string(),
     }
 }
@@ -239,6 +245,7 @@ fn openai_kind(error: &GatewayError) -> (&'static str, Option<&'static str>) {
         GatewayError::ModelNotFound(_) => ("invalid_request_error", Some("model_not_found")),
         GatewayError::ModelForbidden(_) => ("permission_error", None),
         GatewayError::RateLimited(_) => ("rate_limit_error", Some("rate_limit_exceeded")),
+        GatewayError::Unavailable(_) => ("api_error", None),
         GatewayError::Upstream(_) => ("api_error", None),
     }
 }
@@ -277,10 +284,8 @@ impl ErrorProtocol for OpenAiError {
     }
 }
 
-/// OpenAI Responses error protocol.
-///
-/// Non-stream responses use the OpenAI error envelope; streaming errors use a
-/// top-level `type`/`code` event instead.
+/// OpenAI Responses error protocol: buffered errors use the OpenAI envelope,
+/// stream errors use a top-level `type`/`code` event.
 pub(super) struct ResponsesError;
 
 impl ErrorProtocol for ResponsesError {
@@ -353,6 +358,12 @@ mod tests {
         assert_eq!(
             protocol.status(&GatewayError::RateLimited("quota".to_owned())),
             StatusCode::TOO_MANY_REQUESTS
+        );
+        assert_eq!(
+            protocol.status(&GatewayError::Unavailable(
+                "scheduler unavailable".to_owned()
+            )),
+            StatusCode::SERVICE_UNAVAILABLE
         );
         assert_eq!(
             protocol.status(&GatewayError::Upstream("timed out".to_owned())),
@@ -432,6 +443,12 @@ mod tests {
         assert_eq!(
             protocol.status(&GatewayError::ModelForbidden("gpt-x".to_owned())),
             StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            protocol.status(&GatewayError::Unavailable(
+                "scheduler unavailable".to_owned()
+            )),
+            StatusCode::SERVICE_UNAVAILABLE
         );
         assert_eq!(
             protocol.status(&GatewayError::Upstream("timed out".to_owned())),

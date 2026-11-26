@@ -1,15 +1,11 @@
 //! Lossless-as-possible conversion between LLM wire protocols.
 //!
-//! Nazgul converts request bodies, non-streaming response bodies, SSE streams and
-//! error bodies between supported endpoint formats. The currently implemented
-//! formats are OpenAI Chat Completions, the OpenAI Responses API and Anthropic
-//! Messages. The core is a protocol-neutral IR plus one codec module per format,
-//! so further endpoints can be added without changing the façade.
-//!
-//! Every conversion returns a list of [`Loss`] values describing information that
-//! the target format cannot represent exactly. In [`ConversionOptions::strict`]
-//! mode any loss turns the conversion into an [`Error::Lossy`] error instead of
-//! returning a best-effort body.
+//! Nazgul converts request bodies, response bodies, SSE streams and error
+//! bodies between OpenAI Chat Completions, OpenAI Responses and Anthropic
+//! Messages. It uses a protocol-neutral IR with one codec per format, and
+//! reports every unavoidable information loss as a [`Loss`]. Strict mode turns
+//! any loss into an [`Error::Lossy`] error instead of returning a best-effort
+//! body.
 //!
 //! # Example
 //!
@@ -106,34 +102,29 @@ impl Default for TimestampPolicy {
 /// How Anthropic thinking blocks map to OpenAI reasoning fields.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub enum ThinkingField {
-    /// Use the DeepSeek-style non-standard `reasoning_content` field. Because
-    /// the field is not part of the OpenAI schema, using it reports an
-    /// [`LossKind::Approximated`] loss.
+    /// Use the DeepSeek-style non-standard `reasoning_content` field; using it
+    /// reports an [`LossKind::Approximated`] loss.
     #[default]
     ReasoningContent,
-    /// Use the non-standard `reasoning` field. Because the field is not part
-    /// of the OpenAI schema, using it reports an [`LossKind::Approximated`]
-    /// loss.
+    /// Use the non-standard `reasoning` field; using it reports an
+    /// [`LossKind::Approximated`] loss.
     Reasoning,
-    /// Use a caller-provided field name. Names that collide with standard OpenAI
-    /// message fields (for example `content` or `tool_calls`) are treated like
-    /// [`ThinkingField::Drop`] so the output stays valid. Using a custom field
-    /// reports an [`LossKind::Approximated`] loss because it is not part of the
-    /// OpenAI schema.
+    /// Use a caller-provided field name; reserved OpenAI message field names
+    /// are treated like [`ThinkingField::Drop`], and custom fields report an
+    /// [`LossKind::Approximated`] loss.
     Custom(String),
-    /// Do not use an OpenAI extension field; thinking/reasoning content is dropped.
+    /// Drop thinking/reasoning content.
     Drop,
 }
 
 /// OpenAI field used to carry the token limit when converting Anthropic requests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum MaxTokensField {
-    /// The current OpenAI field (`max_completion_tokens`). Deprecated
-    /// `max_tokens` requests are still understood when decoding.
+    /// The current OpenAI field (`max_completion_tokens`); the deprecated
+    /// `max_tokens` is still understood when decoding.
     #[default]
     MaxCompletionTokens,
-    /// The legacy `max_tokens` field, which most OpenAI-compatible providers
-    /// (including DeepSeek) still honor exclusively.
+    /// The legacy `max_tokens` field honored by most OpenAI-compatible providers.
     MaxTokens,
 }
 
@@ -141,14 +132,13 @@ pub enum MaxTokensField {
 /// requests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum ReasoningReplay {
-    /// Drop the reasoning content and report the loss. Anthropic requires a
-    /// signature for thinking blocks, so this is the safe default.
+    /// Drop the reasoning content and report the loss; Anthropic requires a
+    /// signature for thinking blocks.
     #[default]
     Drop,
-    /// Emit an Anthropic `thinking` block with an empty signature and report the
-    /// synthesized signature. Providers that do not validate signatures (for
-    /// example DeepSeek's Anthropic-compatible endpoint) use it to restore the
-    /// reasoning context; the real Anthropic API rejects it.
+    /// Emit a `thinking` block with an empty signature and report the
+    /// synthesized signature. Providers that do not validate signatures use it
+    /// to restore reasoning context; the real Anthropic API rejects it.
     UnsignedThinking,
 }
 
@@ -156,14 +146,10 @@ pub enum ReasoningReplay {
 /// client request's `stream_options.include_usage` flag.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum StreamUsage {
-    /// Emit a `usage` field (null on every regular chunk) and a dedicated final
-    /// chunk with empty `choices`, matching a client that requested
-    /// `stream_options.include_usage: true`.
+    /// Emit a `usage` field (null on regular chunks) and a final usage-only
+    /// chunk, matching `stream_options.include_usage: true`.
     Include,
-    /// Omit usage from the OpenAI stream entirely, matching OpenAI's default
-    /// when the client did not request `stream_options.include_usage`. Source
-    /// usage is intentionally not reported as a loss: the target stream carries
-    /// no usage for such clients.
+    /// Omit usage from the OpenAI stream, matching OpenAI's default.
     #[default]
     Omit,
 }
@@ -182,10 +168,9 @@ pub struct ConversionOptions {
     pub max_tokens_field: MaxTokensField,
     /// How OpenAI reasoning content is replayed into Anthropic requests.
     pub reasoning_replay: ReasoningReplay,
-    /// Whether converted OpenAI streams carry token usage. Set this to
-    /// [`StreamUsage::Include`] when the original OpenAI Chat Completions
-    /// request had `stream_options.include_usage: true`. Only affects streams
-    /// that target OpenAI Chat Completions.
+    /// Whether converted OpenAI streams carry token usage; set to
+    /// [`StreamUsage::Include`] when the client requested it. Only affects
+    /// streams targeting OpenAI Chat Completions.
     pub stream_usage: StreamUsage,
     /// Reject any conversion that produces at least one [`Loss`].
     pub strict: bool,
@@ -238,13 +223,9 @@ pub fn convert(
     convert_with_options(direction, from, to, body, &ConversionOptions::default())
 }
 
-/// Convert a whole payload.
-///
-/// When `from` and `to` are identical the body is passed through verbatim: it
-/// is not parsed, no bytes are rewritten and no losses are reported. Otherwise
-/// the body is converted; for [`Direction::Output`] it is auto-detected as JSON
-/// when (after leading whitespace) it starts with `{` or `[`, and as SSE
-/// otherwise, while for [`Direction::Input`] it must be JSON.
+/// Convert a whole payload. Identical formats pass through verbatim (no parse,
+/// no losses). Output bodies are auto-detected as JSON or SSE; input bodies
+/// must be JSON.
 pub fn convert_with_options(
     direction: Direction,
     from: Format,
@@ -307,10 +288,8 @@ pub fn convert_with_options(
     finish_json(output, direction, from, ctx, options)
 }
 
-/// Incremental SSE converter.
-///
-/// Feed arbitrary network chunks to [`push`](Self::push) and forward the returned
-/// SSE frames to the client. Call [`finish`](Self::finish) at end of stream.
+/// Incremental SSE converter: feed network chunks to [`push`](Self::push) and
+/// call [`finish`](Self::finish) at end of stream.
 pub struct StreamConverter {
     direction: Direction,
     from: Format,
@@ -333,13 +312,8 @@ impl fmt::Debug for StreamConverter {
 }
 
 impl StreamConverter {
-    /// Create a streaming converter.
-    ///
-    /// Only response streams are supported, so `direction` must be
-    /// [`Direction::Output`] and the source and target formats must differ.
-    /// Identity streams (same source and target format) are rejected because
-    /// decoding and re-encoding would re-frame the SSE bytes; forward the raw
-    /// stream unchanged instead.
+    /// Create a streaming converter for a non-identity output conversion;
+    /// identity streams must be forwarded unchanged.
     pub fn new(
         direction: Direction,
         from: Format,
@@ -435,11 +409,8 @@ fn parse_json(
     })
 }
 
-/// Convert an error body, trying each plausible dialect until one decodes.
-///
-/// The source dialect is preferred, then the target dialect (a payload already
-/// valid for the target can be re-encoded in place), then the remaining known
-/// dialects. A decode failure never stops the fallback chain.
+/// Convert an error body, trying the source, target and remaining dialects
+/// until one decodes. A decode failure never stops the fallback chain.
 fn convert_error_payload(
     direction: Direction,
     from: Format,
@@ -523,8 +494,8 @@ fn responses_error_type_is_implicit(value: &serde_json::Value) -> bool {
 }
 
 /// Some OpenAI-compatible providers return a flat `{code, message}` error
-/// object even on their Anthropic endpoint. Accept that shape only when no
-/// documented envelope is present, so real protocol errors keep precedence.
+/// object even on their Anthropic endpoint; accept it only when no documented
+/// envelope is present.
 fn flat_provider_error(value: &serde_json::Value) -> Option<ir::ErrorBody> {
     let map = value.as_object()?;
     if map.contains_key("error")

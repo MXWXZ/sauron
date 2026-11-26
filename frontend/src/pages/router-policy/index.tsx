@@ -91,9 +91,7 @@ export function RouterPoliciesPage() {
   const [createVersion, setCreateVersion] = useState(0)
   // Row copied into the create dialog; `null` opens an empty create form.
   const [cloneSource, setCloneSource] = useState<RouterPolicyData | null>(null)
-  // Each dialog's target survives closing (only `open` flips) so the exit
-  // animation plays and the dialog keeps rendering its content while
-  // animating out.
+  // Targets survive closing so the exit animation still has content.
   const [viewTarget, setViewTarget] = useState<RouterPolicyListItem | null>(
     null
   )
@@ -223,9 +221,7 @@ export function RouterPoliciesPage() {
     },
   })
 
-  /** Clone needs the model schemas the list omits; fetchQuery reuses cached or
-   *  in-flight detail data and fills the cache, then the create dialog opens
-   *  seeded from it. */
+  /** Clone needs the omitted model schemas; fetchQuery fills the cache. */
   const cloneMutation = useMutation({
     mutationFn: (id: string) =>
       queryClient.fetchQuery(routerPolicyDetailQuery(id)),

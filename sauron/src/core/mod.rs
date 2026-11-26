@@ -18,10 +18,8 @@ use crate::{
 /// `last_error` value of a policy or upstream whose state is unknown.
 pub(crate) const LAST_ERROR_UNKNOWN: &str = "Unknown";
 
-/// Validate that every model schema is keyed by its own model id.
-///
-/// Both the admin lists and the gateway model list expose the schema `id`, so
-/// the map key must match it.
+/// Validate that every model schema is keyed by its own model id, because the
+/// schema `id` is exposed by the admin and model lists.
 pub(crate) fn validate_model_schema(
     schema: &ModelSchemas,
 ) -> Result<(), validator::ValidationError> {
@@ -37,11 +35,8 @@ pub(crate) fn validate_model_schema(
     Ok(())
 }
 
-/// Combine the terms of `query` into one expression.
-///
-/// Whitespace separates OR groups and `+` joins adjacent terms with AND (even
-/// when surrounded by whitespace). The groups are OR-ed and the terms inside
-/// a group are AND-ed. Returns `None` when `query` has no term.
+/// Combine search terms into one expression: whitespace separates OR groups,
+/// `+` joins adjacent terms with AND. `None` when `query` has no term.
 pub(crate) fn ilike_query<F>(query: &str, mut term_expr: F) -> Option<SimpleExpr>
 where
     F: FnMut(&str) -> SimpleExpr,
@@ -57,9 +52,8 @@ where
 
 /// Parse a search query into whitespace-separated OR groups of terms.
 ///
-/// `+` joins adjacent terms with AND (even when surrounded by whitespace),
-/// runs of separators collapse, and separators at the ends are ignored.
-/// Return `None` when the query has no term.
+/// `+` joins adjacent terms with AND, separators collapse, and leading or
+/// trailing separators are ignored.
 fn parse_query(query: &str) -> Option<Vec<Vec<&str>>> {
     /// Append `word` to the current AND group, starting a new OR group first
     /// unless a `+` joined it to the previous word.
@@ -111,10 +105,10 @@ pub(crate) fn ilike_term<T>(col: &T, term: &str) -> SimpleExpr
 where
     T: ColumnTrait,
 {
-    // PostgreSQL's default LIKE escape character is a backslash, which is the
-    // one `like_escape` uses. The explicit ESCAPE clause cannot be used here:
-    // sea-query 1.0 only drops the parentheses around it for LIKE, not ILIKE,
-    // producing invalid SQL such as `col ILIKE (pattern ESCAPE E'\\')`.
+    // PostgreSQL's default LIKE escape character is the backslash used by
+    // `like_escape`. An explicit ESCAPE clause cannot be used: sea-query 1.0
+    // only drops the parentheses around it for LIKE, producing invalid
+    // `col ILIKE (pattern ESCAPE E'\\')` SQL.
     SimpleExpr::col(col.as_column_ref()).ilike(ilike_pattern(term))
 }
 
@@ -317,10 +311,7 @@ pub fn new_api() -> Vec<Router> {
 }
 
 /// Gateway routes mounted at the application root, authenticated by virtual
-/// keys.
-///
-/// Every endpoint is mounted with and without the `/v1` API prefix, so
-/// clients may include it or not.
+/// keys; every endpoint is also mounted with the `/v1` prefix.
 pub fn new_gateway_api() -> Vec<Router> {
     let user = new_user_checker();
     let mut routers = Vec::new();
@@ -377,10 +368,7 @@ fn push_gateway_router(
 }
 
 /// Register authenticated request-logging fallbacks for unmatched paths
-/// under `prefix`.
-///
-/// Only requests that pass the user checker reach the handler, so every 404
-/// produced here has a virtual key and can be recorded.
+/// under `prefix`, so their 404s are recorded with a virtual key.
 fn push_gateway_fallback(
     routers: &mut Vec<Router>,
     checker: &Option<Rc<dyn Checker>>,

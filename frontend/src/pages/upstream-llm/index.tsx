@@ -103,9 +103,7 @@ export function UpstreamLlmsPage() {
   const [cloneSource, setCloneSource] = useState<UpstreamLlmData | null>(null)
   // Bumped on every open so the dialog remounts with empty or seeded fields.
   const [createVersion, setCreateVersion] = useState(0)
-  // Each dialog's target survives closing (only `open` flips) so the exit
-  // animation plays and the dialog keeps rendering its content while
-  // animating out.
+  // Targets survive closing so the exit animation still has content.
   const [viewTarget, setViewTarget] = useState<UpstreamLlmListItem | null>(null)
   const [viewOpen, setViewOpen] = useState(false)
   const [editTarget, setEditTarget] = useState<UpstreamLlmListItem | null>(null)
@@ -275,9 +273,7 @@ export function UpstreamLlmsPage() {
     },
   })
 
-  /** Clone needs the detail fields the list omits (base URL, API key and model
-   *  schema); fetchQuery reuses cached/in-flight detail data and fills the
-   *  cache, then the create dialog opens seeded from it. */
+  /** Clone needs the detail-only fields; fetchQuery fills the cache first. */
   const cloneMutation = useMutation({
     mutationFn: (id: string) =>
       queryClient.fetchQuery(upstreamLlmDetailQuery(id)),

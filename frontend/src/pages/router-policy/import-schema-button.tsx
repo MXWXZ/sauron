@@ -39,10 +39,8 @@ import {
 import { ProviderBadges } from "../upstream-llm/provider-badge.tsx"
 
 /**
- * Model-field action that imports the model schema of an existing upstream
- * LLM — either the whole schema or a single model picked from the expanded
- * row. Importing merges: entries with the same id are replaced by the imported
- * schema, while other models already in the draft are kept.
+ * Import model schemas from an upstream LLM; imported ids replace existing
+ * entries while other draft models stay.
  */
 export function ImportSchemaButton({
   schema,
@@ -77,11 +75,8 @@ export function ImportSchemaButton({
 type ImportSelection = Record<string, string[]>
 
 /**
- * Upstream picker: the list endpoint only carries model ids, so the selected
- * rows' details are fetched for their `model_schema` before closing. Rows
- * expand into their model list; selecting an upstream selects all of its
- * models. The selection accumulates across pages and imports only the
- * selected models.
+ * Upstream picker: rows expand into their models, selection accumulates
+ * across pages, and the chosen upstreams' details supply the schemas.
  */
 function ImportSchemaDialog({
   onClose,

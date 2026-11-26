@@ -1,9 +1,8 @@
 //! Transient per-upstream failure and cooldown state.
 //!
-//! The failure counter and cooldown deadline are deliberately kept only in the
-//! shared memory database (process memory or Redis), not in PostgreSQL. Config
-//! (`max_retry`, `max_cooldown`) is persisted on the upstream row; the runtime
-//! breaker state is allowed to be lost on a restart or cache flush.
+//! Kept only in the shared memory database, not PostgreSQL; config
+//! (`max_retry`, `max_cooldown`) lives on the upstream row, and the runtime
+//! state may be lost on restart or cache flush.
 
 use std::{sync::Arc, time::Duration};
 
@@ -43,11 +42,8 @@ fn clamp_failure_count(count: i64) -> i32 {
     count.clamp(0, i64::from(i32::MAX)) as i32
 }
 
-/// Cooldown in seconds after `failure_count` consecutive upstream failures.
-///
-/// Return `None` while the count is within `max_retry`. Beyond it, the first
-/// cooldown is 10 seconds and each further failure doubles it, capped at
-/// `max_cooldown`.
+/// Cooldown in seconds after `failure_count` consecutive failures: `None`
+/// within `max_retry`, then 10s doubling up to `max_cooldown`.
 fn cooldown_secs(max_retry: i32, max_cooldown: i32, failure_count: i32) -> Option<u64> {
     if failure_count <= max_retry {
         return None;
@@ -137,8 +133,6 @@ pub async fn record_failure(
 pub async fn reset(memorydb: &Arc<dyn MemoryDB>, id: HyUuid) -> Result<()> {
     reset_many(memorydb, &[id]).await
 }
-
-/// Clear the breaker state of every upstream in `ids`.
 pub async fn reset_many(memorydb: &Arc<dyn MemoryDB>, ids: &[HyUuid]) -> Result<()> {
     let keys: Vec<String> = ids
         .iter()

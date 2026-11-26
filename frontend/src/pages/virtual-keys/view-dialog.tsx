@@ -22,11 +22,7 @@ import {
   type VirtualKeyData,
 } from "./api.ts"
 
-/**
- * Read-only virtual-key detail dialog: renders the optional placeholder row
- * immediately and refetches the key by id while open, closing itself on
- * failure (`apiRequest` has already toasted it).
- */
+/** Read-only key detail; renders the placeholder row, then refetches by id. */
 export function ViewVirtualKeyDialog({
   open,
   onOpenChange,

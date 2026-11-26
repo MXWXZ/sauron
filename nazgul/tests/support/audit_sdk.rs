@@ -1,8 +1,5 @@
-//! Shared helpers for the independent SDK-model property tests.
-//!
-//! These helpers intentionally re-implement the structural requirements that the
-//! official `openai` and `anthropic` Python SDK models enforce, so that the
-//! tests can check generated payloads without depending on Python at test time.
+//! Shared helpers for the independent SDK-model property tests, reimplementing
+//! the structural requirements of the official Python SDK models.
 
 #![allow(dead_code)]
 

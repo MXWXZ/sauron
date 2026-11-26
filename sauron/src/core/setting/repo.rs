@@ -11,7 +11,6 @@ pub(super) struct SettingRepo;
 
 #[default_repo(settings)]
 impl SettingRepo {
-    /// Get all settings.
     pub async fn get_all<C>(db: &C) -> Result<HashMap<String, String>>
     where
         C: ConnectionTrait,
@@ -24,7 +23,6 @@ impl SettingRepo {
             .collect())
     }
 
-    /// Get setting `name`, return the value.
     pub async fn get<C>(db: &C, name: &str) -> Result<Option<String>>
     where
         C: ConnectionTrait,
@@ -34,12 +32,10 @@ impl SettingRepo {
             .map(|x| x.map(|x| x.value))
     }
 
-    /// Get setting `name`, or init it with `value`.
     pub async fn get_or_init(db: &DatabaseTransaction, name: &str, value: &str) -> Result<String> {
         Self::find_or_init(db, name, value).await.map(|x| x.value)
     }
 
-    /// Find setting `name`, or init it with `value`.
     pub async fn find_or_init(
         db: &DatabaseTransaction,
         name: &str,
@@ -57,7 +53,6 @@ impl SettingRepo {
         }
     }
 
-    /// Find setting `name`, return the model.
     pub async fn find_by_name<C>(db: &C, name: &str) -> Result<Option<settings::Model>>
     where
         C: ConnectionTrait,
@@ -69,8 +64,6 @@ impl SettingRepo {
             .map_err(Into::into)
     }
 
-    /// Create a new setting.
-    /// If exists, throw error.
     pub async fn create<C>(db: &C, name: &str, value: &str) -> Result<settings::Model>
     where
         C: ConnectionTrait,
@@ -85,9 +78,6 @@ impl SettingRepo {
         .map_err(Into::into)
     }
 
-    /// Set setting `name` to `value`, and return the latest value.
-    /// If exists, update it.
-    /// If not exists, create it.
     pub async fn set(db: &DatabaseTransaction, name: &str, value: &str) -> Result<String> {
         let ret = match Self::find_by_name(db, name).await? {
             Some(x) if x.value != value => {
@@ -102,7 +92,6 @@ impl SettingRepo {
         Ok(ret)
     }
 
-    /// Get setting `name`, return the base64 decoded value.
     pub async fn get_base64<C>(db: &C, name: &str) -> Result<Option<Vec<u8>>>
     where
         C: ConnectionTrait,
@@ -115,14 +104,12 @@ impl SettingRepo {
         }
     }
 
-    /// Set setting `name` to base64 encoded `value`.
     pub async fn set_base64(db: &DatabaseTransaction, name: &str, value: &[u8]) -> Result<()> {
         Self::set(db, name, &BASE64_STANDARD.encode(value))
             .await
             .map(|_| ())
     }
 
-    /// Get setting `name`, or init it with base64 encoded `value`.
     pub async fn get_or_init_base64(
         db: &DatabaseTransaction,
         name: &str,
@@ -137,7 +124,6 @@ impl SettingRepo {
         }
     }
 
-    /// Delete setting `name`.
     pub async fn delete<C>(db: &C, name: &str) -> Result<bool>
     where
         C: ConnectionTrait,

@@ -22,11 +22,8 @@ pub mod api;
 mod repo;
 pub mod service;
 
-/// Drop both the cached token and the routing data of virtual key `vkey`.
-///
-/// Every invalidation caused by a changed or deleted virtual key must go
-/// through this function so the authentication and routing caches never
-/// diverge.
+/// Drop both the cached token and the routing data of virtual key `vkey`;
+/// every virtual-key invalidation must go through this function.
 pub async fn invalidate_caches(
     memorydb: &Arc<dyn MemoryDB>,
     vkey: &virtual_keys::Model,
@@ -35,8 +32,7 @@ pub async fn invalidate_caches(
     route_cache::invalidate_vk(memorydb, vkey.id).await
 }
 
-/// Maximum length of a virtual key name or a client-provided key, in
-/// characters.
+/// Maximum length of a virtual key name or client-provided key, in characters.
 const MAX_LEN: u64 = 256;
 /// Prefix of server-generated virtual keys.
 const VIRTUAL_KEY_PREFIX: &str = "sk-dl-";
@@ -46,11 +42,9 @@ const VIRTUAL_KEY_PREFIX: &str = "sk-dl-";
 pub struct VirtualKeyListQuery {
     /// Case-insensitive substring matched against the virtual key name.
     pub q: Option<String>,
-    /// Keep only keys whose enable state matches any of the given
-    /// `enable[]` parameters, e.g. `?enable[]=true&enable[]=false`.
+    /// Keep only keys whose enable state matches any `enable[]` parameter.
     pub enable: Option<Vec<bool>>,
-    /// Sort expression, e.g. `priority`, `-priority` or `created_at`.
-    /// Unknown fields are ignored.
+    /// Sort expression such as `priority`/`-priority`; unknown fields are ignored.
     pub sort: Option<String>,
 }
 
@@ -61,8 +55,7 @@ pub struct VirtualKeyBatchDeleteReqData {
     pub ids: Vec<HyUuid>,
 }
 
-/// Virtual key returned by the list/detail/create/update/reset endpoints,
-/// with its quota configuration merged into its current usage.
+/// Virtual key returned by the API, with its quota merged into current usage.
 #[derive(Debug, Serialize)]
 pub struct VirtualKeyRespData {
     pub id: HyUuid,

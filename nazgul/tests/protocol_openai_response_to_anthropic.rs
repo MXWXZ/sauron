@@ -1,7 +1,4 @@
 //! OpenAI Chat Completion response → Anthropic Messages response conformance.
-//!
-//! Every converted body is validated against the official `Message` schema and
-//! the unavoidable losses are checked.
 
 mod support;
 

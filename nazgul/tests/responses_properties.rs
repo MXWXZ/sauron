@@ -1,11 +1,6 @@
-//! Property and wire-format tests for the OpenAI Responses conversions.
-//!
-//! The validators follow the official OpenAI and Anthropic Python SDK type
-//! surfaces, reproduced here as the independent wire validators in `support`.
-//! On top of those validators this file checks properties that a single valid
-//! payload cannot reveal: stream chunking and framing invariance, strict-mode
-//! loss equivalence, and the documented [`nazgul::Loss::path`] contract (a JSON
-//! Pointer into the source document).
+//! Property and wire-format tests for OpenAI Responses conversions: chunking
+//! and framing invariance, strict-mode loss equivalence, and the source-pointer
+//! contract of [`nazgul::Loss::path`].
 
 mod support;
 

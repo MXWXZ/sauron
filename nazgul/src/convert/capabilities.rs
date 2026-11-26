@@ -1,8 +1,6 @@
-//! Target-protocol capabilities and shared media-type rules.
-//!
-//! Protocol limitations belong here instead of being scattered across the
-//! decoders and encoders. Decoders keep source information in the IR; encoders
-//! consult this module to decide whether the target can represent a construct.
+//! Target-protocol capabilities and shared media-type rules: decoders keep
+//! source information in the IR, and encoders consult this module to decide
+//! whether the target can represent it.
 
 /// OpenAI-documented text/code media types for file inputs.
 ///

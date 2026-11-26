@@ -7,8 +7,8 @@ use crate::{
     util::{Ctx, as_object, get_string},
 };
 
-/// Whether `value` is a Responses API error envelope or a failed response
-/// object. A normal response has `error: null`, so it is not misdetected.
+/// Whether `value` is a Responses error envelope or a failed response object
+/// (a normal response has `error: null`).
 pub(crate) fn is_error(value: &Value) -> bool {
     // Anthropic envelopes have a top-level `type: "error"`; do not mistake them
     // for OpenAI errors so the target-dialect fallback can handle them.

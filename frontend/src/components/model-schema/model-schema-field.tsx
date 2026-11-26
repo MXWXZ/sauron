@@ -12,11 +12,9 @@ import { ModelSchemaDialog } from "./model-schema-dialog.tsx"
 import type { ModelSchema, ModelSchemas } from "./types.ts"
 
 /**
- * Editable model badge box shared by upstream LLMs and router policies: every
- * id renders as a badge, clicking a badge edits it, the in-box plus opens the
- * schema editor for a new entry, and an in-box X clears the whole schema.
- * Extra controls (such as Auto-fetch or Import) render to the right of the
- * box; the label sits on the left like every form row.
+ * Editable model badge box: click a badge to edit it, the in-box plus adds an
+ * entry, and the in-box X clears the schema. Extra controls render to the
+ * right of the box.
  */
 export function ModelSchemaField({
   id,

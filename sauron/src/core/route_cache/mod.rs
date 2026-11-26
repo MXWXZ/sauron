@@ -16,11 +16,8 @@ use crate::core::{
 mod repo;
 pub mod service;
 
-/// Whether `error` should replace `current`.
-///
-/// `None` means "no error" and only clears an existing value. `Some` records
-/// the first error: it replaces `NULL` or `"Unknown"`, but not an existing
-/// error reason.
+/// Whether `error` should replace `current`. `None` only clears an existing
+/// value; `Some` records the first error, replacing `NULL` or `"Unknown"`.
 fn should_update_last_error(current: &Option<String>, error: &Option<String>) -> bool {
     match error {
         Some(_) => current.is_none() || current.as_deref() == Some(LAST_ERROR_UNKNOWN),
@@ -28,8 +25,8 @@ fn should_update_last_error(current: &Option<String>, error: &Option<String>) ->
     }
 }
 
-/// Record policy routing `error`, or clear it on success, following the
-/// last-error rules. The cached policy is refreshed with the updated row.
+/// Record policy routing `error`, or clear it on success, refreshing the cached
+/// policy with the updated row.
 pub async fn set_policy_last_error<C>(
     db: &C,
     memorydb: &Arc<dyn MemoryDB>,
@@ -80,11 +77,8 @@ pub enum UpstreamAttempt {
     ClientDisconnect { error: String },
 }
 
-/// Record `attempt` for `upstream`.
-///
-/// The cache-only breaker state is updated in `memorydb`; `last_error` keeps
-/// its existing DB transition rules. Both updates are attempted even when one
-/// fails; the first error is returned.
+/// Record `attempt`: the cache-only breaker state and `last_error`. Both
+/// updates are attempted; the first error is returned.
 pub async fn record_upstream_attempt<C>(
     db: &C,
     memorydb: &Arc<dyn MemoryDB>,
@@ -118,8 +112,8 @@ where
     last_error_result
 }
 
-/// Record an upstream request `error`, or clear it on success, following the
-/// last-error rules. The cached upstream is refreshed with the updated row.
+/// Record an upstream request `error`, or clear it on success, refreshing the
+/// cached upstream with the updated row.
 async fn set_upstream_last_error<C>(
     db: &C,
     memorydb: &Arc<dyn MemoryDB>,
@@ -162,12 +156,9 @@ where
     Ok(())
 }
 
-/// Bump the generation of `namespace`, then run the targeted delete.
-///
-/// The bump must happen before the delete: a filler that read the old
-/// generation before its database read deletes its entry after caching when
-/// the generation changed. Both operations are attempted so a failed bump
-/// still drops the entries; the bump error is returned first.
+/// Bump the generation of `namespace`, then run the targeted delete. The bump
+/// happens before the delete so an in-flight stale fill is dropped; both
+/// operations are attempted, and the bump error is returned first.
 async fn invalidate(
     memorydb: &Arc<dyn MemoryDB>,
     namespace: repo::Namespace,
@@ -179,7 +170,6 @@ async fn invalidate(
     deleted
 }
 
-/// Drop the cached authorization ids of virtual key `vkid`.
 pub async fn invalidate_vk(memorydb: &Arc<dyn MemoryDB>, vkid: HyUuid) -> Result<()> {
     invalidate(
         memorydb,
@@ -189,7 +179,6 @@ pub async fn invalidate_vk(memorydb: &Arc<dyn MemoryDB>, vkid: HyUuid) -> Result
     .await
 }
 
-/// Drop the cached authorization ids of virtual keys `ids`.
 pub async fn invalidate_vks(memorydb: &Arc<dyn MemoryDB>, ids: &[HyUuid]) -> Result<()> {
     if ids.is_empty() {
         return Ok(());
@@ -202,7 +191,6 @@ pub async fn invalidate_vks(memorydb: &Arc<dyn MemoryDB>, ids: &[HyUuid]) -> Res
     .await
 }
 
-/// Drop the cached data of router policies `ids`.
 pub async fn invalidate_policies(memorydb: &Arc<dyn MemoryDB>, ids: &[HyUuid]) -> Result<()> {
     invalidate(
         memorydb,
@@ -212,7 +200,6 @@ pub async fn invalidate_policies(memorydb: &Arc<dyn MemoryDB>, ids: &[HyUuid]) -
     .await
 }
 
-/// Drop the cached data of upstream LLMs `ids` and their `names`.
 pub async fn invalidate_llms(
     memorydb: &Arc<dyn MemoryDB>,
     ids: &[HyUuid],
@@ -226,7 +213,6 @@ pub async fn invalidate_llms(
     .await
 }
 
-/// Drop the cached name mappings of upstream LLMs `names`.
 pub async fn invalidate_llm_names(memorydb: &Arc<dyn MemoryDB>, names: &[String]) -> Result<()> {
     invalidate(
         memorydb,

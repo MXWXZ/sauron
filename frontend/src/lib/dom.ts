@@ -16,11 +16,7 @@ const INTERACTIVE_SELECTOR = [
   "[role='menuitem']",
 ].join(", ")
 
-/**
- * Whether the event target belongs to an interactive control. Row-level click
- * handlers use this to toggle selection without hijacking the checkbox,
- * switch and action buttons inside the row.
- */
+/** Whether the event target is an interactive control inside a clickable row. */
 export function isInteractiveTarget(target: EventTarget | null): boolean {
   return (
     target instanceof Element && target.closest(INTERACTIVE_SELECTOR) !== null

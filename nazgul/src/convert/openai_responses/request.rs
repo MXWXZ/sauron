@@ -421,12 +421,9 @@ fn decode_input(value: &Value, request: &mut Request, ctx: &mut Ctx<'_>) -> Resu
     }
 }
 
-/// Append assistant content to the immediately preceding assistant turn.
-///
-/// Responses represents one assistant turn as a sequence of items (`reasoning`,
-/// `message`, `function_call`, ...). Chat and Anthropic require that turn in a
-/// single assistant message, otherwise reasoning and tool calls lose their
-/// association.
+/// Append assistant content to the immediately preceding assistant turn, since
+/// Responses splits one turn into several items that Chat and Anthropic require
+/// in a single message.
 fn push_assistant_blocks(messages: &mut Vec<Message>, blocks: Vec<Block>, path: &str) {
     if let Some(last) = messages.last_mut()
         && last.role == Role::Assistant
@@ -442,14 +439,14 @@ fn push_assistant_blocks(messages: &mut Vec<Message>, blocks: Vec<Block>, path: 
     });
 }
 
-/// Append a tool call to the immediately preceding assistant turn, keeping
-/// parallel calls in one message as Chat and Anthropic require.
+/// Append a tool call to the preceding assistant turn, keeping parallel calls
+/// together.
 fn push_tool_use(messages: &mut Vec<Message>, block: Block, path: &str) {
     push_assistant_blocks(messages, vec![block], path);
 }
 
-/// Append a tool result to the immediately preceding user turn when that turn
-/// already consists of tool results only, keeping parallel results together.
+/// Append a tool result to the preceding result-only user turn, keeping
+/// parallel results together.
 fn push_tool_result(messages: &mut Vec<Message>, block: Block, path: &str) {
     if let Some(last) = messages.last_mut()
         && last.role == Role::User
@@ -470,13 +467,10 @@ fn push_tool_result(messages: &mut Vec<Message>, block: Block, path: &str) {
     });
 }
 
-/// Responses input is an item list, so a `function_call_output` may be
-/// separated from its call by unrelated user items. Chat Completions and
-/// Anthropic both require the result to immediately follow the assistant turn
-/// that issued the call, so move such results next to their call once and let
-/// every target encoder see the normalized structure. This also prevents the
-/// missing-result repair from synthesizing a duplicate when the real result
-/// exists later in the conversation.
+/// Move tool results next to the call they answer, since Chat and Anthropic
+/// require the result to immediately follow the assistant turn. This also
+/// prevents the missing-result repair from synthesizing a duplicate when the
+/// real result appears later.
 fn relocate_tool_results(request: &mut Request, ctx: &mut Ctx<'_>) {
     let mut owners = HashMap::new();
     for (index, message) in request.messages.iter().enumerate() {
@@ -566,9 +560,8 @@ fn relocate_tool_results(request: &mut Request, ctx: &mut Ctx<'_>) {
     request.messages = rebuilt;
 }
 
-/// Every assistant tool call needs a matching user tool result for the target
-/// protocols. Synthesize an error result for calls that have none and report
-/// the loss instead of emitting an invalid request.
+/// Synthesize an error result for assistant tool calls without one, instead of
+/// emitting a request the target protocols reject.
 fn repair_missing_tool_results(request: &mut Request, ctx: &mut Ctx<'_>) {
     let mut index = 0;
     while index < request.messages.len() {
@@ -1577,10 +1570,6 @@ fn decode_cache(
     }
     Ok(())
 }
-
-// ---------------------------------------------------------------------------
-// Encoding
-// ---------------------------------------------------------------------------
 
 /// Map an IR cache TTL to the Responses `prompt_cache_options.ttl` values,
 /// reporting the nearest longer retention when the exact TTL is unavailable.

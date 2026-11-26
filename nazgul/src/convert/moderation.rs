@@ -1,11 +1,6 @@
-//! Conversion of OpenAI moderation result envelopes.
-//!
-//! Chat Completions reports `{input: ChatCompletionModerationResults|Error,
-//! output: ...}` where results are wrapped in a `moderation_results` object.
-//! Responses reports the same outer object but each side is a single
-//! `moderation_result` (or error) body. The shapes are convertible without
-//! losing information except for multiple Chat results, which the Responses
-//! schema cannot represent.
+//! Conversion of OpenAI moderation result envelopes. Chat wraps results in a
+//! `moderation_results` object; Responses carries one `moderation_result` per
+//! side, which cannot represent multiple Chat results.
 
 use serde_json::{Map, Value, json};
 

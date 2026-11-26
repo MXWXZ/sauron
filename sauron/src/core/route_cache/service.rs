@@ -59,7 +59,7 @@ pub(super) async fn fill(what: &str, fill: impl std::future::Future<Output = Res
 }
 
 /// Run a generation-guarded cache fill when the generation was read, logging
-/// instead of failing the request on error.
+/// errors instead of failing the request.
 pub(super) async fn fill_generation<F, Fut>(what: &str, generation: Option<i64>, make: F)
 where
     F: FnOnce(i64) -> Fut,
@@ -87,8 +87,8 @@ where
         Self { db, memorydb, cel }
     }
 
-    /// Return the enabled policies authorized to virtual key `vkid`, in
-    /// priority order, or `None` when the key does not exist or is disabled.
+    /// Return the enabled policies authorized to `vkid` in priority order, or
+    /// `None` when the key does not exist or is disabled.
     pub async fn snapshot(&self, vkid: HyUuid) -> Result<Option<Vec<router_policies::Model>>> {
         let Some(policy_ids) = self.vk_policy_ids(vkid).await? else {
             return Ok(None);
@@ -98,8 +98,7 @@ where
         Ok(Some(policies))
     }
 
-    /// Return the enabled router policy `policy_id` when it is authorized to
-    /// `vkid`.
+    /// Return the enabled router policy `policy_id` when authorized to `vkid`.
     pub async fn authorized_policy(
         &self,
         vkid: HyUuid,
@@ -114,8 +113,8 @@ where
         Ok(self.policies(&[policy_id]).await?.into_iter().next())
     }
 
-    /// Load the authorized policy ids of virtual key `vkid`, or `None` when
-    /// the key does not exist or is disabled.
+    /// Load the authorized policy ids of `vkid`, or `None` when the key does
+    /// not exist or is disabled.
     async fn vk_policy_ids(&self, vkid: HyUuid) -> Result<Option<Vec<HyUuid>>> {
         if let Some(ids) = cached(
             "virtual key policies",
@@ -146,10 +145,8 @@ where
         Ok(Some(ids))
     }
 
-    /// Load the enabled, compilable router policies in `ids`.
-    ///
-    /// Missing, disabled and broken policies are skipped and cached
-    /// negatively, so they do not trigger a database read per request.
+    /// Load the enabled, compilable policies in `ids`. Missing, disabled and
+    /// broken policies are cached negatively so they skip the database.
     async fn policies(&self, ids: &[HyUuid]) -> Result<Vec<router_policies::Model>> {
         let mut policies = Vec::with_capacity(ids.len());
         let mut missing = Vec::new();
@@ -236,8 +233,8 @@ where
         true
     }
 
-    /// Load the enabled upstream LLM with id `id`, or `None` when it does not
-    /// exist or is disabled.
+    /// Load the enabled upstream with id `id`, or `None` when missing or
+    /// disabled.
     pub async fn upstream_by_id(&self, id: HyUuid) -> Result<Option<upstream_llms::Model>> {
         match cached("upstream LLM", RouteCacheRepo::get_llm(&self.memorydb, id)).await {
             Some(Cached::Value(upstream)) => return Ok(upstream.enable.then_some(upstream)),
@@ -276,8 +273,8 @@ where
         }
     }
 
-    /// Load the enabled upstream LLM named `name`, or `None` when it does not
-    /// exist or is disabled.
+    /// Load the enabled upstream named `name`, or `None` when missing or
+    /// disabled.
     pub async fn upstream_by_name(&self, name: &str) -> Result<Option<upstream_llms::Model>> {
         match cached(
             "upstream LLM name",

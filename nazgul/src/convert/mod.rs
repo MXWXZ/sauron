@@ -537,12 +537,8 @@ pub(crate) fn cache_control_to_openai(
     Value::Object(map)
 }
 
-/// Apply the request-level OpenAI prompt-cache TTL to explicit breakpoints that
-/// do not carry their own TTL.
-///
-/// Both OpenAI protocols define the request-level TTL as the fallback for
-/// breakpoints without a TTL. Normalizing it into the IR keeps the target
-/// encoder from emitting a mixed-TTL request, which Anthropic rejects.
+/// Apply the request-level OpenAI prompt-cache TTL to breakpoints without
+/// their own TTL, so the target never emits a mixed-TTL request.
 pub(crate) fn apply_openai_cache_ttl(request: &mut ir::Request) {
     let Some(ttl) = request
         .prompt_cache_options
@@ -581,12 +577,8 @@ fn block_cache_control_mut(block: &mut ir::Block) -> Option<&mut ir::CacheContro
 }
 
 /// Drop tool results that do not answer a tool call from the immediately
-/// preceding assistant turn.
-///
-/// Chat Completions and Responses both require a tool result to reference a
-/// preceding tool call; a continuation whose call lives in server-side state
-/// (`previous_response_id`, `item_reference`) would otherwise become an orphan
-/// message that providers reject.
+/// preceding assistant turn; Chat and Responses require the pairing and would
+/// otherwise reject an orphan continuation.
 pub(crate) fn drop_orphan_tool_results(messages: &mut [ir::Message], ctx: &mut Ctx<'_>) {
     let mut pending = std::collections::HashSet::new();
     for message in messages {
@@ -681,13 +673,8 @@ pub(crate) fn decode_allowed_callers(
     Ok(Some(callers))
 }
 
-/// Make a JSON schema usable with OpenAI Structured Outputs strict mode.
-///
-/// OpenAI strict mode requires `additionalProperties: false` on every object
-/// and every property to be listed in `required`; optional properties are
-/// expressed as nullable unions. Schemas authored for Anthropic may omit those
-/// constraints, so rewrite them and report every semantic approximation.
-/// Whether a schema can become an OpenAI strict-mode root schema.
+/// Whether a schema can become an OpenAI strict-mode root schema: an object
+/// root without `anyOf`/`oneOf`/`$ref`.
 pub(crate) fn openai_strict_root_compatible(schema: &serde_json::Value) -> bool {
     let serde_json::Value::Object(map) = schema else {
         return false;
@@ -700,6 +687,9 @@ pub(crate) fn openai_strict_root_compatible(schema: &serde_json::Value) -> bool 
         && !map.contains_key("$ref")
 }
 
+/// Rewrite a schema for OpenAI strict mode: close every object, require every
+/// property (optional ones become nullable unions) and drop unsupported
+/// keywords, reporting each semantic approximation.
 pub(crate) fn openai_strict_schema(
     schema: &serde_json::Value,
     path: &str,
@@ -1207,14 +1197,8 @@ fn is_nullable(schema: &serde_json::Value) -> bool {
     }
 }
 
-/// Make a JSON schema acceptable to Anthropic structured outputs.
-///
-/// Anthropic requires `additionalProperties: false` on every object. Open
-/// OpenAI schemas may leave objects open.
-/// Remove `$ref` keywords that participate in a reference cycle.
-///
-/// Anthropic structured outputs reject recursive schemas, while OpenAI
-/// Structured Outputs permits them. Non-recursive references are preserved.
+/// Remove `$ref` keywords that participate in a reference cycle; Anthropic
+/// structured outputs reject recursive schemas while OpenAI permits them.
 pub(crate) fn strip_recursive_refs(schema: &mut serde_json::Value, path: &str, ctx: &mut Ctx<'_>) {
     let root = schema.clone();
     let mut refs = Vec::new();

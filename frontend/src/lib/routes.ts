@@ -1,7 +1,4 @@
-/**
- * Single source of truth for route paths — consumed by the route table,
- * `nav.ts`, navigation calls, and redirects, so a route rename is one edit.
- */
+/** Single source of route paths shared by the route table and `nav.ts`. */
 export const routes = {
   login: "/",
   dashboard: "/dashboard",

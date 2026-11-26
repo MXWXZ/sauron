@@ -165,9 +165,8 @@ function StatusCodeBadge({ code }: { code: number | null }) {
 }
 
 /**
- * Total token count with the input/cache/output split bar on the same line,
- * then the numeric breakdown below it; the segment values are disjoint token
- * counts (cache is reported separately from the uncached input).
+ * Total tokens with the input/cache/output split bar, then the numeric
+ * breakdown; cache is reported separately from the uncached input.
  */
 function TokenUsage({
   locale,

@@ -15,11 +15,9 @@ pub const ADMIN_USERNAME_MAX_LEN: u64 = 32;
 /// Admin password setting key.
 const ADMIN_PASSWORD_KEY: &str = "admin.password";
 
-/// A typed runtime setting stored in the `settings` table.
-///
-/// Every runtime setting is defined exactly once: its database key, default
-/// value and optional memory db cache key live together, and
-/// [`service::SettingService`] provides generic get/set/cache operations.
+/// A typed runtime setting: its database key, default value and optional
+/// memory db cache key, with generic get/set/cache operations in
+/// [`service::SettingService`].
 pub struct SettingDef<T> {
     /// Database key in the `settings` table.
     pub key: &'static str,
@@ -29,7 +27,7 @@ pub struct SettingDef<T> {
     pub cache_key: Option<&'static str>,
 }
 
-/// Object-safe view of [`SettingDef`], used for bulk initialization and cache
+/// Object-safe view of [`SettingDef`] for bulk initialization and cache
 /// invalidation.
 pub trait SettingMeta: Sync {
     /// Database key.

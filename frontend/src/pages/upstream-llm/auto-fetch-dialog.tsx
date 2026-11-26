@@ -20,10 +20,8 @@ import {
 import { useSelectionSet } from "@/lib/use-selection-set.ts"
 
 /**
- * Model picker opened by Auto-fetch: filters the fetched provider models by id
- * (case-insensitive substring) and merges only the checked entries into the
- * schema. The parent remounts it for every fetch, so the search resets and all
- * models start selected.
+ * Auto-fetch picker: searchable, all selected by default, merging only the
+ * checked entries into the schema.
  */
 export function AutoFetchDialog({
   open,

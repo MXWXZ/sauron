@@ -1,5 +1,5 @@
-//! Robustness: the converter is a gateway component, so malformed, hostile or
-//! merely unusual payloads must produce an error, never a panic or a hang.
+//! Robustness: malformed, hostile or unusual payloads must produce an error,
+//! never a panic or a hang.
 
 mod support;
 

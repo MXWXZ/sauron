@@ -6,8 +6,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{api::TokenCache, core::cache};
 
-/// Memory db key of the token cache generation counter, bumped whenever a
-/// virtual key is changed or deleted.
+/// Token cache generation counter, bumped whenever a virtual key changes.
 const GENERATION_KEY: &str = "auth:gen:vk";
 
 /// Login token storage on top of the shared memory db.
@@ -15,8 +14,6 @@ pub(super) struct AuthRepo;
 
 impl AuthRepo {
     /// Memory db key of a login token: `token:<sha256(token)>` in lowercase hex.
-    ///
-    /// Both issuing and checking tokens must use this key.
     fn token_key(token: &str) -> String {
         format!("token:{}", hex::encode(Sha256::digest(token.as_bytes())))
     }
@@ -51,11 +48,8 @@ impl AuthRepo {
     }
 
     /// Store `token` unless the token cache generation changed since
-    /// `generation` was read; delete the entry when it did.
-    ///
-    /// A concurrent virtual key change bumps the generation before deleting
-    /// the token entry, so a stale database read can never be cached after its
-    /// invalidation.
+    /// `generation` was read; delete the entry when it did. This keeps a stale
+    /// database read from being cached after its invalidation.
     pub async fn set_token_checked(
         memorydb: &Arc<dyn MemoryDB>,
         token: &str,

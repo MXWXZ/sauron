@@ -1,8 +1,5 @@
-//! Regression cases for OpenAI Responses request and response conversions.
-//!
-//! The fixtures are minimized wire-format samples covering parallel tool calls,
-//! trailing tool calls, Chat token log probabilities and truncated streams.
-//! Every test is offline and deterministic.
+//! Offline regression cases for OpenAI Responses conversions, using minimized
+//! wire-format fixtures.
 
 mod support;
 

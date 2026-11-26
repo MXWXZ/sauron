@@ -79,9 +79,8 @@ function initialUnitFor(value: number, units: readonly UnitOption[]) {
 
 /** Humanize a duration in seconds: 604800 → "≈ 7 days". */
 function TtlHint({ seconds }: { seconds: number }) {
-  // Re-render when the locale changes; Intl formats for the active one.
-  // Memoized: the form re-renders on every keystroke and each formatter
-  // build is an Intl lookup.
+  // Intl formatters are looked up per locale and the form re-renders on every
+  // keystroke, so memoize the build.
   const { i18n } = useLingui()
   const text = useMemo(() => {
     if (!Number.isInteger(seconds) || seconds <= 0) {
@@ -141,10 +140,7 @@ function SizeHint({ bytes }: { bytes: number }) {
   return <span>≈ {text}</span>
 }
 
-/**
- * Update the settings and refresh the cache; the response carries the full
- * set, so every row's diff baseline stays in sync.
- */
+/** Save the settings and refresh the shared cache from the response. */
 function useUpdateSettings() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -156,10 +152,7 @@ function useUpdateSettings() {
   })
 }
 
-/**
- * Shared shell of the value rows: name and description on the left, the
- * control plus Save on the right, with an optional hint and error.
- */
+/** Value-row shell: name/description left, control and Save right. */
 function SettingRowFrame({
   id,
   title,
@@ -213,13 +206,9 @@ function SettingRowFrame({
 }
 
 /**
- * One numeric setting row: name and description stacked on the left, the input
- * and Save button on the right. The draft is parsed on every keystroke and
- * validated client-side against the backend bound; Save submits only this
- * setting (omitted fields keep their current value). When `units` is set, the
- * draft is shown in the selected unit (the largest one that divides the saved
- * value) and converted back to base units on save; changing the unit keeps the
- * number, so the hint always shows the exact value being entered.
+ * Numeric setting row: validates the draft against the backend bound and
+ * saves only this setting. `units` scales the draft for display and converts
+ * it back to base units on save.
  */
 function NumberSettingRow({
   id,
@@ -358,11 +347,7 @@ function CurrencySettingRow({ value }: { value: string }) {
   )
 }
 
-/**
- * One boolean setting row: name and description on the left, a switch on the
- * right. Toggling saves immediately; the switch keeps showing the saved value
- * until the response updates the cache. A failed request leaves it unchanged.
- */
+/** Boolean row: toggling saves immediately and reflects the cached value. */
 function SwitchSettingRow({
   id,
   title,
@@ -396,9 +381,8 @@ function SwitchSettingRow({
 }
 
 /**
- * Danger section: flushing every cache also invalidates all login tokens, so
- * the current session ends right after the request succeeds. The red box and
- * the confirmation step keep the destructive action deliberate.
+ * Flushing the cache also invalidates every login token, so success ends the
+ * current session; the red box and confirmation keep it deliberate.
  */
 function DangerZone() {
   const { i18n, t } = useLingui()

@@ -1,9 +1,5 @@
-//! Error body conversion between the two protocols.
-//!
-//! Error bodies are protocol payloads: OpenAI wraps them in
-//! `{"error": {...}}`, Anthropic in `{"type": "error", "error": {...}}` with an
-//! optional top-level `request_id`. Error bodies are detected in both input and
-//! output direction.
+//! Error body conversion between the supported protocols, detected in both
+//! directions and re-encoded into the target envelope.
 
 mod support;
 

@@ -1,9 +1,6 @@
-//! Loss reporting contract and lossless round-trip properties.
-//!
-//! `Loss::path` is documented as the *source* location, so the paths must point
-//! into the document that was handed to the converter, not into the intermediate
-//! representation or the target document. The round-trip properties check that
-//! conversions which report no losses preserve every value.
+//! Loss reporting contract and lossless round-trip properties. `Loss::path`
+//! must point into the source document, and a conversion without losses must
+//! preserve every value.
 
 mod support;
 

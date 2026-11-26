@@ -1,9 +1,6 @@
 import { useEffect, useState } from "react"
 
-/**
- * Track `value`, returning the latest copy only after `delay` ms without
- * changes. The initial value passes through immediately.
- */
+/** Latest value, updated after `delay` ms without changes. */
 export function useDebouncedValue<T>(value: T, delay = 300) {
   const [debounced, setDebounced] = useState(value)
   useEffect(() => {

@@ -15,10 +15,8 @@ pub mod service;
 /// Maximum length of a router policy name, in characters.
 const MAX_LEN: u64 = 256;
 
-/// Router policy list item returned to the frontend.
-///
-/// Omits the CEL expressions (`condition` and `policy`) and `model_schema`;
-/// only the model ids (the keys of `model_schema`) are returned, as `models`.
+/// Router policy list item: omits the CEL expressions and returns only the
+/// model ids (`models`).
 #[derive(Debug, Serialize)]
 pub struct RouterPolicyListRespData {
     pub id: HyUuid,
@@ -69,11 +67,9 @@ pub struct RouterPolicyListQuery {
     /// Case-insensitive substring matched against the router policy name or
     /// its model ids.
     pub q: Option<String>,
-    /// Keep only policies whose enable state matches any of the given
-    /// `enable[]` parameters, e.g. `?enable[]=true&enable[]=false`.
+    /// Keep only policies whose enable state matches any `enable[]` parameter.
     pub enable: Option<Vec<bool>>,
-    /// Sort expression, e.g. `priority`, `-priority` or `created_at`.
-    /// Unknown fields are ignored.
+    /// Sort expression such as `priority`/`-priority`; unknown fields are ignored.
     pub sort: Option<String>,
 }
 

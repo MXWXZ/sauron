@@ -1,10 +1,5 @@
-//! Conversion of OpenAI URL citation annotations.
-//!
-//! Chat Completions stores annotations as message-level
-//! `{type: "url_citation", url_citation: {url, title, start_index, end_index}}`
-//! objects, while Responses stores them inline on `output_text` parts as
-//! `{type: "url_citation", url, title, start_index, end_index}`. The IR keeps a
-//! single canonical flat shape so each codec only converts its own nesting.
+//! Conversion of OpenAI URL citation annotations. The IR keeps the canonical
+//! flat shape; Chat nests it under `url_citation`, Responses keeps it inline.
 
 use serde_json::{Map, Value, json};
 

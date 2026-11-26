@@ -32,11 +32,7 @@ import {
   type VirtualKeyQuotaDraft,
 } from "./quota.ts"
 
-/**
- * Edit-virtual-key dialog. The parent remounts it (key) on every open, which
- * seeds the fields; only changed fields are submitted, and failures are
- * toasted by `apiRequest`.
- */
+/** Edit-key dialog; submits only changed fields. */
 export function EditVirtualKeyDialog({
   open,
   onOpenChange,

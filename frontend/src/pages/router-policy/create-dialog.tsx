@@ -30,11 +30,7 @@ const EMPTY_DRAFT: RouterPolicyDraft = {
   conversion: DEFAULT_CONVERSION,
 }
 
-/**
- * Create-router-policy dialog. The parent remounts it (key) on every open so
- * the fields reset to `initialDraft` (or the defaults); failures are toasted
- * by `apiRequest`.
- */
+/** Create-policy dialog; remounted per open so the draft resets. */
 export function CreateRouterPolicyDialog({
   open,
   onOpenChange,

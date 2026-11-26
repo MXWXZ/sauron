@@ -38,7 +38,6 @@ impl From<UpstreamLlmUpdateReqData> for upstream_llms::ActiveModel {
 
 #[default_repo(upstream_llms)]
 impl UpstreamLlmRepo {
-    /// Find upstream LLM `name`, return the model.
     pub async fn find_by_name<C>(db: &C, name: &str) -> Result<Option<upstream_llms::Model>>
     where
         C: ConnectionTrait,
@@ -50,8 +49,6 @@ impl UpstreamLlmRepo {
             .map_err(Into::into)
     }
 
-    /// Create a new enabled upstream LLM.
-    /// If the name already exists, the database returns an error.
     pub async fn create<C>(
         db: &C,
         data: UpstreamLlmCreateReqData,
@@ -80,10 +77,6 @@ impl UpstreamLlmRepo {
         .await
     }
 
-    /// Update upstream LLM `id`, return the updated model.
-    /// If the new name already exists, the database returns an error. A
-    /// changed configuration has an unknown state until it is used by a
-    /// request, so `last_error` is reset in the same statement.
     pub async fn update<C>(
         db: &C,
         id: HyUuid,
@@ -98,8 +91,6 @@ impl UpstreamLlmRepo {
         upstream.update(db).await
     }
 
-    /// Delete upstream LLM `id`, return the deleted model, or `None` when it
-    /// does not exist.
     pub async fn delete<C>(db: &C, id: HyUuid) -> Result<Option<upstream_llms::Model>, DbErr>
     where
         C: ConnectionTrait,
@@ -109,8 +100,6 @@ impl UpstreamLlmRepo {
             .await
     }
 
-    /// Delete every upstream LLM in `ids`, return the deleted models.
-    /// Missing ids are ignored.
     pub async fn delete_many<C>(db: &C, ids: &[HyUuid]) -> Result<Vec<upstream_llms::Model>, DbErr>
     where
         C: ConnectionTrait,
@@ -121,7 +110,6 @@ impl UpstreamLlmRepo {
             .await
     }
 
-    /// Set the `last_error` of upstream LLM `id`, return the updated model.
     pub async fn update_last_error<C>(
         db: &C,
         id: HyUuid,
