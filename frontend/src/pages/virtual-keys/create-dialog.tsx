@@ -20,6 +20,13 @@ import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import { parsePriority } from "@/lib/priority.ts"
 import { MAX_LENGTH, createVirtualKey } from "./api.ts"
+import { VkQuotaFields } from "./quota-fields.tsx"
+import {
+  quotaDraftFromVk,
+  vkQuotaDraftValid,
+  vkQuotaFromDraft,
+  type VirtualKeyQuotaDraft,
+} from "./quota.ts"
 
 /**
  * Create-virtual-key dialog. The parent remounts it (key) on every open,
@@ -38,6 +45,9 @@ export function CreateVirtualKeyDialog({
   const [name, setName] = useState("")
   const [priority, setPriority] = useState("")
   const [key, setKey] = useState("")
+  const [quota, setQuota] = useState<VirtualKeyQuotaDraft>(() =>
+    quotaDraftFromVk(null)
+  )
 
   const mutation = useMutation({
     mutationFn: createVirtualKey,
@@ -50,19 +60,26 @@ export function CreateVirtualKeyDialog({
 
   const parsedPriority = parsePriority(priority)
   const canSubmit =
-    name !== "" && parsedPriority !== null && !mutation.isPending
+    name !== "" &&
+    parsedPriority !== null &&
+    vkQuotaDraftValid(quota) &&
+    !mutation.isPending
 
   function handleSubmit() {
-    if (parsedPriority === null) {
+    if (parsedPriority === null || !vkQuotaDraftValid(quota)) {
       return
     }
-    const values = { name, priority: parsedPriority }
+    const values = {
+      name,
+      priority: parsedPriority,
+      quota: vkQuotaFromDraft(quota),
+    }
     mutation.mutate(key === "" ? values : { ...values, key })
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>
             <Trans>New virtual key</Trans>
@@ -97,6 +114,11 @@ export function CreateVirtualKeyDialog({
               onChange={(e) => setKey(e.target.value)}
             />
           </FormRow>
+          <VkQuotaFields
+            idPrefix="virtual-key-quota"
+            draft={quota}
+            onChange={(patch) => setQuota((prev) => ({ ...prev, ...patch }))}
+          />
         </FieldGroup>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>

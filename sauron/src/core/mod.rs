@@ -139,6 +139,7 @@ where
 }
 
 pub mod auth;
+pub mod billing;
 mod cache;
 pub mod cel;
 pub mod conversion;
@@ -149,6 +150,7 @@ pub mod route_cache;
 pub mod router_policy;
 pub mod setting;
 pub mod upstream_health;
+pub mod upstream_limit;
 pub mod upstream_llm;
 pub mod virtual_key;
 
@@ -237,6 +239,11 @@ pub fn new_api() -> Vec<Router> {
             checker: admin.clone(),
         },
         Router {
+            path: "/upstream-llms/{id}/reset-usage".into(),
+            route: web::post().to(upstream_llm::api::reset_upstream_llm_usage),
+            checker: admin.clone(),
+        },
+        Router {
             path: "/upstream-llms/{id}".into(),
             route: web::get().to(upstream_llm::api::get_upstream_llm),
             checker: admin.clone(),
@@ -264,6 +271,11 @@ pub fn new_api() -> Vec<Router> {
         Router {
             path: "/virtual-keys/batch-delete".into(),
             route: web::post().to(virtual_key::api::batch_delete_virtual_keys),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/virtual-keys/{id}/reset-usage".into(),
+            route: web::post().to(virtual_key::api::reset_virtual_key_usage),
             checker: admin.clone(),
         },
         Router {

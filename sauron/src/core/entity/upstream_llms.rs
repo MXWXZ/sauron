@@ -6,7 +6,10 @@ use actix_cloud_extra::{
 use sea_orm::entity::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use super::ModelSchemas;
+use super::{
+    ModelSchemas,
+    billing::{Pricing, Quota},
+};
 
 /// Upstream LLM provider API flavor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,6 +99,18 @@ pub struct Model {
     pub idle_timeout: i32,
     /// Total timeout of a request to the upstream, in seconds.
     pub timeout: i32,
+    /// Maximum number of concurrent requests passed to the scheduler; `0`
+    /// means unlimited. Enforcement is left to the scheduler.
+    #[serde(default)]
+    pub max_concurrency: i32,
+    /// Per-model pricing configuration.
+    #[serde(default)]
+    #[sea_orm(column_type = "JsonBinary")]
+    pub pricing: Pricing,
+    /// Daily and monthly spending limits.
+    #[serde(default)]
+    #[sea_orm(column_type = "JsonBinary")]
+    pub quota: Quota,
     /// Consecutive failed upstream requests allowed before cooldown.
     pub max_retry: i32,
     /// Maximum exponential cooldown, in seconds.

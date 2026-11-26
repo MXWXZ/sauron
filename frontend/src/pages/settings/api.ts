@@ -1,3 +1,5 @@
+import { queryOptions, useQuery } from "@tanstack/react-query"
+
 import { apiRequest } from "@/lib/api"
 
 export type SettingsData = {
@@ -11,6 +13,9 @@ export type SettingsData = {
   request: {
     log_data: boolean
     session_ttl: number
+  }
+  billing: {
+    currency: string
   }
 }
 
@@ -46,7 +51,38 @@ export function isValidSessionTtl(value: number) {
   return Number.isInteger(value) && value >= MIN_SESSION_TTL
 }
 
+/** Whether `value` is a valid billing currency label (1-16 characters). */
+export function isValidCurrency(value: string) {
+  const trimmed = value.trim()
+  return trimmed.length >= 1 && trimmed.length <= 16
+}
+
+/** Backend default billing currency. */
+export const DEFAULT_CURRENCY = "CNY"
+
 export const settingsQueryKey = ["settings"]
+
+/**
+ * Shared settings query. Billing currency readers are mounted by many pages,
+ * so keep the result fresh without refetching on every mount or window focus;
+ * setting updates write the authoritative response into this cache.
+ */
+const settingsQueryOptions = queryOptions({
+  queryKey: settingsQueryKey,
+  queryFn: async () => (await getSettings()).data,
+  staleTime: 60_000,
+  refetchOnWindowFocus: false,
+})
+
+export function settingsQuery() {
+  return settingsQueryOptions
+}
+
+/** Current billing currency; falls back to the backend default until loaded. */
+export function useBillingCurrency() {
+  const { data } = useQuery(settingsQuery())
+  return data?.billing.currency ?? DEFAULT_CURRENCY
+}
 
 /**
  * Update payload; each group and field is optional, and omitted fields keep
@@ -57,6 +93,7 @@ export type SettingsUpdateInput = {
   auth?: Partial<SettingsData["auth"]>
   cache?: Partial<SettingsData["cache"]>
   request?: Partial<SettingsData["request"]>
+  billing?: Partial<SettingsData["billing"]>
   flush_cache?: boolean
 }
 

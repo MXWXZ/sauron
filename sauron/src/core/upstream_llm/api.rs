@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use actix_cloud::{
     actix_web::web::{Data, Path},
+    chrono::Utc,
     memorydb::MemoryDB,
     response::{JsonResponse, RspResult},
     state::GlobalState,
@@ -13,13 +14,17 @@ use actix_cloud_extra::{
 };
 use actix_web_validator::{Json, QsQuery, Query};
 use futures_util::future::join_all;
+use sea_orm::TransactionTrait;
 
 use crate::{
     SauronResponse,
     api::Sauron,
     core::{
+        billing,
+        entity::upstream_llms,
         route_cache,
         upstream_health::{self, UpstreamHealth},
+        upstream_limit,
         upstream_llm::{
             UpstreamLlmBatchDeleteReqData, UpstreamLlmCreateReqData, UpstreamLlmListQuery,
             UpstreamLlmListRespData, UpstreamLlmRespData, UpstreamLlmTestReqData,
@@ -65,6 +70,34 @@ async fn reset_health_many(memorydb: &Arc<dyn MemoryDB>, ids: &[HyUuid]) {
     }
 }
 
+/// Clear the cache-only quota cooldown of `id`, logging failures.
+async fn clear_limit(memorydb: &Arc<dyn MemoryDB>, id: HyUuid) {
+    if let Err(err) = upstream_limit::clear(memorydb, id).await {
+        warn!(id = %id, error = %err, "failed to clear upstream quota cooldown");
+    }
+}
+
+/// Clear the cache-only quota cooldown of every id, logging failures.
+async fn clear_limit_many(memorydb: &Arc<dyn MemoryDB>, ids: &[HyUuid]) {
+    if let Err(err) = upstream_limit::clear_many(memorydb, ids).await {
+        warn!(error = %err, "failed to clear upstream quota cooldown");
+    }
+}
+
+/// Rebuild the current usage of `upstream` after its quota changed.
+async fn backfill_usage(db: &sea_orm::DatabaseConnection, upstream: &upstream_llms::Model) {
+    if upstream.quota.daily.is_none() && upstream.quota.monthly.is_none() {
+        return;
+    }
+    if let Err(err) = billing::backfill_upstream(db, upstream, Utc::now()).await {
+        warn!(
+            upstream = %upstream.name,
+            error = %err,
+            "failed to backfill upstream usage"
+        );
+    }
+}
+
 pub async fn get_upstream_llms(
     pagination: Query<PaginationParam>,
     filter: QsQuery<UpstreamLlmListQuery>,
@@ -74,18 +107,21 @@ pub async fn get_upstream_llms(
     let (data, total) = UpstreamLlmService::new(&sauron.db.conn)
         .list(filter.into_inner(), pagination.into_inner())
         .await?;
-    let health = join_all(
-        data.iter()
-            .map(|upstream| upstream_health::get(&global.memorydb, upstream.id)),
-    )
+    let now = Utc::now();
+    let usages = billing::upstream_quota_usage_many(&sauron.db.conn, &data, now).await?;
+    let memorydb = global.memorydb.clone();
+    let items = join_all(data.into_iter().zip(usages).map(|(upstream, usage)| {
+        let memorydb = memorydb.clone();
+        async move {
+            let (health, limit) = actix_cloud::tokio::join!(
+                upstream_health::get(&memorydb, upstream.id),
+                upstream_limit::get(&memorydb, upstream.id),
+            );
+            UpstreamLlmListRespData::new(upstream, health, limit, usage)
+        }
+    }))
     .await;
-    finish_data!(PageData::new((
-        data.into_iter()
-            .zip(health)
-            .map(|(upstream, health)| UpstreamLlmListRespData::new(upstream, health))
-            .collect::<Vec<_>>(),
-        total
-    )));
+    finish_data!(PageData::new((items, total)));
 }
 
 pub async fn get_upstream_llm(
@@ -97,8 +133,13 @@ pub async fn get_upstream_llm(
         Ok(upstream) => upstream,
         Err(e) => return error_response(e),
     };
-    let health = upstream_health::get(&global.memorydb, upstream.id).await;
-    finish_data!(UpstreamLlmRespData::new(upstream, health));
+    let now = Utc::now();
+    let (health, limit, usage) = actix_cloud::tokio::join!(
+        upstream_health::get(&global.memorydb, upstream.id),
+        upstream_limit::get(&global.memorydb, upstream.id),
+        billing::upstream_quota_usage(&sauron.db.conn, &upstream, now),
+    );
+    finish_data!(UpstreamLlmRespData::new(upstream, health, limit, usage?));
 }
 
 pub async fn create_upstream_llm(
@@ -120,9 +161,15 @@ pub async fn create_upstream_llm(
         "create upstream LLM"
     );
     let location = format!("/api/upstream-llms/{}", upstream.id);
+    let usage = billing::upstream_empty_quota_usage(&upstream.quota, Utc::now());
     finish_created!(
         location,
-        UpstreamLlmRespData::new(upstream, UpstreamHealth::default())
+        UpstreamLlmRespData::new(
+            upstream,
+            UpstreamHealth::default(),
+            upstream_limit::LimitState::default(),
+            usage,
+        )
     );
 }
 
@@ -134,6 +181,7 @@ pub async fn update_upstream_llm(
 ) -> RspResult<JsonResponse> {
     let data = data.into_inner();
     let reset_state = !data.is_noop();
+    let quota_changed = data.quota.is_some();
     let service = UpstreamLlmService::new(&sauron.db.conn);
     let old_name = if data.name.is_some() {
         match service.get(*path).await {
@@ -153,17 +201,26 @@ pub async fn update_upstream_llm(
     };
     route_cache::invalidate_llms(&global.memorydb, &[upstream.id], &names).await?;
     let health = if reset_state {
+        clear_limit(&global.memorydb, upstream.id).await;
+        if quota_changed {
+            backfill_usage(&sauron.db.conn, &upstream).await;
+        }
         reset_health(&global.memorydb, upstream.id).await
     } else {
         upstream_health::get(&global.memorydb, upstream.id).await
     };
+    let now = Utc::now();
+    let (limit, usage) = actix_cloud::tokio::join!(
+        upstream_limit::get(&global.memorydb, upstream.id),
+        billing::upstream_quota_usage(&sauron.db.conn, &upstream, now),
+    );
     info!(
         id = %upstream.id,
         name = %upstream.name,
         enable = upstream.enable,
         "update upstream LLM"
     );
-    finish_data!(UpstreamLlmRespData::new(upstream, health));
+    finish_data!(UpstreamLlmRespData::new(upstream, health, limit, usage?));
 }
 
 pub async fn test_upstream_llm(
@@ -202,6 +259,33 @@ pub async fn test_upstream_llm(
     }
 }
 
+pub async fn reset_upstream_llm_usage(
+    path: Path<HyUuid>,
+    sauron: Data<Sauron>,
+    global: Data<GlobalState>,
+) -> RspResult<JsonResponse> {
+    let upstream = match UpstreamLlmService::new(&sauron.db.conn).get(*path).await {
+        Ok(upstream) => upstream,
+        Err(e) => return error_response(e),
+    };
+    let now = Utc::now();
+    let tx = sauron.db.conn.begin().await?;
+    billing::reset_upstream_usage(&tx, &upstream, now).await?;
+    tx.commit().await?;
+    clear_limit(&global.memorydb, upstream.id).await;
+    let (health, limit, usage) = actix_cloud::tokio::join!(
+        upstream_health::get(&global.memorydb, upstream.id),
+        upstream_limit::get(&global.memorydb, upstream.id),
+        billing::upstream_quota_usage(&sauron.db.conn, &upstream, now),
+    );
+    info!(
+        id = %upstream.id,
+        name = %upstream.name,
+        "reset upstream LLM usage"
+    );
+    finish_data!(UpstreamLlmRespData::new(upstream, health, limit, usage?));
+}
+
 pub async fn batch_delete_upstream_llms(
     data: Json<UpstreamLlmBatchDeleteReqData>,
     sauron: Data<Sauron>,
@@ -217,6 +301,10 @@ pub async fn batch_delete_upstream_llms(
         .unzip();
     route_cache::invalidate_llms(&global.memorydb, &ids, &names).await?;
     reset_health_many(&global.memorydb, &ids).await;
+    clear_limit_many(&global.memorydb, &ids).await;
+    if let Err(err) = billing::delete_upstream_usage_many(&sauron.db.conn, &ids).await {
+        warn!(error = %err, "failed to delete upstream usage");
+    }
     info!(count = upstreams.len(), "batch delete upstream LLMs");
     finish!(JsonResponse::no_content())
 }
@@ -237,6 +325,10 @@ pub async fn delete_upstream_llm(
     )
     .await?;
     reset_health(&global.memorydb, upstream.id).await;
+    clear_limit(&global.memorydb, upstream.id).await;
+    if let Err(err) = billing::delete_upstream_usage(&sauron.db.conn, upstream.id).await {
+        warn!(id = %upstream.id, error = %err, "failed to delete upstream usage");
+    }
     info!(id = %upstream.id, name = %upstream.name, "delete upstream LLM");
     finish!(JsonResponse::no_content())
 }

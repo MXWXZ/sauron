@@ -13,8 +13,10 @@ import {
   type SVGProps,
 } from "react"
 
-import { DetailField } from "@/components/detail-field.tsx"
 import { CopyButton } from "@/components/copy-button.tsx"
+import { DetailField } from "@/components/detail-field.tsx"
+import { DetailSection } from "@/components/detail-section.tsx"
+import { MoneyValue } from "@/components/money-value.tsx"
 import { LazyJsonEditor } from "@/components/model-schema/lazy-json-editor.tsx"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -37,6 +39,7 @@ import {
   formatLatency,
 } from "@/lib/format.ts"
 import { cn } from "@/lib/utils"
+import { useBillingCurrency } from "../settings/api.ts"
 import { ViewRouterPolicyDialog } from "../router-policy/view-dialog.tsx"
 import { ViewUpstreamLlmDialog } from "../upstream-llm/view-dialog.tsx"
 import { EndpointBadge } from "../upstream-llm/provider-badge.tsx"
@@ -55,15 +58,6 @@ import {
 } from "./tones.ts"
 
 /** One titled block of the detail dialog. */
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-2">
-      <h3 className="text-sm font-semibold">{title}</h3>
-      {children}
-    </section>
-  )
-}
-
 /** Display a possibly-missing value. */
 function text(value: string | number | null | undefined) {
   return value === null || value === undefined || value === "" ? "—" : value
@@ -300,6 +294,7 @@ export const RequestLogDetailDialog = memo(function RequestLogDetailDialog({
   onClose: () => void
 }) {
   const { i18n, t } = useLingui()
+  const currency = useBillingCurrency()
   const [vkOpen, setVkOpen] = useState(false)
   const [upstreamOpen, setUpstreamOpen] = useState(false)
   const [policyOpen, setPolicyOpen] = useState(false)
@@ -387,7 +382,7 @@ export const RequestLogDetailDialog = memo(function RequestLogDetailDialog({
                   </span>
                 </div>
 
-                <Section title={t`Request`}>
+                <DetailSection title={t`Request`}>
                   <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
                     <DetailField label={t`ID`}>
                       <span className="inline-flex items-center gap-1">
@@ -426,13 +421,13 @@ export const RequestLogDetailDialog = memo(function RequestLogDetailDialog({
                       <UserAgent value={log.user_agent} />
                     </DetailField>
                   </div>
-                </Section>
+                </DetailSection>
 
-                <Section title={t`Timing`}>
+                <DetailSection title={t`Timing`}>
                   <TimingBar log={log} />
-                </Section>
+                </DetailSection>
 
-                <Section title={t`Routing`}>
+                <DetailSection title={t`Routing`}>
                   <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
                     <DetailField label={t`Model`}>
                       {text(log.model)}
@@ -464,14 +459,17 @@ export const RequestLogDetailDialog = memo(function RequestLogDetailDialog({
                       {text(log.stop_reason)}
                     </DetailField>
                   </div>
-                </Section>
+                </DetailSection>
 
-                <Section title={t`Usage`}>
+                <DetailSection title={t`Usage`}>
                   <UsageBar log={log} />
-                </Section>
+                  <DetailField label={t`Cost`}>
+                    <MoneyValue amount={log.cost} currency={currency} />
+                  </DetailField>
+                </DetailSection>
 
                 {log.losses !== null && log.losses.length > 0 && (
-                  <Section title={t`Losses`}>
+                  <DetailSection title={t`Losses`}>
                     <ul className="flex flex-col gap-2 text-sm">
                       {log.losses.map((loss, index) => (
                         <li
@@ -488,15 +486,15 @@ export const RequestLogDetailDialog = memo(function RequestLogDetailDialog({
                         </li>
                       ))}
                     </ul>
-                  </Section>
+                  </DetailSection>
                 )}
 
                 {log.error !== null && (
-                  <Section title={t`Error`}>
+                  <DetailSection title={t`Error`}>
                     <pre className="overflow-x-auto rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs break-all whitespace-pre-wrap text-destructive">
                       {log.error}
                     </pre>
-                  </Section>
+                  </DetailSection>
                 )}
               </div>
             </TabsContent>

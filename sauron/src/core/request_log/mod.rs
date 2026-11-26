@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use actix_cloud::chrono::{DateTime, Utc};
 use actix_cloud_extra::HyUuid;
+use sea_orm::prelude::Decimal;
 use serde::{Deserialize, Serialize};
 use validator::Validate;
 
@@ -80,6 +81,8 @@ pub struct CompletedLog {
     pub input_tokens: Option<i32>,
     pub output_tokens: Option<i32>,
     pub cached_tokens: Option<i32>,
+    /// Cost of this attempt in the global currency.
+    pub cost: Option<Decimal>,
     pub output_ms: Option<i32>,
 }
 

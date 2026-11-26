@@ -14,6 +14,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Trash2,
 } from "lucide-react"
@@ -23,6 +24,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog.tsx"
 import { EnabledFilter } from "@/components/enabled-filter.tsx"
 import { IconButton } from "@/components/icon-button.tsx"
 import { ModelBadgeCell } from "@/components/model-schema/model-badge-cell.tsx"
+import { QuotaUsageBars } from "@/components/quota-usage.tsx"
 import { MultiSelectFilter } from "@/components/multi-select-filter.tsx"
 import { PaginationControl } from "@/components/pagination-control.tsx"
 import { RowAction } from "@/components/row-action.tsx"
@@ -51,6 +53,7 @@ import { formatDateTime } from "@/lib/format.ts"
 import {
   MAX_PAGE_SIZE,
   getUpstreamLlms,
+  resetUpstreamLlmUsage,
   toUpstreamLlmListItem,
   updateUpstreamLlm,
   upstreamLlmDetailQuery,
@@ -72,11 +75,13 @@ import { ENDPOINT_FILTER_OPTIONS, ProviderBadges } from "./provider-badge.tsx"
 import { UpstreamStatusCell } from "./status-cell.tsx"
 import { TestUpstreamLlmDialog } from "./test-dialog.tsx"
 import { ViewUpstreamLlmDialog } from "./view-dialog.tsx"
+import { useBillingCurrency } from "../settings/api.ts"
 
-const COLS = 8
+const COLS = 9
 
 export function UpstreamLlmsPage() {
   const { i18n } = useLingui()
+  const currency = useBillingCurrency()
   const [page, setPage] = useState(1)
   const [size, setSize] = useState(10)
   const [search, setSearch] = useState("")
@@ -118,6 +123,10 @@ export function UpstreamLlmsPage() {
   const [disableTarget, setDisableTarget] =
     useState<UpstreamLlmListItem | null>(null)
   const [disableOpen, setDisableOpen] = useState(false)
+  const [resetTarget, setResetTarget] = useState<UpstreamLlmListItem | null>(
+    null
+  )
+  const [resetOpen, setResetOpen] = useState(false)
 
   // Debounce the search box; a changed term always restarts from page 1.
   useEffect(() => {
@@ -254,6 +263,18 @@ export function UpstreamLlmsPage() {
     },
   })
 
+  const resetUsageMutation = useMutation({
+    mutationFn: (id: string) => resetUpstreamLlmUsage(id),
+    onSuccess: ({ data }) => {
+      toast.add({
+        title: i18n._(msg`Usage reset`),
+        type: "success",
+      })
+      setResetOpen(false)
+      updateRow(data)
+    },
+  })
+
   /** Clone needs the detail fields the list omits (base URL, API key and model
    *  schema); fetchQuery reuses cached/in-flight detail data and fills the
    *  cache, then the create dialog opens seeded from it. */
@@ -310,6 +331,11 @@ export function UpstreamLlmsPage() {
   function openDelete(llm: UpstreamLlmListItem) {
     setDeleteTarget(llm)
     setDeleteOpen(true)
+  }
+
+  function openResetUsage(llm: UpstreamLlmListItem) {
+    setResetTarget(llm)
+    setResetOpen(true)
   }
 
   /** Any filter change restarts from page 1 and drops the page-scoped
@@ -432,6 +458,9 @@ export function UpstreamLlmsPage() {
               <TableHead className="w-20">
                 <Trans>Status</Trans>
               </TableHead>
+              <TableHead className="w-28">
+                <Trans>Usage</Trans>
+              </TableHead>
               <TableHead className="w-24">
                 <Trans>Enabled</Trans>
               </TableHead>
@@ -505,6 +534,16 @@ export function UpstreamLlmsPage() {
                         lastError={llm.last_error}
                         failureCount={llm.failure_count}
                         cooldownUntil={llm.cooldown_until}
+                        limitCooldownUntil={llm.limit_cooldown_until}
+                        limitReason={llm.limit_reason}
+                      />
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <span className="flex justify-center">
+                      <QuotaUsageBars
+                        usage={llm.quota_usage}
+                        currency={currency}
                       />
                     </span>
                   </TableCell>
@@ -551,6 +590,11 @@ export function UpstreamLlmsPage() {
                         icon={Play}
                         label={i18n._(msg`Test`)}
                         onClick={() => openTest(llm)}
+                      />
+                      <RowAction
+                        icon={RotateCcw}
+                        label={i18n._(msg`Reset usage`)}
+                        onClick={() => openResetUsage(llm)}
                       />
                       <RowAction
                         icon={Trash2}
@@ -643,6 +687,20 @@ export function UpstreamLlmsPage() {
           onConfirm={() =>
             toggleMutation.mutate({ id: disableTarget.id, enable: false })
           }
+        />
+      )}
+
+      {resetTarget && (
+        <ConfirmDialog
+          open={resetOpen}
+          onOpenChange={setResetOpen}
+          title={i18n._(msg`Reset usage`)}
+          description={i18n._(
+            msg`Reset the daily and monthly usage of "${resetTarget.name}" to zero and clear its quota cooldown? This cannot be undone.`
+          )}
+          confirmLabel={i18n._(msg`Reset`)}
+          loading={resetUsageMutation.isPending}
+          onConfirm={() => resetUsageMutation.mutate(resetTarget.id)}
         />
       )}
 

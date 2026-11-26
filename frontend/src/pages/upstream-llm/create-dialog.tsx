@@ -13,8 +13,10 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import { createUpstreamLlm } from "./api.ts"
+import { quotaDraftFromApi } from "@/lib/quota.ts"
 import {
   DEFAULT_IDLE_TIMEOUT,
+  DEFAULT_MAX_CONCURRENCY,
   DEFAULT_MAX_COOLDOWN,
   DEFAULT_MAX_RETRY,
   DEFAULT_TIMEOUT,
@@ -35,6 +37,9 @@ const EMPTY_DRAFT: UpstreamLlmDraft = {
   timeout: String(DEFAULT_TIMEOUT),
   maxRetry: String(DEFAULT_MAX_RETRY),
   maxCooldown: String(DEFAULT_MAX_COOLDOWN),
+  maxConcurrency: String(DEFAULT_MAX_CONCURRENCY),
+  pricing: {},
+  quota: quotaDraftFromApi(null),
 }
 
 /**

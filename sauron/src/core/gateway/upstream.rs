@@ -17,6 +17,7 @@ use actix_cloud::{
         },
         web::Bytes,
     },
+    chrono::{DateTime, Utc},
     memorydb::MemoryDB,
     state::GlobalState,
     tokio::{self, sync::oneshot},
@@ -24,14 +25,18 @@ use actix_cloud::{
 };
 use actix_cloud_extra::HyUuid;
 use futures_util::{Stream, StreamExt as _, stream};
-use sea_orm::DatabaseConnection;
+use sea_orm::{DatabaseConnection, prelude::Decimal};
 use serde_json::Value;
 
 use crate::{
     api::Sauron,
     core::{
+        billing,
         conversion::Conversion,
-        entity::upstream_llms::{self, Endpoint, Provider},
+        entity::{
+            billing::{Pricing, VirtualKeyQuota},
+            upstream_llms::{self, Endpoint, Provider},
+        },
         gateway::{
             error::{GatewayError, error_protocol},
             logging::RequestLogContext,
@@ -54,6 +59,12 @@ pub(super) struct ForwardRequest<'a> {
     pub headers: &'a HashMap<String, String>,
     pub stream: bool,
     pub log: &'a RequestLogContext,
+    /// Virtual key of the request, used to record usage.
+    pub vkey_id: HyUuid,
+    /// Quota configuration of the virtual key.
+    pub vkey_quota: &'a VirtualKeyQuota,
+    /// Time at which this attempt started.
+    pub started_at: DateTime<Utc>,
     /// Session route to cache once a streaming response completes without
     /// error.
     pub session: Option<SessionCache>,
@@ -191,6 +202,27 @@ impl MessageUsage {
                 self.stop_reason = Some(stop_reason.to_owned());
             }
         }
+    }
+
+    /// Cost of this usage under `pricing`, in the global currency.
+    ///
+    /// Returns `None` when the response carried no usage information.
+    pub(super) fn cost(
+        &self,
+        provider: Provider,
+        pricing: &Pricing,
+        model: &str,
+        at: DateTime<Utc>,
+    ) -> Option<Decimal> {
+        billing::cost(
+            provider,
+            pricing,
+            model,
+            at,
+            self.input_tokens,
+            self.cached_tokens,
+            self.output_tokens,
+        )
     }
 }
 
@@ -348,6 +380,9 @@ async fn forward_http(
         headers,
         stream,
         log,
+        vkey_id,
+        vkey_quota,
+        started_at,
         session,
     } = request;
     let upstream_endpoint = conversion.upstream;
@@ -442,6 +477,10 @@ async fn forward_http(
                 log: log.clone(),
                 db: sauron.db.conn.clone(),
                 memorydb: global.memorydb.clone(),
+                model: model.to_owned(),
+                started_at,
+                vkey_id,
+                vkey_quota: vkey_quota.clone(),
             },
         );
         // Log the bytes actually sent to the client, after protocol filtering.
@@ -510,6 +549,14 @@ struct StreamCompletion {
     log: RequestLogContext,
     db: DatabaseConnection,
     memorydb: Arc<dyn MemoryDB>,
+    /// Model sent to the upstream, used for pricing.
+    model: String,
+    /// Time at which this attempt started.
+    started_at: DateTime<Utc>,
+    /// Virtual key of the request.
+    vkey_id: HyUuid,
+    /// Quota configuration of the virtual key.
+    vkey_quota: VirtualKeyQuota,
 }
 
 impl<S> CompletionStream<S> {
@@ -561,7 +608,17 @@ impl<S> CompletionStream<S> {
         let log = self.completion.log.clone();
         let db = self.completion.db.clone();
         let memorydb = self.completion.memorydb.clone();
+        let model = self.completion.model.clone();
+        let started_at = self.completion.started_at;
+        let vkey_id = self.completion.vkey_id;
+        let vkey_quota = self.completion.vkey_quota.clone();
         let usage = self.usage.take_usage();
+        let cost = usage.cost(
+            self.conversion.upstream.provider(),
+            &upstream.pricing,
+            &model,
+            started_at,
+        );
         drop(tokio::spawn(async move {
             if cache_session
                 && let Some(session) = session
@@ -600,6 +657,7 @@ impl<S> CompletionStream<S> {
                         input_tokens: usage.input_tokens,
                         output_tokens: usage.output_tokens,
                         cached_tokens: usage.cached_tokens,
+                        cost,
                         output_ms,
                     },
                 )
@@ -609,6 +667,24 @@ impl<S> CompletionStream<S> {
                     id = %log.id(),
                     error = %err,
                     "failed to complete gateway request log"
+                );
+            }
+            if let Some(cost) = cost
+                && let Err(err) = billing::record_usage(
+                    &db,
+                    vkey_id,
+                    &vkey_quota,
+                    upstream.id,
+                    &upstream.quota,
+                    cost,
+                    started_at,
+                )
+                .await
+            {
+                warn!(
+                    id = %log.id(),
+                    error = %err,
+                    "failed to record gateway usage"
                 );
             }
         }));

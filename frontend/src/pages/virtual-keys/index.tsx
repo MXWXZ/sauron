@@ -12,6 +12,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  RotateCcw,
   Route,
   Search,
   Trash2,
@@ -24,6 +25,7 @@ import { EnabledFilter } from "@/components/enabled-filter.tsx"
 import { IconButton } from "@/components/icon-button.tsx"
 import { KeyValue } from "@/components/key-value.tsx"
 import { PaginationControl } from "@/components/pagination-control.tsx"
+import { QuotaUsageBars } from "@/components/quota-usage.tsx"
 import { RowAction } from "@/components/row-action.tsx"
 import { SortableHead } from "@/components/sortable-head.tsx"
 import { StatusRow } from "@/components/status-row.tsx"
@@ -50,6 +52,7 @@ import { formatDateTime } from "@/lib/format.ts"
 import {
   MAX_PAGE_SIZE,
   getVirtualKeys,
+  resetVirtualKeyUsage,
   updateVirtualKey,
   virtualKeyQueryKey,
   virtualKeysQueryKey,
@@ -64,11 +67,13 @@ import { DeleteVirtualKeyDialog } from "./delete-dialog.tsx"
 import { EditVirtualKeyDialog } from "./edit-dialog.tsx"
 import { VirtualKeyPoliciesDialog } from "./policies-dialog.tsx"
 import { ViewVirtualKeyDialog } from "./view-dialog.tsx"
+import { useBillingCurrency } from "../settings/api.ts"
 
-const COLS = 7
+const COLS = 8
 
 export function VirtualKeysPage() {
   const { i18n } = useLingui()
+  const currency = useBillingCurrency()
   const [page, setPage] = useState(1)
   const [size, setSize] = useState(10)
   const [search, setSearch] = useState("")
@@ -106,6 +111,8 @@ export function VirtualKeysPage() {
     null
   )
   const [disableOpen, setDisableOpen] = useState(false)
+  const [resetTarget, setResetTarget] = useState<VirtualKeyData | null>(null)
+  const [resetOpen, setResetOpen] = useState(false)
 
   // Debounce the search box; a changed term always restarts from page 1.
   useEffect(() => {
@@ -218,6 +225,18 @@ export function VirtualKeysPage() {
     },
   })
 
+  const resetUsageMutation = useMutation({
+    mutationFn: (id: string) => resetVirtualKeyUsage(id),
+    onSuccess: ({ data }) => {
+      toast.add({
+        title: i18n._(msg`Usage reset`),
+        type: "success",
+      })
+      setResetOpen(false)
+      updateRow(data)
+    },
+  })
+
   /** Add or remove one row id from the selection. */
   function toggleRow(id: string, checked: boolean) {
     setSelected((prev) => {
@@ -261,6 +280,11 @@ export function VirtualKeysPage() {
   function openDelete(vk: VirtualKeyData) {
     setDeleteTarget(vk)
     setDeleteOpen(true)
+  }
+
+  function openResetUsage(vk: VirtualKeyData) {
+    setResetTarget(vk)
+    setResetOpen(true)
   }
 
   /** Any filter change restarts from page 1 and drops the page-scoped
@@ -367,6 +391,9 @@ export function VirtualKeysPage() {
               <TableHead>
                 <Trans>Key</Trans>
               </TableHead>
+              <TableHead className="w-28">
+                <Trans>Quota</Trans>
+              </TableHead>
               <TableHead className="w-24">
                 <Trans>Enabled</Trans>
               </TableHead>
@@ -436,6 +463,14 @@ export function VirtualKeysPage() {
                     </span>
                   </TableCell>
                   <TableCell>
+                    <span className="flex justify-center">
+                      <QuotaUsageBars
+                        usage={vk.quota_usage}
+                        currency={currency}
+                      />
+                    </span>
+                  </TableCell>
+                  <TableCell>
                     {/* Block wrapper so the inline-flex switch centers like
                         the other cells instead of sitting on the baseline. */}
                     <span className="flex items-center justify-center">
@@ -466,6 +501,11 @@ export function VirtualKeysPage() {
                         icon={Route}
                         label={i18n._(msg`Router policies`)}
                         onClick={() => openPolicies(vk)}
+                      />
+                      <RowAction
+                        icon={RotateCcw}
+                        label={i18n._(msg`Reset usage`)}
+                        onClick={() => openResetUsage(vk)}
                       />
                       <RowAction
                         icon={Trash2}
@@ -556,6 +596,20 @@ export function VirtualKeysPage() {
           onConfirm={() =>
             toggleMutation.mutate({ id: disableTarget.id, enable: false })
           }
+        />
+      )}
+
+      {resetTarget && (
+        <ConfirmDialog
+          open={resetOpen}
+          onOpenChange={setResetOpen}
+          title={i18n._(msg`Reset usage`)}
+          description={i18n._(
+            msg`Reset the daily and monthly usage of "${resetTarget.name}" to zero? This cannot be undone.`
+          )}
+          confirmLabel={i18n._(msg`Reset`)}
+          loading={resetUsageMutation.isPending}
+          onConfirm={() => resetUsageMutation.mutate(resetTarget.id)}
         />
       )}
 

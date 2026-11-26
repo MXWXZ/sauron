@@ -23,6 +23,7 @@ import {
   DIALOG_PAGE_SIZE,
   PaginationControl,
 } from "@/components/pagination-control.tsx"
+import { TimePickerInput } from "@/components/time-picker-input.tsx"
 import { Badge, type BadgeVariant } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -495,23 +496,15 @@ export function TimeRangeFilter({
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
             {t`Start`}
-            <Input
-              type="time"
+            <TimePickerInput
               step={1}
               value={startTime}
-              onChange={(event) => setStartTime(event.target.value)}
-              className="h-8 w-36"
+              onChange={setStartTime}
             />
           </label>
           <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
             {t`End`}
-            <Input
-              type="time"
-              step={1}
-              value={endTime}
-              onChange={(event) => setEndTime(event.target.value)}
-              className="h-8 w-36"
-            />
+            <TimePickerInput step={1} value={endTime} onChange={setEndTime} />
           </label>
         </div>
         <div className="flex justify-end gap-2">

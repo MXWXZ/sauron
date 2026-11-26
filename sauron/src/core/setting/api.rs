@@ -13,8 +13,8 @@ use crate::{
     SauronResponse,
     api::Sauron,
     core::setting::{
-        AUTH_TOKEN_TTL, CACHE_MAX_CEL_ITEMS, CACHE_MAX_REQUEST_BODY_BUFFER, REQUEST_LOG_DATA,
-        REQUEST_SESSION_TTL, SettingsReqData,
+        AUTH_TOKEN_TTL, BILLING_CURRENCY, CACHE_MAX_CEL_ITEMS, CACHE_MAX_REQUEST_BODY_BUFFER,
+        REQUEST_LOG_DATA, REQUEST_SESSION_TTL, SettingsReqData,
         service::{SettingService, invalidate_cached},
     },
     finish_data, finish_err,
@@ -38,6 +38,7 @@ pub async fn update_settings(
     let max_request_body_buffer = data.cache.max_request_body_buffer;
     let log_data = data.request.log_data;
     let session_ttl = data.request.session_ttl;
+    let currency = data.billing.currency;
 
     if let Some(value) = max_request_body_buffer
         && value >= sauron.config.cache.max_size
@@ -71,6 +72,9 @@ pub async fn update_settings(
             .await?
             .as_secs();
     }
+    if let Some(currency) = &currency {
+        values.billing.currency = service.set(&BILLING_CURRENCY, currency.clone()).await?;
+    }
     tx.commit().await?;
     sauron.cel.set_max(values.cache.max_cel_items);
     if log_data.is_some() {
@@ -92,6 +96,7 @@ pub async fn update_settings(
         max_request_body_buffer = ?max_request_body_buffer,
         log_data = ?log_data,
         session_ttl = ?session_ttl,
+        currency = ?currency,
         flush_cache = ?flush_cache,
         "update settings"
     );

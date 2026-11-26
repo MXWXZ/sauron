@@ -5,11 +5,10 @@ import { FieldLabel, FieldTitle } from "@/components/ui/field"
 import { cn } from "@/lib/utils"
 
 /**
- * Horizontal form row shared by every form: a label (with an optional hint)
- * on the left and the control stack on the right. `compact` narrows the label
- * column for tight panels such as the login card. Rows without a labelable
- * control (a badge box or a group) render a `FieldTitle` instead of a label
- * and can expose its id through `labelId` for `aria-labelledby`.
+ * Horizontal form row shared by the data-entry forms: a label (with an
+ * optional hint) on the left and the control stack on the right. Rows without
+ * a labelable control (a badge box or a group) render a `FieldTitle` instead
+ * of a label and can expose its id through `labelId` for `aria-labelledby`.
  */
 export function FormRow({
   htmlFor,
@@ -18,7 +17,6 @@ export function FormRow({
   required = false,
   hint,
   muted = false,
-  compact = false,
   invalid = false,
   children,
 }: {
@@ -31,8 +29,6 @@ export function FormRow({
   hint?: { label: string; content: ReactNode }
   /** Render the label in the muted (secondary) color. */
   muted?: boolean
-  /** Narrow label column for tight panels. */
-  compact?: boolean
   /** Mark the row invalid; pairs with `aria-invalid` on the control. */
   invalid?: boolean
   children: ReactNode
@@ -47,12 +43,7 @@ export function FormRow({
   return (
     <div
       data-invalid={invalid || undefined}
-      className={cn(
-        "grid items-start data-[invalid=true]:text-destructive",
-        compact
-          ? "grid-cols-[6rem_1fr] gap-x-2"
-          : "grid-cols-[8rem_1fr] gap-x-3"
-      )}
+      className="grid grid-cols-[8rem_1fr] items-start gap-x-3 data-[invalid=true]:text-destructive"
     >
       {htmlFor ? (
         <FieldLabel

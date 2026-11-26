@@ -44,6 +44,7 @@ enum VirtualKeys {
     Name,
     Key,
     Priority,
+    Quota,
     Enable,
     CreatedAt,
     UpdatedAt,
@@ -59,6 +60,9 @@ enum UpstreamLlms {
     ApiKey,
     IdleTimeout,
     Timeout,
+    MaxConcurrency,
+    Pricing,
+    Quota,
     MaxRetry,
     MaxCooldown,
     Enable,
@@ -120,6 +124,7 @@ enum RequestLogs {
     InputTokens,
     OutputTokens,
     CachedTokens,
+    Cost,
     TotalTokens,
     ParseMs,
     QueueMs,
@@ -141,6 +146,19 @@ enum RequestLogBodies {
     RequestLogId,
     RequestBody,
     ResponseBody,
+    CreatedAt,
+    UpdatedAt,
+}
+
+#[derive(DeriveIden)]
+enum UsageCounters {
+    Table,
+    ID,
+    Scope,
+    ScopeId,
+    Period,
+    PeriodStart,
+    Amount,
     CreatedAt,
     UpdatedAt,
 }
@@ -178,9 +196,14 @@ impl MigrationTrait for Migration {
                     .col(string_len_uniq(VirtualKeys::Name, 256))
                     .col(string_uniq(VirtualKeys::Key))
                     .col(integer(VirtualKeys::Priority))
+                    .col(json_binary(VirtualKeys::Quota).default(Expr::cust("'{}'::jsonb")))
                     .col(boolean(VirtualKeys::Enable).default(false))
                     .col(timestamp_with_time_zone(VirtualKeys::CreatedAt))
                     .col(timestamp_with_time_zone(VirtualKeys::UpdatedAt))
+                    .check(Check::named(
+                        "ck_virtual_keys_quota_object",
+                        Expr::cust("jsonb_typeof(quota) = 'object'"),
+                    ))
                     .to_owned(),
             )
             .await?;
@@ -196,6 +219,9 @@ impl MigrationTrait for Migration {
                     .col(string(UpstreamLlms::ApiKey))
                     .col(integer(UpstreamLlms::IdleTimeout))
                     .col(integer(UpstreamLlms::Timeout))
+                    .col(integer(UpstreamLlms::MaxConcurrency).default(0))
+                    .col(json_binary(UpstreamLlms::Pricing).default(Expr::cust("'{}'::jsonb")))
+                    .col(json_binary(UpstreamLlms::Quota).default(Expr::cust("'{}'::jsonb")))
                     .col(integer(UpstreamLlms::MaxRetry))
                     .col(integer(UpstreamLlms::MaxCooldown))
                     .col(boolean(UpstreamLlms::Enable).default(true))
@@ -218,6 +244,18 @@ impl MigrationTrait for Migration {
                     .check(Check::named(
                         "ck_upstream_llms_max_cooldown_positive",
                         Expr::cust("max_cooldown >= 1"),
+                    ))
+                    .check(Check::named(
+                        "ck_upstream_llms_max_concurrency_nonnegative",
+                        Expr::cust("max_concurrency >= 0"),
+                    ))
+                    .check(Check::named(
+                        "ck_upstream_llms_pricing_object",
+                        Expr::cust("jsonb_typeof(pricing) = 'object'"),
+                    ))
+                    .check(Check::named(
+                        "ck_upstream_llms_quota_object",
+                        Expr::cust("jsonb_typeof(quota) = 'object'"),
                     ))
                     .to_owned(),
             )
@@ -329,6 +367,7 @@ impl MigrationTrait for Migration {
                     .col(integer_null(RequestLogs::InputTokens))
                     .col(integer_null(RequestLogs::OutputTokens))
                     .col(integer_null(RequestLogs::CachedTokens))
+                    .col(decimal_len_null(RequestLogs::Cost, 20, 9))
                     .col(
                         integer_null(RequestLogs::TotalTokens).generated(
                             Expr::case(
@@ -380,6 +419,10 @@ impl MigrationTrait for Migration {
                     .check(Check::named(
                         "ck_request_logs_losses_array",
                         Expr::cust("losses IS NULL OR jsonb_typeof(losses) = 'array'"),
+                    ))
+                    .check(Check::named(
+                        "ck_request_logs_cost_nonnegative",
+                        Expr::cust("cost IS NULL OR cost >= 0"),
                     ))
                     .foreign_key(
                         ForeignKey::create()
@@ -497,10 +540,77 @@ impl MigrationTrait for Migration {
                     .to_owned(),
             )
             .await?;
+        manager
+            .create_index(
+                Index::create()
+                    .name("idx_request_logs_upstream_llm_created_at")
+                    .table(RequestLogs::Table)
+                    .col(RequestLogs::UpstreamLlmId)
+                    .col(RequestLogs::CreatedAt)
+                    .if_not_exists()
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_index(
+                Index::create()
+                    .name("idx_request_logs_virtual_key_created_at")
+                    .table(RequestLogs::Table)
+                    .col(RequestLogs::VirtualKeyId)
+                    .col(RequestLogs::CreatedAt)
+                    .if_not_exists()
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_table(
+                Table::create()
+                    .table(UsageCounters::Table)
+                    .if_not_exists()
+                    .col(pk_uuid(UsageCounters::ID))
+                    .col(string_len(UsageCounters::Scope, 16))
+                    .col(uuid(UsageCounters::ScopeId))
+                    .col(string_len(UsageCounters::Period, 8))
+                    .col(timestamp_with_time_zone(UsageCounters::PeriodStart))
+                    .col(decimal_len(UsageCounters::Amount, 20, 9).default(0))
+                    .col(timestamp_with_time_zone(UsageCounters::CreatedAt))
+                    .col(timestamp_with_time_zone(UsageCounters::UpdatedAt))
+                    .check(Check::named(
+                        "ck_usage_counters_scope",
+                        Expr::cust("scope IN ('upstream', 'virtual_key')"),
+                    ))
+                    .check(Check::named(
+                        "ck_usage_counters_period",
+                        Expr::cust("period IN ('daily', 'monthly')"),
+                    ))
+                    .check(Check::named(
+                        "ck_usage_counters_amount_nonnegative",
+                        Expr::cust("amount >= 0"),
+                    ))
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_index(
+                Index::create()
+                    .name("uk_usage_counters_scope_period")
+                    .table(UsageCounters::Table)
+                    .col(UsageCounters::Scope)
+                    .col(UsageCounters::ScopeId)
+                    .col(UsageCounters::Period)
+                    .col(UsageCounters::PeriodStart)
+                    .unique()
+                    .if_not_exists()
+                    .to_owned(),
+            )
+            .await?;
         Ok(())
     }
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .drop_table(Table::drop().table(UsageCounters::Table).to_owned())
+            .await?;
         manager
             .drop_table(Table::drop().table(RequestLogBodies::Table).to_owned())
             .await?;

@@ -682,6 +682,7 @@ impl LogUpdate for CompletedLog {
         log.input_tokens = self.input_tokens;
         log.output_tokens = self.output_tokens;
         log.cached_tokens = self.cached_tokens;
+        log.cost = self.cost;
         log.output_ms = self.output_ms;
     }
 
@@ -696,6 +697,7 @@ impl LogUpdate for CompletedLog {
             input_tokens: Set(self.input_tokens),
             output_tokens: Set(self.output_tokens),
             cached_tokens: Set(self.cached_tokens),
+            cost: Set(self.cost),
             output_ms: Set(self.output_ms),
             ..Default::default()
         }
@@ -712,6 +714,7 @@ impl LogUpdate for CompletedLog {
             request_logs::Column::InputTokens,
             request_logs::Column::OutputTokens,
             request_logs::Column::CachedTokens,
+            request_logs::Column::Cost,
             request_logs::Column::OutputMs,
         ]
     }
@@ -1042,6 +1045,7 @@ mod tests {
             input_tokens: Some(10),
             output_tokens: Some(20),
             cached_tokens: Some(3),
+            cost: Some(sea_orm::prelude::Decimal::from(42)),
             output_ms: Some(8),
         }
     }

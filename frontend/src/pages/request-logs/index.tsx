@@ -13,6 +13,7 @@ import {
 } from "react"
 
 import { IconButton } from "@/components/icon-button.tsx"
+import { MoneyValue } from "@/components/money-value.tsx"
 import {
   MultiSelectFilter,
   type MultiSelectFilterOption,
@@ -89,6 +90,7 @@ import {
   virtualKeysQueryKey,
   type VirtualKeyData,
 } from "../virtual-keys/api.ts"
+import { useBillingCurrency } from "../settings/api.ts"
 import {
   STATUS_TONES,
   TOKEN_BARS,
@@ -97,7 +99,7 @@ import {
 } from "./tones.ts"
 
 const AUTO_REFRESH_MS = 5000
-const COLS = 8
+const COLS = 9
 
 /** Common status codes offered in the filter; any 3-digit code can be typed. */
 const STATUS_CODE_OPTIONS = [
@@ -255,11 +257,13 @@ const RequestLogTableRow = memo(function RequestLogTableRow({
   log,
   nested = false,
   locale,
+  currency,
   onOpen,
 }: {
   log: RequestLogData
   nested?: boolean
   locale: string
+  currency: string
   onOpen: (id: string) => void
 }) {
   const tone = logTone(log)
@@ -349,12 +353,20 @@ const RequestLogTableRow = memo(function RequestLogTableRow({
           "—"
         )}
       </TableCell>
+      <TableCell className="w-28">
+        <MoneyValue
+          amount={log.cost}
+          currency={currency}
+          showCurrency={false}
+        />
+      </TableCell>
     </TableRow>
   )
 })
 
 export function RequestLogsPage() {
   const { i18n } = useLingui()
+  const currency = useBillingCurrency()
   const [page, setPage] = useState(1)
   const [size, setSize] = useState(10)
   const [autoRefresh, setAutoRefresh] = useState(false)
@@ -593,6 +605,10 @@ export function RequestLogsPage() {
               <TableHead className="w-40">
                 <Trans>Tokens</Trans>
               </TableHead>
+              <TableHead className="w-28">
+                <Trans>Cost</Trans>
+                <span className="text-muted-foreground"> ({currency})</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -621,6 +637,7 @@ export function RequestLogsPage() {
                   <RequestLogTableRow
                     log={row}
                     locale={i18n.locale}
+                    currency={currency}
                     onOpen={setDetailId}
                   />
                   {row.chain.map((child) => (
@@ -629,6 +646,7 @@ export function RequestLogsPage() {
                       log={child}
                       nested
                       locale={i18n.locale}
+                      currency={currency}
                       onOpen={setDetailId}
                     />
                   ))}

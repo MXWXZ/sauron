@@ -6,9 +6,11 @@ use validator::Validate;
 use crate::core::{
     entity::{
         ModelSchemas,
+        billing::{Pricing, Quota, QuotaUsage},
         upstream_llms::{self, Endpoint, Endpoints},
     },
     upstream_health::UpstreamHealth,
+    upstream_limit,
 };
 
 pub mod api;
@@ -26,10 +28,26 @@ const TEST_MAX_TOKENS: u64 = 1024;
 /// `anthropic-version` header of the upstream test request.
 const TEST_ANTHROPIC_VERSION: &str = "2023-06-01";
 
+/// Quota cooldown fields returned to the frontend.
+#[derive(Debug, Serialize)]
+pub struct UpstreamLimitRespData {
+    pub limit_cooldown_until: Option<DateTime<Utc>>,
+    pub limit_reason: Option<String>,
+}
+
+impl From<upstream_limit::LimitState> for UpstreamLimitRespData {
+    fn from(state: upstream_limit::LimitState) -> Self {
+        Self {
+            limit_cooldown_until: state.cooldown_until,
+            limit_reason: state.reason,
+        }
+    }
+}
+
 /// Upstream LLM list item returned to the frontend.
 ///
-/// Omits `base_url`, `api_key` and `model_schema`; only the model ids (the
-/// keys of `model_schema`) are returned, as `models`.
+/// Omits `base_url`, `api_key`, `model_schema` and `pricing`; only the model
+/// ids (the keys of `model_schema`) are returned, as `models`.
 #[derive(Debug, Serialize)]
 pub struct UpstreamLlmListRespData {
     pub id: HyUuid,
@@ -42,18 +60,32 @@ pub struct UpstreamLlmListRespData {
     pub max_retry: i32,
     /// Maximum exponential cooldown, in seconds.
     pub max_cooldown: i32,
+    /// Concurrency limit passed to the scheduler; `0` means unlimited.
+    pub max_concurrency: i32,
+    /// Daily and monthly spending limits.
+    pub quota: Quota,
     pub enable: bool,
     /// Error of the most recent upstream request or test.
     pub last_error: Option<String>,
     /// Current cache-only breaker state.
     #[serde(flatten)]
     pub health: UpstreamHealth,
+    /// Current cache-only quota cooldown.
+    #[serde(flatten)]
+    pub limit: UpstreamLimitRespData,
+    /// Current daily and monthly usage.
+    pub quota_usage: QuotaUsage,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
 
 impl UpstreamLlmListRespData {
-    pub fn new(upstream: upstream_llms::Model, health: UpstreamHealth) -> Self {
+    pub fn new(
+        upstream: upstream_llms::Model,
+        health: UpstreamHealth,
+        limit: upstream_limit::LimitState,
+        quota_usage: QuotaUsage,
+    ) -> Self {
         Self {
             id: upstream.id,
             name: upstream.name,
@@ -66,9 +98,13 @@ impl UpstreamLlmListRespData {
                 .collect(),
             max_retry: upstream.max_retry,
             max_cooldown: upstream.max_cooldown,
+            max_concurrency: upstream.max_concurrency,
+            quota: upstream.quota,
             enable: upstream.enable,
             last_error: upstream.last_error,
             health,
+            limit: limit.into(),
+            quota_usage,
             created_at: upstream.created_at,
             updated_at: upstream.updated_at,
         }
@@ -77,18 +113,32 @@ impl UpstreamLlmListRespData {
 
 /// Upstream LLM detail returned by the detail/create/update endpoints.
 ///
-/// Flattens the persisted entity and adds the cache-only breaker state.
+/// Flattens the persisted entity and adds the cache-only breaker and quota
+/// cooldown state plus current usage.
 #[derive(Debug, Serialize)]
 pub struct UpstreamLlmRespData {
     #[serde(flatten)]
     pub upstream: upstream_llms::Model,
     #[serde(flatten)]
     pub health: UpstreamHealth,
+    #[serde(flatten)]
+    pub limit: UpstreamLimitRespData,
+    pub quota_usage: QuotaUsage,
 }
 
 impl UpstreamLlmRespData {
-    pub fn new(upstream: upstream_llms::Model, health: UpstreamHealth) -> Self {
-        Self { upstream, health }
+    pub fn new(
+        upstream: upstream_llms::Model,
+        health: UpstreamHealth,
+        limit: upstream_limit::LimitState,
+        quota_usage: QuotaUsage,
+    ) -> Self {
+        Self {
+            upstream,
+            health,
+            limit: limit.into(),
+            quota_usage,
+        }
     }
 }
 
@@ -152,6 +202,15 @@ pub struct UpstreamLlmCreateReqData {
     /// Total timeout of a request to the upstream, in seconds.
     #[validate(range(min = 1))]
     pub timeout: i32,
+    /// Concurrency limit passed to the scheduler; `0` means unlimited.
+    #[validate(range(min = 0))]
+    pub max_concurrency: Option<i32>,
+    /// Per-model prices, entered by the user.
+    #[validate(nested)]
+    pub pricing: Option<Pricing>,
+    /// Daily and monthly spending limits.
+    #[validate(nested)]
+    pub quota: Option<Quota>,
     /// Consecutive failed upstream requests allowed before cooldown.
     #[validate(range(min = 0))]
     pub max_retry: i32,
@@ -182,6 +241,15 @@ pub struct UpstreamLlmUpdateReqData {
     /// Total timeout of a request to the upstream, in seconds.
     #[validate(range(min = 1))]
     pub timeout: Option<i32>,
+    /// Concurrency limit passed to the scheduler; `0` means unlimited.
+    #[validate(range(min = 0))]
+    pub max_concurrency: Option<i32>,
+    /// Per-model prices, entered by the user.
+    #[validate(nested)]
+    pub pricing: Option<Pricing>,
+    /// Daily and monthly spending limits.
+    #[validate(nested)]
+    pub quota: Option<Quota>,
     /// Consecutive failed upstream requests allowed before cooldown.
     #[validate(range(min = 0))]
     pub max_retry: Option<i32>,
@@ -195,5 +263,43 @@ impl UpstreamLlmUpdateReqData {
     /// Whether this payload changes nothing.
     pub fn is_noop(&self) -> bool {
         self == &Self::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn create_data(pricing: serde_json::Value) -> UpstreamLlmCreateReqData {
+        serde_json::from_value(serde_json::json!({
+            "name": "upstream",
+            "endpoints": ["openai.chat_completions"],
+            "model_schema": {"m": {"id": "m"}},
+            "base_url": "https://example.com",
+            "api_key": "",
+            "idle_timeout": 1,
+            "timeout": 1,
+            "max_retry": 0,
+            "max_cooldown": 1,
+            "pricing": pricing,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn nested_pricing_validation_runs() {
+        let valid = create_data(serde_json::json!({
+            "models": {"m": {"input": "1", "output": "2"}}
+        }));
+        assert!(valid.validate().is_ok());
+
+        let invalid = create_data(serde_json::json!({
+            "models": {"m": {
+                "input": "1",
+                "output": "2",
+                "periods": [{"start": "24:00", "end": "01:00"}]
+            }}
+        }));
+        assert!(invalid.validate().is_err());
     }
 }

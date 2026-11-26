@@ -28,7 +28,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     config::Config,
-    core::{auth::service::AuthService, cel::CelEngine, gateway::Scheduler},
+    core::{
+        auth::service::AuthService, cel::CelEngine, entity::billing::VirtualKeyQuota,
+        gateway::Scheduler,
+    },
     db::DBInfo,
 };
 
@@ -102,6 +105,12 @@ pub struct TokenCache {
     /// Name of the virtual key, present for user-level tokens.
     #[serde(default)]
     pub vkname: Option<String>,
+    /// Priority of the virtual key, passed to the scheduler.
+    #[serde(default)]
+    pub priority: i32,
+    /// Spending limits and over-limit behavior of the virtual key.
+    #[serde(default)]
+    pub quota: VirtualKeyQuota,
 }
 
 /// Resolve the real client address.
@@ -297,6 +306,8 @@ impl AuthChecker {
                 level: UserLevel::Guest,
                 vkid: None,
                 vkname: None,
+                priority: 0,
+                quota: VirtualKeyQuota::default(),
             },
             extension: req.extensions().get::<Arc<Extension>>().unwrap().to_owned(),
         };

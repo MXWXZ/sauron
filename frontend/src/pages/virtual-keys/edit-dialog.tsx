@@ -1,6 +1,6 @@
 import { Trans } from "@lingui/react/macro"
 import { useMutation } from "@tanstack/react-query"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 
 import { FormRow } from "@/components/form-row.tsx"
 import { PriorityField } from "@/components/priority-field.tsx"
@@ -23,6 +23,14 @@ import {
   type VirtualKeyData,
   type VirtualKeyUpdateInput,
 } from "./api.ts"
+import { VkQuotaFields } from "./quota-fields.tsx"
+import {
+  quotaDraftFromVk,
+  sameVkQuota,
+  vkQuotaDraftValid,
+  vkQuotaFromDraft,
+  type VirtualKeyQuotaDraft,
+} from "./quota.ts"
 
 /**
  * Edit-virtual-key dialog. The parent remounts it (key) on every open, which
@@ -42,6 +50,9 @@ export function EditVirtualKeyDialog({
 }) {
   const [name, setName] = useState(vk.name)
   const [priority, setPriority] = useState(String(vk.priority))
+  const [quota, setQuota] = useState<VirtualKeyQuotaDraft>(() =>
+    quotaDraftFromVk(vk.quota)
+  )
 
   const mutation = useMutation({
     mutationFn: (values: VirtualKeyUpdateInput) =>
@@ -57,10 +68,15 @@ export function EditVirtualKeyDialog({
   const nameChanged = name !== vk.name
   const priorityChanged =
     parsedPriority !== null && parsedPriority !== vk.priority
+  const quotaChanged = useMemo(
+    () => !sameVkQuota(quota, vk.quota),
+    [quota, vk.quota]
+  )
   const canSave =
     name !== "" &&
     parsedPriority !== null &&
-    (nameChanged || priorityChanged) &&
+    vkQuotaDraftValid(quota) &&
+    (nameChanged || priorityChanged || quotaChanged) &&
     !mutation.isPending
 
   function handleSubmit() {
@@ -75,12 +91,15 @@ export function EditVirtualKeyDialog({
     if (priorityChanged) {
       values.priority = parsedPriority
     }
+    if (quotaChanged) {
+      values.quota = vkQuotaFromDraft(quota)
+    }
     mutation.mutate(values)
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>
             <Trans>Edit virtual key</Trans>
@@ -104,6 +123,11 @@ export function EditVirtualKeyDialog({
             id="edit-virtual-key-priority"
             value={priority}
             onChange={setPriority}
+          />
+          <VkQuotaFields
+            idPrefix="edit-virtual-key-quota"
+            draft={quota}
+            onChange={(patch) => setQuota((prev) => ({ ...prev, ...patch }))}
           />
         </FieldGroup>
         <DialogFooter>

@@ -5,7 +5,7 @@ use actix_cloud::{
         HttpMessage as _, HttpRequest, HttpResponse,
         web::{Bytes, Data, ReqData},
     },
-    chrono::Utc,
+    chrono::{DateTime, Utc},
     memorydb::MemoryDB,
     response::RspResult,
     state::GlobalState,
@@ -17,8 +17,10 @@ use serde_json::Value;
 use crate::{
     api::{Request, Sauron},
     core::{
+        billing,
         conversion::{self, Conversion},
         entity::{
+            billing::OverLimit,
             router_policies,
             upstream_llms::{self, Endpoint},
         },
@@ -29,13 +31,14 @@ use crate::{
             policy::{
                 CelVariables, PolicyDecision, condition_matches, evaluate_policy, parse_target,
             },
+            scheduler::ScheduleRequest,
             session::{self, SessionRoute},
             upstream,
         },
         request_log::{AwakedLog, CompletedLog, QueuedLog, service::RequestLogService},
         route_cache::{self, UpstreamAttempt, service::RouteCacheService},
         setting::{REQUEST_SESSION_TTL, service::SettingService},
-        upstream_health,
+        upstream_health, upstream_limit,
     },
 };
 
@@ -90,6 +93,8 @@ enum RouteOutcome {
     /// Resolved routes in target order; the caller uses the first one.
     Route(Vec<ResolvedRoute>),
     Reject,
+    /// Every usable candidate was blocked by a spending limit.
+    RateLimited(String),
     Unavailable,
 }
 
@@ -236,6 +241,52 @@ async fn gateway_messages(
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let vkid = request.token.vkid.unwrap();
+    let mut priority = request.token.priority;
+    if request.token.quota.daily.is_some() || request.token.quota.monthly.is_some() {
+        match billing::virtual_key_over_quota(
+            &sauron.db.conn,
+            vkid,
+            &request.token.quota,
+            Utc::now(),
+        )
+        .await
+        {
+            Ok(Some(over)) => match request.token.quota.over_limit {
+                OverLimit::Reject => {
+                    record_routing_failure(&sauron, &global, &log, endpoint, &model, stream).await;
+                    return Ok(complete_error(
+                        error_protocol,
+                        GatewayError::RateLimited(format!(
+                            "virtual key quota exceeded; resets at {}",
+                            over.reset_at.to_rfc3339()
+                        )),
+                        &req,
+                        &request,
+                        &sauron,
+                        &global,
+                        &log,
+                    )
+                    .await);
+                }
+                OverLimit::Degrade => {
+                    priority = request
+                        .token
+                        .quota
+                        .degraded_priority
+                        .unwrap_or_else(|| priority.saturating_add(1000));
+                }
+            },
+            Ok(None) => {}
+            Err(err) => {
+                warn!(
+                    vkid = %vkid,
+                    error = %err,
+                    "failed to read virtual key quota, allowing request"
+                );
+            }
+        }
+    }
+    let vkey_quota = request.token.quota.clone();
     let headers: HashMap<String, String> = req
         .headers()
         .iter()
@@ -276,6 +327,19 @@ async fn gateway_messages(
             return Ok(complete_error(
                 error_protocol,
                 GatewayError::ModelForbidden(model.clone()),
+                &req,
+                &request,
+                &sauron,
+                &global,
+                &log,
+            )
+            .await);
+        }
+        RouteOutcome::RateLimited(message) => {
+            record_routing_failure(&sauron, &global, &log, endpoint, &model, stream).await;
+            return Ok(complete_error(
+                error_protocol,
+                GatewayError::RateLimited(message),
                 &req,
                 &request,
                 &sauron,
@@ -354,7 +418,15 @@ async fn gateway_messages(
         };
         queue_log(&sauron, &global, &log, data).await;
 
-        sauron.scheduler.wait().await;
+        sauron
+            .scheduler
+            .wait(ScheduleRequest::new(
+                priority,
+                route.upstream.id,
+                route.upstream.max_concurrency,
+            ))
+            .await;
+        let started_at = Utc::now();
         let queue_ms = log.queue_ms();
         log.mark_awaked();
         if let Err(err) = RequestLogService::new(&sauron.db.conn, global.memorydb.clone())
@@ -379,6 +451,9 @@ async fn gateway_messages(
                 headers: &headers,
                 stream,
                 log: &log,
+                vkey_id: vkid,
+                vkey_quota: &vkey_quota,
+                started_at,
                 session: session_cache,
             },
         )
@@ -468,6 +543,12 @@ async fn gateway_messages(
             if !streaming {
                 let output_ms = log.output_ms();
                 let usage = usage.expect("buffered success is missing usage");
+                let cost = usage.cost(
+                    route.conversion.upstream.provider(),
+                    &route.upstream.pricing,
+                    &upstream_model,
+                    started_at,
+                );
                 let service = RequestLogService::new(&sauron.db.conn, global.memorydb.clone());
                 if let Err(err) = log
                     .mark_completed(
@@ -478,6 +559,7 @@ async fn gateway_messages(
                             input_tokens: usage.input_tokens,
                             output_tokens: usage.output_tokens,
                             cached_tokens: usage.cached_tokens,
+                            cost,
                             output_ms,
                             ..Default::default()
                         },
@@ -489,6 +571,31 @@ async fn gateway_messages(
                         error = %err,
                         "failed to complete gateway request log"
                     );
+                }
+                if let Some(cost) = cost {
+                    let db = sauron.db.conn.clone();
+                    let upstream_id = route.upstream.id;
+                    let upstream_quota = route.upstream.quota.clone();
+                    let quota = vkey_quota.clone();
+                    drop(actix_cloud::tokio::spawn(async move {
+                        if let Err(err) = billing::record_usage(
+                            &db,
+                            vkid,
+                            &quota,
+                            upstream_id,
+                            &upstream_quota,
+                            cost,
+                            started_at,
+                        )
+                        .await
+                        {
+                            warn!(
+                                upstream = %upstream_id,
+                                error = %err,
+                                "failed to record gateway usage"
+                            );
+                        }
+                    }));
                 }
             }
             return Ok(response);
@@ -540,6 +647,7 @@ async fn resolve_route(
     } = query;
     let now = Utc::now();
     let cache = RouteCacheService::new(&sauron.db.conn, memorydb.clone(), &sauron.cel);
+    let mut cost_limited: Option<String> = None;
     if let (Some(session_id), Some(session_ttl)) = (session_id, session_ttl) {
         // A cache failure must not fail the request; route from policies as if
         // there were no cached session route.
@@ -566,29 +674,37 @@ async fn resolve_route(
                     .is_none_or(|stored| stored == version);
                 let cached_upstream = route.upstream_endpoint.unwrap_or(endpoint);
                 if policy_unchanged {
-                    let (upstream, cooldown) = actix_cloud::tokio::join!(
+                    let (upstream, cooldown, limit_cooldown) = actix_cloud::tokio::join!(
                         cache.upstream_by_id(route.upstream_llm_id),
                         upstream_health::cooldown_until(memorydb, route.upstream_llm_id, now),
+                        upstream_limit::cooldown_until(memorydb, route.upstream_llm_id, now),
                     );
                     if let Some(upstream) = upstream?
                         && conversion::supported(&upstream.endpoints, endpoint, cached_upstream)
                         && cooldown.is_none()
+                        && limit_cooldown.is_none()
                     {
-                        return Ok(RouteOutcome::Route(vec![ResolvedRoute {
-                            upstream,
-                            conversion: Conversion {
-                                request: endpoint,
-                                upstream: cached_upstream,
-                            },
-                            model: route.upstream_model,
-                            // Logs record the name the policy had when the session
-                            // was routed, not its current name.
-                            policy: Some((
-                                policy.id,
-                                route.router_policy_name.clone().unwrap_or_default(),
-                            )),
-                            policy_version: Some(version),
-                        }]));
+                        if let Some(message) =
+                            blocked_by_quota(memorydb, &sauron.db.conn, &upstream, now).await
+                        {
+                            cost_limited = Some(message);
+                        } else {
+                            return Ok(RouteOutcome::Route(vec![ResolvedRoute {
+                                upstream,
+                                conversion: Conversion {
+                                    request: endpoint,
+                                    upstream: cached_upstream,
+                                },
+                                model: route.upstream_model,
+                                // Logs record the name the policy had when the session
+                                // was routed, not its current name.
+                                policy: Some((
+                                    policy.id,
+                                    route.router_policy_name.clone().unwrap_or_default(),
+                                )),
+                                policy_version: Some(version),
+                            }]));
+                        }
                     }
                 }
             }
@@ -646,14 +762,33 @@ async fn resolve_route(
                         ));
                         continue;
                     };
-                    if let Some(until) =
-                        upstream_health::cooldown_until(memorydb, upstream.id, now).await
-                    {
+                    let (health_cooldown, limit_cooldown) = actix_cloud::tokio::join!(
+                        upstream_health::cooldown_until(memorydb, upstream.id, now),
+                        upstream_limit::cooldown_until(memorydb, upstream.id, now),
+                    );
+                    if let Some(until) = health_cooldown {
                         errors.push(format!(
                             "upstream cooling down: {} until {}",
                             upstream.name,
                             until.to_rfc3339()
                         ));
+                        continue;
+                    }
+                    if let Some(until) = limit_cooldown {
+                        let message = format!(
+                            "upstream quota cooling down: {} until {}",
+                            upstream.name,
+                            until.to_rfc3339()
+                        );
+                        errors.push(message.clone());
+                        cost_limited = Some(message);
+                        continue;
+                    }
+                    if let Some(message) =
+                        blocked_by_quota(memorydb, &sauron.db.conn, &upstream, now).await
+                    {
+                        errors.push(message.clone());
+                        cost_limited = Some(message);
                         continue;
                     }
                     routes.push(ResolvedRoute {
@@ -677,7 +812,47 @@ async fn resolve_route(
             }
         }
     }
+    if let Some(message) = cost_limited {
+        return Ok(RouteOutcome::RateLimited(message));
+    }
     Ok(RouteOutcome::Unavailable)
+}
+
+/// Check whether `upstream` has exhausted a spending limit and cache the
+/// resulting quota cooldown. Return the rejection reason when blocked.
+async fn blocked_by_quota(
+    memorydb: &Arc<dyn MemoryDB>,
+    db: &sea_orm::DatabaseConnection,
+    upstream: &upstream_llms::Model,
+    now: DateTime<Utc>,
+) -> Option<String> {
+    match billing::upstream_over_quota(db, upstream, now).await {
+        Ok(Some(over)) => {
+            if let Err(err) =
+                upstream_limit::set_cooldown(memorydb, upstream.id, over.reset_at, "quota").await
+            {
+                warn!(
+                    upstream = %upstream.name,
+                    error = %err,
+                    "failed to set upstream quota cooldown"
+                );
+            }
+            Some(format!(
+                "upstream quota exceeded: {} until {}",
+                upstream.name,
+                over.reset_at.to_rfc3339()
+            ))
+        }
+        Ok(None) => None,
+        Err(err) => {
+            warn!(
+                upstream = %upstream.name,
+                error = %err,
+                "failed to read upstream quota, allowing request"
+            );
+            None
+        }
+    }
 }
 
 /// Record the requested model of a request rejected before route resolution.

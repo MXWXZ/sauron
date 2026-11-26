@@ -8,6 +8,7 @@ import { useMemo, useState, type ReactNode } from "react"
 import { ConfirmDialog } from "@/components/confirm-dialog.tsx"
 import { Button } from "@/components/ui/button"
 import { FieldError } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
 import {
   InputGroup,
   InputGroupAddon,
@@ -32,6 +33,7 @@ import {
   MIN_SESSION_TTL,
   MIN_TOKEN_TTL,
   flushCache,
+  isValidCurrency,
   isValidMaxCelItems,
   isValidMaxRequestBodyBuffer,
   isValidSessionTtl,
@@ -155,8 +157,64 @@ function useUpdateSettings() {
 }
 
 /**
- * One setting row: name and description stacked on the left, the input and
- * Save button on the right. The draft is parsed on every keystroke and
+ * Shared shell of the value rows: name and description on the left, the
+ * control plus Save on the right, with an optional hint and error.
+ */
+function SettingRowFrame({
+  id,
+  title,
+  description,
+  canSave,
+  pending,
+  error,
+  hint,
+  onSubmit,
+  children,
+}: {
+  id: string
+  title: ReactNode
+  description: ReactNode
+  canSave: boolean
+  pending: boolean
+  error?: ReactNode
+  hint?: ReactNode
+  onSubmit: () => void
+  children: ReactNode
+}) {
+  return (
+    <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+      <div className="flex flex-col gap-1">
+        <label htmlFor={id} className="font-medium">
+          {title}
+        </label>
+        <p className="text-sm text-muted-foreground">{description}</p>
+      </div>
+      <form
+        className="flex flex-col gap-1.5 sm:shrink-0 sm:items-end"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (canSave) {
+            onSubmit()
+          }
+        }}
+      >
+        <div className="flex items-center gap-2">
+          {children}
+          <Button type="submit" disabled={!canSave || pending}>
+            {pending && <Spinner data-icon="inline-start" />}
+            <Trans>Save</Trans>
+          </Button>
+        </div>
+        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+        {error && <FieldError className="text-xs">{error}</FieldError>}
+      </form>
+    </div>
+  )
+}
+
+/**
+ * One numeric setting row: name and description stacked on the left, the input
+ * and Save button on the right. The draft is parsed on every keystroke and
  * validated client-side against the backend bound; Save submits only this
  * setting (omitted fields keep their current value). When `units` is set, the
  * draft is shown in the selected unit (the largest one that divides the saved
@@ -211,76 +269,92 @@ function NumberSettingRow({
   }))
 
   return (
-    <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
-      <div className="flex flex-col gap-1">
-        <label htmlFor={id} className="font-medium">
-          {title}
-        </label>
-        <p className="text-sm text-muted-foreground">{description}</p>
-      </div>
-      <form
-        className="flex flex-col gap-1.5 sm:shrink-0 sm:items-end"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (canSave) {
-            mutation.mutate(payload(parsed))
-          }
-        }}
-      >
-        <div className="flex items-center gap-2">
-          <InputGroup className="w-40">
-            <InputGroupInput
-              id={id}
-              type="number"
-              min={Math.ceil(min / factor)}
-              step={units ? "any" : 1}
-              required
-              value={draft}
-              aria-invalid={invalid}
-              onChange={(event) => setDraft(event.target.value)}
-            />
-            <InputGroupAddon align="inline-end">
-              {unitItems ? (
-                <Select
-                  items={unitItems}
-                  value={unitValue}
-                  onValueChange={(next) => {
-                    if (next !== null) {
-                      setUnitValue(next)
-                    }
-                  }}
-                >
-                  <SelectTrigger
-                    size="sm"
-                    aria-label={i18n._(msg`Unit`)}
-                    className="h-6 border-0 bg-transparent px-1.5 focus-visible:ring-0 dark:bg-transparent"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {unitItems.map((item) => (
-                      <SelectItem key={item.value} value={item.value}>
-                        {item.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : (
-                <InputGroupText>{unit}</InputGroupText>
-              )}
-            </InputGroupAddon>
-          </InputGroup>
-          <Button type="submit" disabled={!canSave || mutation.isPending}>
-            {mutation.isPending && <Spinner data-icon="inline-start" />}
-            <Trans>Save</Trans>
-          </Button>
-        </div>
-        {hint && (
-          <p className="text-xs text-muted-foreground">{hint(parsed)}</p>
-        )}
-        {invalid && <FieldError className="text-xs">{errorMessage}</FieldError>}
-      </form>
-    </div>
+    <SettingRowFrame
+      id={id}
+      title={title}
+      description={description}
+      canSave={canSave}
+      pending={mutation.isPending}
+      error={invalid ? errorMessage : undefined}
+      hint={hint ? hint(parsed) : undefined}
+      onSubmit={() => mutation.mutate(payload(parsed))}
+    >
+      <InputGroup className="w-40">
+        <InputGroupInput
+          id={id}
+          type="number"
+          min={Math.ceil(min / factor)}
+          step={units ? "any" : 1}
+          required
+          value={draft}
+          aria-invalid={invalid}
+          onChange={(event) => setDraft(event.target.value)}
+        />
+        <InputGroupAddon align="inline-end">
+          {unitItems ? (
+            <Select
+              items={unitItems}
+              value={unitValue}
+              onValueChange={(next) => {
+                if (next !== null) {
+                  setUnitValue(next)
+                }
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                aria-label={i18n._(msg`Unit`)}
+                className="h-6 border-0 bg-transparent px-1.5 focus-visible:ring-0 dark:bg-transparent"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {unitItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <InputGroupText>{unit}</InputGroupText>
+          )}
+        </InputGroupAddon>
+      </InputGroup>
+    </SettingRowFrame>
+  )
+}
+
+/** Billing currency label; changing it only relabels amounts. */
+function CurrencySettingRow({ value }: { value: string }) {
+  const mutation = useUpdateSettings()
+  const [draft, setDraft] = useState(value)
+  const trimmed = draft.trim()
+  const invalid = draft !== "" && !isValidCurrency(draft)
+  const canSave = !invalid && trimmed !== "" && trimmed !== value
+  return (
+    <SettingRowFrame
+      id="billing-currency"
+      title={<Trans>Currency</Trans>}
+      description={
+        <Trans>
+          Unit label for prices and quotas; existing amounts are not converted.
+        </Trans>
+      }
+      canSave={canSave}
+      pending={mutation.isPending}
+      error={invalid ? <Trans>Enter 1 to 16 characters.</Trans> : undefined}
+      onSubmit={() => mutation.mutate({ billing: { currency: trimmed } })}
+    >
+      <Input
+        id="billing-currency"
+        className="w-40"
+        maxLength={16}
+        value={draft}
+        aria-invalid={invalid}
+        onChange={(event) => setDraft(event.target.value)}
+      />
+    </SettingRowFrame>
   )
 }
 
@@ -482,6 +556,7 @@ export function SettingsForm({ settings }: { settings: SettingsData }) {
             hint={(seconds) => <TtlHint seconds={seconds} />}
             payload={(session_ttl) => ({ request: { session_ttl } })}
           />
+          <CurrencySettingRow value={settings.billing.currency} />
         </div>
       </section>
       <DangerZone />

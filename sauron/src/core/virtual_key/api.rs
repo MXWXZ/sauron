@@ -1,24 +1,27 @@
 use actix_cloud::{
     actix_web::web::{Data, Path},
+    chrono::Utc,
     response::{JsonResponse, RspResult},
     state::GlobalState,
-    tracing::info,
+    tracing::{info, warn},
 };
 use actix_cloud_extra::{
     HyUuid,
     api::{PageData, PaginationParam},
 };
 use actix_web_validator::{Json, QsQuery, Query};
+use sea_orm::TransactionTrait;
 
 use crate::{
     SauronResponse,
     api::Sauron,
     core::{
-        route_cache,
+        billing, route_cache,
         router_policy::{RouterPolicyListQuery, RouterPolicyListRespData},
         virtual_key::{
             VirtualKeyBatchDeleteReqData, VirtualKeyCreateReqData, VirtualKeyListQuery,
-            VirtualKeyRouterPolicyIdsReqData, VirtualKeyUpdateReqData, invalidate_caches,
+            VirtualKeyRespData, VirtualKeyRouterPolicyIdsReqData, VirtualKeyUpdateReqData,
+            invalidate_caches,
             service::{VirtualKeyService, VirtualKeyServiceError},
         },
     },
@@ -50,7 +53,14 @@ pub async fn get_virtual_keys(
     let (data, total) = VirtualKeyService::new(&sauron.db.conn)
         .list(filter.into_inner(), pagination.into_inner())
         .await?;
-    finish_data!(PageData::new((data, total)));
+    let now = Utc::now();
+    let usages = billing::virtual_key_quota_usage_many(&sauron.db.conn, &data, now).await?;
+    let items: Vec<_> = data
+        .into_iter()
+        .zip(usages)
+        .map(|(vkey, usage)| VirtualKeyRespData::new(vkey, usage))
+        .collect();
+    finish_data!(PageData::new((items, total)));
 }
 
 pub async fn get_virtual_key(path: Path<HyUuid>, sauron: Data<Sauron>) -> RspResult<JsonResponse> {
@@ -58,7 +68,9 @@ pub async fn get_virtual_key(path: Path<HyUuid>, sauron: Data<Sauron>) -> RspRes
         Ok(vkey) => vkey,
         Err(e) => return error_response(e),
     };
-    finish_data!(vkey);
+    let usage =
+        billing::virtual_key_quota_usage(&sauron.db.conn, vkey.id, &vkey.quota, Utc::now()).await?;
+    finish_data!(VirtualKeyRespData::new(vkey, usage));
 }
 
 pub async fn create_virtual_key(
@@ -66,8 +78,9 @@ pub async fn create_virtual_key(
     sauron: Data<Sauron>,
 ) -> RspResult<JsonResponse> {
     let data = data.into_inner();
+    let quota = data.quota.clone().unwrap_or_default();
     let vkey = match VirtualKeyService::new(&sauron.db.conn)
-        .create(&data.name, data.priority, data.key.as_deref())
+        .create(&data.name, data.priority, data.key.as_deref(), quota)
         .await
     {
         Ok(vkey) => vkey,
@@ -80,8 +93,9 @@ pub async fn create_virtual_key(
         generated = data.key.is_none(),
         "create virtual key"
     );
+    let usage = billing::virtual_key_empty_quota_usage(&vkey.quota, Utc::now());
     let location = format!("/api/virtual-keys/{}", vkey.id);
-    finish_created!(location, vkey);
+    finish_created!(location, VirtualKeyRespData::new(vkey, usage));
 }
 
 pub async fn update_virtual_key(
@@ -91,6 +105,7 @@ pub async fn update_virtual_key(
     global: Data<GlobalState>,
 ) -> RspResult<JsonResponse> {
     let data = data.into_inner();
+    let quota_changed = data.quota.is_some();
     let vkey = match VirtualKeyService::new(&sauron.db.conn)
         .update(*path, data)
         .await
@@ -101,6 +116,19 @@ pub async fn update_virtual_key(
     // Drop the cached token so a disabled key stops authenticating
     // immediately, together with its routing data.
     invalidate_caches(&global.memorydb, &vkey).await?;
+    if quota_changed
+        && (vkey.quota.daily.is_some() || vkey.quota.monthly.is_some())
+        && let Err(err) =
+            billing::backfill_virtual_key(&sauron.db.conn, vkey.id, &vkey.quota, Utc::now()).await
+    {
+        warn!(
+            id = %vkey.id,
+            error = %err,
+            "failed to backfill virtual key usage"
+        );
+    }
+    let usage =
+        billing::virtual_key_quota_usage(&sauron.db.conn, vkey.id, &vkey.quota, Utc::now()).await?;
     info!(
         id = %vkey.id,
         name = %vkey.name,
@@ -108,7 +136,29 @@ pub async fn update_virtual_key(
         enable = vkey.enable,
         "update virtual key"
     );
-    finish_data!(vkey);
+    finish_data!(VirtualKeyRespData::new(vkey, usage));
+}
+
+pub async fn reset_virtual_key_usage(
+    path: Path<HyUuid>,
+    sauron: Data<Sauron>,
+) -> RspResult<JsonResponse> {
+    let vkey = match VirtualKeyService::new(&sauron.db.conn).get(*path).await {
+        Ok(vkey) => vkey,
+        Err(e) => return error_response(e),
+    };
+    let now = Utc::now();
+    let tx = sauron.db.conn.begin().await?;
+    billing::reset_virtual_key_usage(&tx, vkey.id, &vkey.quota, now).await?;
+    tx.commit().await?;
+    let usage =
+        billing::virtual_key_quota_usage(&sauron.db.conn, vkey.id, &vkey.quota, now).await?;
+    info!(
+        id = %vkey.id,
+        name = %vkey.name,
+        "reset virtual key usage"
+    );
+    finish_data!(VirtualKeyRespData::new(vkey, usage));
 }
 
 pub async fn batch_delete_virtual_keys(
@@ -122,6 +172,14 @@ pub async fn batch_delete_virtual_keys(
         .await?;
     for vkey in &vkeys {
         invalidate_caches(&global.memorydb, vkey).await?;
+    }
+    if let Err(err) = billing::delete_virtual_key_usage_many(
+        &sauron.db.conn,
+        &vkeys.iter().map(|vkey| vkey.id).collect::<Vec<_>>(),
+    )
+    .await
+    {
+        warn!(error = %err, "failed to delete virtual key usage");
     }
     info!(count = vkeys.len(), "batch delete virtual keys");
     finish!(JsonResponse::no_content())
@@ -137,6 +195,9 @@ pub async fn delete_virtual_key(
         Err(e) => return error_response(e),
     };
     invalidate_caches(&global.memorydb, &vkey).await?;
+    if let Err(err) = billing::delete_virtual_key_usage(&sauron.db.conn, vkey.id).await {
+        warn!(id = %vkey.id, error = %err, "failed to delete virtual key usage");
+    }
     info!(id = %vkey.id, name = %vkey.name, "delete virtual key");
     finish!(JsonResponse::no_content())
 }

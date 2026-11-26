@@ -92,6 +92,16 @@ impl SettingValue for Duration {
     }
 }
 
+impl SettingValue for String {
+    fn parse(value: &str) -> Result<Self> {
+        Ok(value.to_owned())
+    }
+
+    fn format(&self) -> String {
+        self.clone()
+    }
+}
+
 /// Login token TTL.
 pub static AUTH_TOKEN_TTL: SettingDef<Duration> = SettingDef {
     key: "auth.token_ttl",
@@ -127,6 +137,17 @@ pub static REQUEST_SESSION_TTL: SettingDef<Duration> = SettingDef {
     cache_key: Some("setting:request.session_ttl"),
 };
 
+/// Default currency label of prices and quotas.
+pub const DEFAULT_BILLING_CURRENCY: &str = "CNY";
+
+/// Currency label of prices and quotas.
+pub static BILLING_CURRENCY: SettingDef<String> = SettingDef {
+    key: "billing.currency",
+    // The empty stored value means `DEFAULT_BILLING_CURRENCY`.
+    default: String::new(),
+    cache_key: None,
+};
+
 /// Every runtime setting, used to initialize missing rows.
 pub static DEFAULTS: &[&dyn SettingMeta] = &[
     &AUTH_TOKEN_TTL,
@@ -134,6 +155,7 @@ pub static DEFAULTS: &[&dyn SettingMeta] = &[
     &CACHE_MAX_REQUEST_BODY_BUFFER,
     &REQUEST_LOG_DATA,
     &REQUEST_SESSION_TTL,
+    &BILLING_CURRENCY,
 ];
 
 /// Settings returned to the frontend.
@@ -145,6 +167,8 @@ pub struct SettingsRespData {
     pub cache: CacheSettings,
     /// Request logging and gateway session settings.
     pub request: RequestSettings,
+    /// Billing settings.
+    pub billing: BillingSettings,
 }
 
 /// Authentication settings.
@@ -172,6 +196,13 @@ pub struct RequestSettings {
     pub session_ttl: u64,
 }
 
+/// Billing settings.
+#[derive(Debug, Serialize)]
+pub struct BillingSettings {
+    /// Currency label of prices and quotas.
+    pub currency: String,
+}
+
 /// Settings accepted by `PUT /settings`.
 ///
 /// All fields are optional; omitted fields keep their current value.
@@ -187,6 +218,9 @@ pub struct SettingsReqData {
     /// Request logging and gateway session settings.
     #[validate(nested)]
     pub request: RequestSettingsPatch,
+    /// Billing settings.
+    #[validate(nested)]
+    pub billing: BillingSettingsPatch,
     /// Invalidate every service cache after applying the update.
     pub flush_cache: Option<bool>,
 }
@@ -220,4 +254,13 @@ pub struct RequestSettingsPatch {
     /// Gateway session route cache TTL, in seconds.
     #[validate(range(min = 60))]
     pub session_ttl: Option<u64>,
+}
+
+/// Update to the billing settings.
+#[derive(Debug, Default, Validate, Deserialize)]
+#[serde(default)]
+pub struct BillingSettingsPatch {
+    /// Currency label of prices and quotas.
+    #[validate(length(min = 1, max = 16))]
+    pub currency: Option<String>,
 }

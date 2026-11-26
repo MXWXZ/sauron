@@ -1,9 +1,10 @@
 import { Trans, useLingui } from "@lingui/react/macro"
 import { EyeIcon, EyeOffIcon } from "lucide-react"
-import { useId, useState, type ReactNode } from "react"
+import { useId, useMemo, useState, type ReactNode } from "react"
 
 import { FormRow } from "@/components/form-row.tsx"
 import type { ModelSchemas } from "@/components/model-schema/types.ts"
+import { QuotaLimitFields } from "@/components/quota-fields.tsx"
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -19,11 +20,20 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import {
+  quotaDraftFromApi,
+  quotaDraftToApi,
+  quotaDraftValid,
+  sameQuota,
+  type QuotaDraft,
+} from "@/lib/quota.ts"
 import {
   MAX_INT32,
   parseNonNegativeInt,
   parsePositiveInt,
 } from "@/lib/parse-int.ts"
+import { useBillingCurrency } from "../settings/api.ts"
 import {
   ENDPOINTS,
   MAX_BASE_URL_LENGTH,
@@ -35,6 +45,14 @@ import {
 } from "./api.ts"
 import { ModelField } from "./model-field.tsx"
 import { modelsEndpointUrl } from "./models.ts"
+import {
+  pricingDraftFromApi,
+  pricingDraftValid,
+  pricingFromDraft,
+  samePricing,
+  type PricingDraft,
+} from "./pricing.ts"
+import { PricingEditor } from "./pricing-editor.tsx"
 import { EndpointBadge } from "./provider-badge.tsx"
 
 /** Form draft shared by the create and edit dialogs (all values as strings). */
@@ -55,6 +73,10 @@ export type UpstreamLlmDraft = {
   maxRetry: string
   /** Maximum cooldown, in seconds, as entered. */
   maxCooldown: string
+  /** Maximum concurrent requests, as entered; empty/0 means unlimited. */
+  maxConcurrency: string
+  pricing: PricingDraft
+  quota: QuotaDraft
 }
 
 /** Create-form defaults for the two timeouts, in seconds. */
@@ -63,6 +85,8 @@ export const DEFAULT_TIMEOUT = 900
 /** Create-form defaults for the breaker thresholds. */
 export const DEFAULT_MAX_RETRY = 3
 export const DEFAULT_MAX_COOLDOWN = 600
+/** Create-form default for the concurrency cap (unlimited). */
+export const DEFAULT_MAX_CONCURRENCY = 0
 /** Shared content sizing for the create and edit dialogs. */
 export const UPSTREAM_LLM_DIALOG_CLASS = "sm:max-w-2xl"
 
@@ -77,6 +101,10 @@ function parseDraft(draft: UpstreamLlmDraft) {
   const timeout = parseSeconds(draft.timeout)
   const maxCooldown = parseSeconds(draft.maxCooldown)
   const maxRetry = parseNonNegativeInt(draft.maxRetry, MAX_INT32)
+  const maxConcurrency =
+    draft.maxConcurrency === ""
+      ? 0
+      : parseNonNegativeInt(draft.maxConcurrency, MAX_INT32)
   if (
     draft.name === "" ||
     draft.endpoints.length === 0 ||
@@ -85,11 +113,14 @@ function parseDraft(draft: UpstreamLlmDraft) {
     idleTimeout === null ||
     timeout === null ||
     maxRetry === null ||
-    maxCooldown === null
+    maxCooldown === null ||
+    maxConcurrency === null ||
+    !pricingDraftValid(draft.pricing) ||
+    !quotaDraftValid(draft.quota)
   ) {
     return null
   }
-  return { idleTimeout, timeout, maxRetry, maxCooldown }
+  return { idleTimeout, timeout, maxRetry, maxCooldown, maxConcurrency }
 }
 
 /** Clone draft: copy every value except the name, which must be unique. */
@@ -105,6 +136,9 @@ export function cloneDraft(llm: UpstreamLlmData): UpstreamLlmDraft {
     timeout: String(llm.timeout),
     maxRetry: String(llm.max_retry),
     maxCooldown: String(llm.max_cooldown),
+    maxConcurrency: String(llm.max_concurrency),
+    pricing: pricingDraftFromApi(llm.pricing),
+    quota: quotaDraftFromApi(llm.quota),
   }
 }
 
@@ -130,6 +164,9 @@ export function draftToCreateInput(
     timeout: parsed.timeout,
     max_retry: parsed.maxRetry,
     max_cooldown: parsed.maxCooldown,
+    max_concurrency: parsed.maxConcurrency,
+    pricing: pricingFromDraft(draft.pricing),
+    quota: quotaDraftToApi(draft.quota),
   }
 }
 
@@ -184,6 +221,15 @@ export function draftToUpdateInput(
   }
   if (parsed.maxCooldown !== llm.max_cooldown) {
     input.max_cooldown = parsed.maxCooldown
+  }
+  if (parsed.maxConcurrency !== llm.max_concurrency) {
+    input.max_concurrency = parsed.maxConcurrency
+  }
+  if (!samePricing(draft.pricing, llm.pricing)) {
+    input.pricing = pricingFromDraft(draft.pricing)
+  }
+  if (!sameQuota(draft.quota, llm.quota)) {
+    input.quota = quotaDraftToApi(draft.quota)
   }
   return Object.keys(input).length > 0 ? input : null
 }
@@ -316,136 +362,199 @@ export function UpstreamLlmFields({
     null
   )
   const modelsUrl = modelsUrlOverride ?? modelsEndpointUrl(draft.baseUrl)
+  const currency = useBillingCurrency()
+  const pricingValid = useMemo(
+    () => pricingDraftValid(draft.pricing),
+    [draft.pricing]
+  )
+  const quotaValid = useMemo(() => quotaDraftValid(draft.quota), [draft.quota])
 
   return (
-    <FieldGroup className="gap-4 pt-4">
-      <FormRow htmlFor={`${id}-name`} label={<Trans>Name</Trans>} required>
-        <Input
-          id={`${id}-name`}
-          maxLength={MAX_NAME_LENGTH}
-          aria-required
-          value={draft.name}
-          onChange={(e) => onChange({ name: e.target.value })}
-        />
-      </FormRow>
-      <EndpointsField
-        value={draft.endpoints}
-        onChange={(endpoints) => onChange({ endpoints })}
-      />
-      <FormRow
-        htmlFor={`${id}-base-url`}
-        label={<Trans>Base URL</Trans>}
-        required
-      >
-        <Input
-          id={`${id}-base-url`}
-          maxLength={MAX_BASE_URL_LENGTH}
-          aria-required
-          value={draft.baseUrl}
-          onChange={(e) => {
-            onChange({ baseUrl: e.target.value })
-            setModelsUrlOverride(null)
-          }}
-        />
-      </FormRow>
-      <FormRow
-        htmlFor={`${id}-models-url`}
-        label={<Trans>Model URL</Trans>}
-        muted
-        hint={{
-          label: t`Model URL`,
-          content: <Trans>Not saved; only used for Auto-fetch.</Trans>,
-        }}
-      >
-        <Input
-          id={`${id}-models-url`}
-          className="text-muted-foreground"
-          value={modelsUrl}
-          onChange={(e) => setModelsUrlOverride(e.target.value)}
-        />
-      </FormRow>
-      <FormRow htmlFor={`${id}-api-key`} label={<Trans>API Key</Trans>}>
-        <InputGroup>
-          <InputGroupInput
-            id={`${id}-api-key`}
-            className="font-mono text-xs"
-            type={showApiKey ? "text" : "password"}
-            autoComplete="off"
-            value={draft.apiKey}
-            onChange={(e) => onChange({ apiKey: e.target.value })}
+    <Tabs defaultValue="basic">
+      <TabsList variant="line">
+        <TabsTrigger value="basic">
+          <Trans>Basic info</Trans>
+        </TabsTrigger>
+        <TabsTrigger value="pricing">
+          <Trans>Pricing</Trans>
+          {!pricingValid && (
+            <span
+              aria-hidden
+              className="size-1.5 rounded-full bg-destructive"
+            />
+          )}
+        </TabsTrigger>
+        <TabsTrigger value="quota">
+          <Trans>Quota</Trans>
+          {!quotaValid && (
+            <span
+              aria-hidden
+              className="size-1.5 rounded-full bg-destructive"
+            />
+          )}
+        </TabsTrigger>
+      </TabsList>
+      <TabsContent value="basic" className="pt-4">
+        <FieldGroup className="gap-4">
+          <FormRow htmlFor={`${id}-name`} label={<Trans>Name</Trans>} required>
+            <Input
+              id={`${id}-name`}
+              maxLength={MAX_NAME_LENGTH}
+              aria-required
+              value={draft.name}
+              onChange={(e) => onChange({ name: e.target.value })}
+            />
+          </FormRow>
+          <EndpointsField
+            value={draft.endpoints}
+            onChange={(endpoints) => onChange({ endpoints })}
           />
-          <InputGroupAddon align="inline-end">
-            <InputGroupButton
-              size="icon-xs"
-              aria-label={showApiKey ? t`Hide API key` : t`Show API key`}
-              onClick={() => setShowApiKey((v) => !v)}
-            >
-              {showApiKey ? <EyeOffIcon /> : <EyeIcon />}
-            </InputGroupButton>
-          </InputGroupAddon>
-        </InputGroup>
-      </FormRow>
-      <div className="grid grid-cols-2 gap-x-6 gap-y-4">
-        <NumberField
-          id={`${id}-idle-timeout`}
-          title={<Trans>Idle timeout</Trans>}
-          hintLabel={t`Idle timeout`}
-          hint={
-            <Trans>
-              Maximum time to wait for new data before closing the request.
-            </Trans>
+          <FormRow
+            htmlFor={`${id}-base-url`}
+            label={<Trans>Base URL</Trans>}
+            required
+          >
+            <Input
+              id={`${id}-base-url`}
+              maxLength={MAX_BASE_URL_LENGTH}
+              aria-required
+              value={draft.baseUrl}
+              onChange={(e) => {
+                onChange({ baseUrl: e.target.value })
+                setModelsUrlOverride(null)
+              }}
+            />
+          </FormRow>
+          <FormRow
+            htmlFor={`${id}-models-url`}
+            label={<Trans>Model URL</Trans>}
+            muted
+            hint={{
+              label: t`Model URL`,
+              content: <Trans>Not saved; only used for Auto-fetch.</Trans>,
+            }}
+          >
+            <Input
+              id={`${id}-models-url`}
+              className="text-muted-foreground"
+              value={modelsUrl}
+              onChange={(e) => setModelsUrlOverride(e.target.value)}
+            />
+          </FormRow>
+          <FormRow htmlFor={`${id}-api-key`} label={<Trans>API Key</Trans>}>
+            <InputGroup>
+              <InputGroupInput
+                id={`${id}-api-key`}
+                className="font-mono text-xs"
+                type={showApiKey ? "text" : "password"}
+                autoComplete="off"
+                value={draft.apiKey}
+                onChange={(e) => onChange({ apiKey: e.target.value })}
+              />
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton
+                  size="icon-xs"
+                  aria-label={showApiKey ? t`Hide API key` : t`Show API key`}
+                  onClick={() => setShowApiKey((v) => !v)}
+                >
+                  {showApiKey ? <EyeOffIcon /> : <EyeIcon />}
+                </InputGroupButton>
+              </InputGroupAddon>
+            </InputGroup>
+          </FormRow>
+          <div className="grid grid-cols-2 gap-x-6 gap-y-4">
+            <NumberField
+              id={`${id}-idle-timeout`}
+              title={<Trans>Idle timeout</Trans>}
+              hintLabel={t`Idle timeout`}
+              hint={
+                <Trans>
+                  Maximum time to wait for new data before closing the request.
+                </Trans>
+              }
+              value={draft.idleTimeout}
+              unit={<Trans>seconds</Trans>}
+              onChange={(idleTimeout) => onChange({ idleTimeout })}
+            />
+            <NumberField
+              id={`${id}-timeout`}
+              title={<Trans>Total timeout</Trans>}
+              hintLabel={t`Total timeout`}
+              hint={
+                <Trans>Total time limit for one request to the upstream.</Trans>
+              }
+              value={draft.timeout}
+              unit={<Trans>seconds</Trans>}
+              onChange={(timeout) => onChange({ timeout })}
+            />
+            <NumberField
+              id={`${id}-max-retry`}
+              title={<Trans>Max retries</Trans>}
+              hintLabel={t`Max retries`}
+              hint={
+                <Trans>
+                  Consecutive failures allowed before the upstream enters
+                  cooldown.
+                </Trans>
+              }
+              value={draft.maxRetry}
+              unit={<Trans>times</Trans>}
+              min={0}
+              onChange={(maxRetry) => onChange({ maxRetry })}
+            />
+            <NumberField
+              id={`${id}-max-cooldown`}
+              title={<Trans>Max cooldown</Trans>}
+              hintLabel={t`Max cooldown`}
+              hint={<Trans>Upper bound of the exponential cooldown.</Trans>}
+              value={draft.maxCooldown}
+              unit={<Trans>seconds</Trans>}
+              onChange={(maxCooldown) => onChange({ maxCooldown })}
+            />
+            <NumberField
+              id={`${id}-max-concurrency`}
+              title={<Trans>Max concurrency</Trans>}
+              hintLabel={t`Max concurrency`}
+              hint={
+                <Trans>Maximum concurrent requests; 0 means unlimited.</Trans>
+              }
+              value={draft.maxConcurrency}
+              unit={<Trans>requests</Trans>}
+              min={0}
+              onChange={(maxConcurrency) => onChange({ maxConcurrency })}
+            />
+          </div>
+          <ModelField
+            // The fetched schemas belong to one Model URL; remount to abort an
+            // in-flight fetch and reset its state when the URL changes.
+            key={modelsUrl}
+            id={`${id}-model`}
+            schema={draft.modelSchema}
+            onChange={(modelSchema) =>
+              onChange({ modelSchema, modelSchemaDirty: true })
+            }
+            modelsUrl={modelsUrl}
+            apiKey={draft.apiKey}
+          />
+        </FieldGroup>
+      </TabsContent>
+      <TabsContent value="pricing">
+        <PricingEditor
+          draft={draft.pricing}
+          modelIds={Object.keys(draft.modelSchema)}
+          onChange={(pricing) => onChange({ pricing })}
+        />
+      </TabsContent>
+      <TabsContent value="quota" className="pt-4">
+        <QuotaLimitFields
+          idPrefix={`${id}-quota`}
+          draft={draft.quota}
+          currency={currency}
+          onChange={(patch) =>
+            onChange({ quota: { ...draft.quota, ...patch } })
           }
-          value={draft.idleTimeout}
-          unit={<Trans>seconds</Trans>}
-          onChange={(idleTimeout) => onChange({ idleTimeout })}
         />
-        <NumberField
-          id={`${id}-timeout`}
-          title={<Trans>Total timeout</Trans>}
-          hintLabel={t`Total timeout`}
-          hint={
-            <Trans>Total time limit for one request to the upstream.</Trans>
-          }
-          value={draft.timeout}
-          unit={<Trans>seconds</Trans>}
-          onChange={(timeout) => onChange({ timeout })}
-        />
-        <NumberField
-          id={`${id}-max-retry`}
-          title={<Trans>Max retries</Trans>}
-          hintLabel={t`Max retries`}
-          hint={
-            <Trans>
-              Consecutive failures allowed before the upstream enters cooldown.
-            </Trans>
-          }
-          value={draft.maxRetry}
-          unit={<Trans>times</Trans>}
-          min={0}
-          onChange={(maxRetry) => onChange({ maxRetry })}
-        />
-        <NumberField
-          id={`${id}-max-cooldown`}
-          title={<Trans>Max cooldown</Trans>}
-          hintLabel={t`Max cooldown`}
-          hint={<Trans>Upper bound of the exponential cooldown.</Trans>}
-          value={draft.maxCooldown}
-          unit={<Trans>seconds</Trans>}
-          onChange={(maxCooldown) => onChange({ maxCooldown })}
-        />
-      </div>
-      <ModelField
-        // The fetched schemas belong to one Model URL; remount to abort an
-        // in-flight fetch and reset its state when the URL changes.
-        key={modelsUrl}
-        id={`${id}-model`}
-        schema={draft.modelSchema}
-        onChange={(modelSchema) =>
-          onChange({ modelSchema, modelSchemaDirty: true })
-        }
-        modelsUrl={modelsUrl}
-        apiKey={draft.apiKey}
-      />
-    </FieldGroup>
+      </TabsContent>
+    </Tabs>
   )
 }

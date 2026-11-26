@@ -1,4 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro"
+import type { ReactNode } from "react"
 
 import { FormRow } from "@/components/form-row.tsx"
 import { FieldError } from "@/components/ui/field"
@@ -12,10 +13,13 @@ import { MAX_PRIORITY, MIN_PRIORITY, parsePriority } from "@/lib/priority.ts"
  */
 export function PriorityField({
   id,
+  label,
   value,
   onChange,
 }: {
   id: string
+  /** Field label; defaults to "Priority". */
+  label?: ReactNode
   value: string
   onChange: (value: string) => void
 }) {
@@ -24,7 +28,7 @@ export function PriorityField({
   return (
     <FormRow
       htmlFor={id}
-      label={<Trans>Priority</Trans>}
+      label={label ?? <Trans>Priority</Trans>}
       required
       invalid={invalid}
       hint={{

@@ -8,7 +8,7 @@ use anyhow::Result;
 use sea_orm::{ConnectionTrait, DbErr, Order, SqlErr, prelude::*};
 
 use crate::core::{
-    entity::{router_policies, virtual_keys},
+    entity::{billing::VirtualKeyQuota, router_policies, virtual_keys},
     ilike_query, ilike_term,
     router_policy::{
         RouterPolicyListQuery,
@@ -170,7 +170,7 @@ where
         id: HyUuid,
         data: VirtualKeyUpdateReqData,
     ) -> Result<virtual_keys::Model, VirtualKeyServiceError> {
-        if data.name.is_none() && data.priority.is_none() && data.enable.is_none() {
+        if data.is_noop() {
             return self.get(id).await;
         }
         match VirtualKeyRepo::update(
@@ -179,6 +179,7 @@ where
             data.name.as_deref(),
             data.priority,
             data.enable,
+            data.quota,
         )
         .await
         {
@@ -239,19 +240,20 @@ where
         }
     }
 
-    /// Create a virtual key named `name` with `priority` and an optional
-    /// client-provided `key`; a `sk-dl-<uuid>` key is generated when it is
-    /// omitted. The new key is enabled.
+    /// Create a virtual key named `name` with `priority`, an optional
+    /// client-provided `key` and an optional `quota`; a `sk-dl-<uuid>` key is
+    /// generated when it is omitted. The new key is enabled.
     pub async fn create(
         &self,
         name: &str,
         priority: i32,
         key: Option<&str>,
+        quota: VirtualKeyQuota,
     ) -> Result<virtual_keys::Model, VirtualKeyServiceError> {
         let key = key
             .map(str::to_owned)
             .unwrap_or_else(|| format!("{VIRTUAL_KEY_PREFIX}{}", HyUuid::new()));
-        match VirtualKeyRepo::create(self.db, name, &key, priority).await {
+        match VirtualKeyRepo::create(self.db, name, &key, priority, quota).await {
             Ok(vkey) => Ok(vkey),
             // The database enforces both unique columns; tell the caller
             // which one is already taken.

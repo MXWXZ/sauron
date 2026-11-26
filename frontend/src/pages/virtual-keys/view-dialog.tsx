@@ -5,6 +5,7 @@ import { useEffect } from "react"
 import { CopyButton } from "@/components/copy-button.tsx"
 import { DetailField } from "@/components/detail-field.tsx"
 import { KeyValue } from "@/components/key-value.tsx"
+import { QuotaUsageDetails } from "@/components/quota-usage.tsx"
 import { Badge } from "@/components/ui/badge"
 import {
   Dialog,
@@ -14,6 +15,7 @@ import {
 } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { formatDateTime } from "@/lib/format.ts"
+import { useBillingCurrency } from "../settings/api.ts"
 import {
   getVirtualKey,
   virtualKeyQueryKey,
@@ -38,6 +40,7 @@ export function ViewVirtualKeyDialog({
   placeholder?: VirtualKeyData
 }) {
   const { i18n, t } = useLingui()
+  const currency = useBillingCurrency()
   const { data, isError, isPending } = useQuery({
     queryKey: virtualKeyQueryKey(vkId),
     queryFn: async () => (await getVirtualKey(vkId)).data,
@@ -55,7 +58,7 @@ export function ViewVirtualKeyDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
             <Trans>Virtual key details</Trans>
@@ -83,6 +86,36 @@ export function ViewVirtualKeyDialog({
               <Badge variant={detail.enable ? "green" : "gray"}>
                 {detail.enable ? t`Enabled` : t`Disabled`}
               </Badge>
+            </DetailField>
+            <DetailField label={t`Quota`}>
+              <div className="flex flex-col gap-1.5">
+                <QuotaUsageDetails
+                  usage={detail.quota_usage}
+                  currency={currency}
+                />
+                {(detail.quota?.daily || detail.quota?.monthly) && (
+                  <span>
+                    {t`Over limit`}:{" "}
+                    {detail.quota?.over_limit === "degrade" ? (
+                      <>
+                        {t`Degrade`}
+                        {detail.quota.degraded_priority !== null &&
+                          detail.quota.degraded_priority !== undefined && (
+                            <>
+                              {" · "}
+                              {t`Priority`}{" "}
+                              <span className="font-mono">
+                                {detail.quota.degraded_priority}
+                              </span>
+                            </>
+                          )}
+                      </>
+                    ) : (
+                      t`Reject`
+                    )}
+                  </span>
+                )}
+              </div>
             </DetailField>
             <DetailField label={t`Created At`}>
               {formatDateTime(i18n.locale, detail.created_at)}

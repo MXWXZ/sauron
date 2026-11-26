@@ -112,6 +112,8 @@ mod tests {
             vkid: Some(HyUuid::new()),
             level: UserLevel::User,
             vkname: Some("vk".into()),
+            priority: 0,
+            quota: Default::default(),
         }
     }
 

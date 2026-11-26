@@ -37,8 +37,8 @@ msgid "A model with this ID already exists."
 msgstr "A model with this ID already exists."
 
 #: src/pages/router-policy/index.tsx:399
-#: src/pages/upstream-llm/index.tsx:447
-#: src/pages/virtual-keys/index.tsx:382
+#: src/pages/upstream-llm/index.tsx:476
+#: src/pages/virtual-keys/index.tsx:409
 msgid "Actions"
 msgstr "Actions"
 
@@ -50,9 +50,21 @@ msgstr "Add"
 msgid "Add \"{option}\""
 msgstr "Add \"{option}\""
 
-#: src/pages/request-logs/filters.tsx:180
+#: src/pages/request-logs/filters.tsx:181
 msgid "Add \"{term}\""
 msgstr "Add \"{term}\""
+
+#: src/pages/upstream-llm/pricing-editor.tsx:334
+msgid "Add model"
+msgstr "Add model"
+
+#: src/pages/upstream-llm/pricing-editor.tsx:360
+msgid "Add models in Basic info before configuring prices."
+msgstr "Add models in Basic info before configuring prices."
+
+#: src/pages/upstream-llm/pricing-editor.tsx:257
+msgid "Add period"
+msgstr "Add period"
 
 #: src/pages/virtual-keys/add-policies-dialog.tsx:137
 msgid "Add router policies"
@@ -63,16 +75,20 @@ msgstr "Add router policies"
 msgid "Add selected"
 msgstr "Add selected"
 
-#: src/pages/settings/settings-form.tsx:338
+#: src/pages/settings/settings-form.tsx:412
 msgid "All users have been signed out."
 msgstr "All users have been signed out."
 
-#: src/pages/upstream-llm/fields.tsx:367
-#: src/pages/upstream-llm/view-dialog.tsx:100
+#: src/pages/upstream-llm/fields.tsx:444
+#: src/pages/upstream-llm/view-dialog.tsx:237
 msgid "API Key"
 msgstr "API Key"
 
-#: src/pages/request-logs/filters.tsx:527
+#: src/pages/virtual-keys/quota-fields.tsx:63
+msgid "Applied when a daily or monthly limit is reached."
+msgstr "Applied when a daily or monthly limit is reached."
+
+#: src/pages/request-logs/filters.tsx:520
 msgid "Apply"
 msgstr "Apply"
 
@@ -95,7 +111,7 @@ msgstr "Are you sure you want to delete the virtual key \"{0}\"? This action can
 msgid "Authorized"
 msgstr "Authorized"
 
-#: src/pages/request-logs/index.tsx:552
+#: src/pages/request-logs/index.tsx:564
 msgid "Auto refresh (5s)"
 msgstr "Auto refresh (5s)"
 
@@ -103,7 +119,7 @@ msgstr "Auto refresh (5s)"
 msgid "Auto-fetch"
 msgstr "Auto-fetch"
 
-#: src/pages/virtual-keys/create-dialog.tsx:95
+#: src/pages/virtual-keys/create-dialog.tsx:112
 msgid "Auto-generated when left empty"
 msgstr "Auto-generated when left empty"
 
@@ -111,28 +127,37 @@ msgstr "Auto-generated when left empty"
 msgid "Back to home"
 msgstr "Back to home"
 
-#: src/pages/upstream-llm/fields.tsx:337
-#: src/pages/upstream-llm/view-dialog.tsx:93
+#: src/pages/upstream-llm/fields.tsx:414
+#: src/pages/upstream-llm/view-dialog.tsx:230
 msgid "Base URL"
 msgstr "Base URL"
 
-#: src/pages/request-logs/detail-dialog.tsx:353
+#: src/pages/request-logs/detail-dialog.tsx:348
+#: src/pages/upstream-llm/fields.tsx:376
+#: src/pages/upstream-llm/view-dialog.tsx:203
 msgid "Basic info"
 msgstr "Basic info"
 
-#: src/pages/request-logs/detail-dialog.tsx:162
+#: src/pages/request-logs/detail-dialog.tsx:156
 msgid "Body not captured (request data logging is disabled)."
 msgstr "Body not captured (request data logging is disabled)."
 
-#: src/pages/settings/settings-form.tsx:55
+#: src/pages/settings/settings-form.tsx:57
 msgid "bytes"
 msgstr "bytes"
 
-#: src/pages/settings/settings-form.tsx:337
+#: src/pages/settings/settings-form.tsx:411
 msgid "Cache cleared"
 msgstr "Cache cleared"
 
-#: src/pages/request-logs/detail-dialog.tsx:274
+#: src/pages/upstream-llm/pricing-editor.tsx:163
+#: src/pages/upstream-llm/pricing-editor.tsx:236
+#: src/pages/upstream-llm/view-dialog.tsx:106
+#: src/pages/upstream-llm/view-dialog.tsx:135
+msgid "Cached"
+msgstr "Cached"
+
+#: src/pages/request-logs/detail-dialog.tsx:268
 msgid "Cached Tokens"
 msgstr "Cached Tokens"
 
@@ -143,16 +168,16 @@ msgstr "Cached Tokens"
 #: src/pages/router-policy/import-schema-button.tsx:378
 #: src/pages/router-policy/option-picker-dialog.tsx:167
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:123
-#: src/pages/upstream-llm/create-dialog.tsx:94
+#: src/pages/upstream-llm/create-dialog.tsx:99
 #: src/pages/upstream-llm/edit-dialog.tsx:126
 #: src/pages/upstream-llm/test-dialog.tsx:163
 #: src/pages/virtual-keys/add-policies-dialog.tsx:234
-#: src/pages/virtual-keys/create-dialog.tsx:103
-#: src/pages/virtual-keys/edit-dialog.tsx:111
+#: src/pages/virtual-keys/create-dialog.tsx:125
+#: src/pages/virtual-keys/edit-dialog.tsx:135
 msgid "Cancel"
 msgstr "Cancel"
 
-#: src/pages/settings/settings-form.tsx:415
+#: src/pages/settings/settings-form.tsx:489
 msgid "CEL cache size"
 msgstr "CEL cache size"
 
@@ -168,11 +193,11 @@ msgstr "CEL expression is valid"
 msgid "Checking CEL expression"
 msgstr "Checking CEL expression"
 
-#: src/pages/request-logs/filters.tsx:519
+#: src/pages/request-logs/filters.tsx:512
 msgid "Clear"
 msgstr "Clear"
 
-#: src/pages/settings/settings-form.tsx:378
+#: src/pages/settings/settings-form.tsx:452
 msgid "Clear all caches?"
 msgstr "Clear all caches?"
 
@@ -180,26 +205,26 @@ msgstr "Clear all caches?"
 msgid "Clear all models"
 msgstr "Clear all models"
 
-#: src/pages/settings/settings-form.tsx:356
-#: src/pages/settings/settings-form.tsx:371
-#: src/pages/settings/settings-form.tsx:380
+#: src/pages/settings/settings-form.tsx:430
+#: src/pages/settings/settings-form.tsx:445
+#: src/pages/settings/settings-form.tsx:454
 msgid "Clear cache"
 msgstr "Clear cache"
 
 #: src/components/multi-select-filter.tsx:77
-#: src/pages/request-logs/filters.tsx:460
-#: src/pages/request-logs/filters.tsx:557
+#: src/pages/request-logs/filters.tsx:461
+#: src/pages/request-logs/filters.tsx:550
 msgid "Clear filters"
 msgstr "Clear filters"
 
-#: src/pages/request-logs/detail-dialog.tsx:422
-#: src/pages/request-logs/index.tsx:531
-#: src/pages/request-logs/index.tsx:532
+#: src/pages/request-logs/detail-dialog.tsx:417
+#: src/pages/request-logs/index.tsx:543
+#: src/pages/request-logs/index.tsx:544
 msgid "Client IP"
 msgstr "Client IP"
 
 #: src/pages/router-policy/index.tsx:485
-#: src/pages/upstream-llm/index.tsx:537
+#: src/pages/upstream-llm/index.tsx:576
 msgid "Clone"
 msgstr "Clone"
 
@@ -208,7 +233,7 @@ msgstr "Clone"
 msgid "Collapse"
 msgstr "Collapse"
 
-#: src/pages/upstream-llm/fields.tsx:418
+#: src/pages/upstream-llm/fields.tsx:495
 msgid "Consecutive failures allowed before the upstream enters cooldown."
 msgstr "Consecutive failures allowed before the upstream enters cooldown."
 
@@ -220,34 +245,38 @@ msgstr "Context Window"
 msgid "continue: skips the current policy and keeps matching."
 msgstr "continue: skips the current policy and keeps matching."
 
-#. placeholder {0}: formatDateTimeSeconds(i18n.locale, until)
-#: src/pages/upstream-llm/status-cell.tsx:16
-msgid "Cooling down until {0}"
-msgstr "Cooling down until {0}"
+#: src/pages/upstream-llm/status-cell.tsx:18
+msgid "Cooling down until {time} ({zone})"
+msgstr "Cooling down until {time} ({zone})"
 
 #: src/components/copy-button.tsx:26
 msgid "Copied"
 msgstr "Copied"
 
-#: src/pages/upstream-llm/view-dialog.tsx:109
+#: src/pages/upstream-llm/view-dialog.tsx:248
 msgid "Copy API key"
 msgstr "Copy API key"
 
-#: src/pages/request-logs/detail-dialog.tsx:397
+#: src/pages/request-logs/detail-dialog.tsx:392
 #: src/pages/router-policy/view-dialog.tsx:72
-#: src/pages/upstream-llm/view-dialog.tsx:82
-#: src/pages/virtual-keys/view-dialog.tsx:69
+#: src/pages/upstream-llm/view-dialog.tsx:219
+#: src/pages/virtual-keys/view-dialog.tsx:72
 msgid "Copy ID"
 msgstr "Copy ID"
 
-#: src/pages/virtual-keys/index.tsx:435
-#: src/pages/virtual-keys/view-dialog.tsx:79
+#: src/pages/virtual-keys/index.tsx:462
+#: src/pages/virtual-keys/view-dialog.tsx:82
 msgid "Copy key"
 msgstr "Copy key"
 
-#: src/pages/request-logs/detail-dialog.tsx:415
+#: src/pages/request-logs/detail-dialog.tsx:410
 msgid "Copy session ID"
 msgstr "Copy session ID"
+
+#: src/pages/request-logs/detail-dialog.tsx:466
+#: src/pages/request-logs/index.tsx:609
+msgid "Cost"
+msgstr "Cost"
 
 #: src/pages/upstream-llm/models.ts:76
 msgid "Could not reach the provider. Check the Model URL and network access."
@@ -255,21 +284,35 @@ msgstr "Could not reach the provider. Check the Model URL and network access."
 
 #: src/components/model-schema/model-schema-dialog.tsx:435
 #: src/pages/router-policy/create-dialog.tsx:90
-#: src/pages/upstream-llm/create-dialog.tsx:98
-#: src/pages/virtual-keys/create-dialog.tsx:107
+#: src/pages/upstream-llm/create-dialog.tsx:103
+#: src/pages/virtual-keys/create-dialog.tsx:129
 msgid "Create"
 msgstr "Create"
 
 #: src/pages/router-policy/index.tsx:392
 #: src/pages/router-policy/view-dialog.tsx:100
-#: src/pages/upstream-llm/index.tsx:440
-#: src/pages/upstream-llm/view-dialog.tsx:151
-#: src/pages/virtual-keys/index.tsx:375
-#: src/pages/virtual-keys/view-dialog.tsx:87
+#: src/pages/upstream-llm/index.tsx:469
+#: src/pages/upstream-llm/view-dialog.tsx:298
+#: src/pages/virtual-keys/index.tsx:402
+#: src/pages/virtual-keys/view-dialog.tsx:120
 msgid "Created At"
 msgstr "Created At"
 
-#: src/pages/settings/settings-form.tsx:350
+#: src/pages/upstream-llm/pricing-editor.tsx:141
+msgid "Crosses midnight; weekdays refer to the start day."
+msgstr "Crosses midnight; weekdays refer to the start day."
+
+#: src/pages/settings/settings-form.tsx:338
+msgid "Currency"
+msgstr "Currency"
+
+#: src/components/quota-fields.tsx:40
+#: src/components/quota-fields.tsx:42
+#: src/components/quota-usage.tsx:94
+msgid "Daily"
+msgstr "Daily"
+
+#: src/pages/settings/settings-form.tsx:424
 msgid "Danger zone"
 msgstr "Danger zone"
 
@@ -277,25 +320,34 @@ msgstr "Danger zone"
 msgid "Dashboard"
 msgstr "Dashboard"
 
-#: src/pages/settings/settings-form.tsx:50
+#: src/pages/settings/settings-form.tsx:52
 msgid "days"
 msgstr "days"
+
+#: src/pages/virtual-keys/quota-fields.tsx:40
+#: src/pages/virtual-keys/view-dialog.tsx:101
+msgid "Degrade"
+msgstr "Degrade"
+
+#: src/pages/virtual-keys/quota-fields.tsx:91
+msgid "Degraded priority"
+msgstr "Degraded priority"
 
 #: src/pages/router-policy/batch-delete-dialog.tsx:42
 #: src/pages/router-policy/delete-dialog.tsx:39
 #: src/pages/router-policy/index.tsx:500
 #: src/pages/upstream-llm/batch-delete-dialog.tsx:39
 #: src/pages/upstream-llm/delete-dialog.tsx:39
-#: src/pages/upstream-llm/index.tsx:557
+#: src/pages/upstream-llm/index.tsx:601
 #: src/pages/virtual-keys/batch-delete-dialog.tsx:39
 #: src/pages/virtual-keys/delete-dialog.tsx:39
-#: src/pages/virtual-keys/index.tsx:472
+#: src/pages/virtual-keys/index.tsx:512
 msgid "Delete"
 msgstr "Delete"
 
 #: src/pages/router-policy/index.tsx:332
-#: src/pages/upstream-llm/index.tsx:385
-#: src/pages/virtual-keys/index.tsx:319
+#: src/pages/upstream-llm/index.tsx:411
+#: src/pages/virtual-keys/index.tsx:343
 msgid "Delete All ({selectedCount})"
 msgstr "Delete All ({selectedCount})"
 
@@ -345,8 +397,8 @@ msgid "Deleting {0} virtual keys takes effect immediately: they stop authenticat
 msgstr "Deleting {0} virtual keys takes effect immediately: they stop authenticating and callers using them will be interrupted."
 
 #: src/pages/router-policy/index.tsx:573
-#: src/pages/upstream-llm/index.tsx:640
-#: src/pages/virtual-keys/index.tsx:553
+#: src/pages/upstream-llm/index.tsx:684
+#: src/pages/virtual-keys/index.tsx:593
 msgid "Disable"
 msgstr "Disable"
 
@@ -354,38 +406,38 @@ msgstr "Disable"
 msgid "Disable router policy"
 msgstr "Disable router policy"
 
-#: src/pages/upstream-llm/index.tsx:636
+#: src/pages/upstream-llm/index.tsx:680
 msgid "Disable upstream LLM"
 msgstr "Disable upstream LLM"
 
-#: src/pages/virtual-keys/index.tsx:549
+#: src/pages/virtual-keys/index.tsx:589
 msgid "Disable virtual key"
 msgstr "Disable virtual key"
 
 #: src/components/enabled-filter.tsx:22
-#: src/pages/request-logs/filters.tsx:694
+#: src/pages/request-logs/filters.tsx:687
 #: src/pages/router-policy/view-dialog.tsx:97
-#: src/pages/upstream-llm/view-dialog.tsx:148
+#: src/pages/upstream-llm/view-dialog.tsx:295
 #: src/pages/virtual-keys/add-policies-dialog.tsx:213
 #: src/pages/virtual-keys/policies-dialog.tsx:324
-#: src/pages/virtual-keys/view-dialog.tsx:84
+#: src/pages/virtual-keys/view-dialog.tsx:87
 msgid "Disabled"
 msgstr "Disabled"
 
 #. placeholder {0}: disableTarget.name
-#: src/pages/virtual-keys/index.tsx:551
+#: src/pages/virtual-keys/index.tsx:591
 msgid "Disabling \"{0}\" takes effect immediately: the key stops authenticating and callers using it will be interrupted."
 msgstr "Disabling \"{0}\" takes effect immediately: the key stops authenticating and callers using it will be interrupted."
 
 #. placeholder {0}: disableTarget.name
 #: src/pages/router-policy/index.tsx:571
-#: src/pages/upstream-llm/index.tsx:638
+#: src/pages/upstream-llm/index.tsx:682
 msgid "Disabling \"{0}\" takes effect immediately."
 msgstr "Disabling \"{0}\" takes effect immediately."
 
 #: src/pages/router-policy/index.tsx:495
-#: src/pages/upstream-llm/index.tsx:547
-#: src/pages/virtual-keys/index.tsx:462
+#: src/pages/upstream-llm/index.tsx:586
+#: src/pages/virtual-keys/index.tsx:497
 msgid "Edit"
 msgstr "Edit"
 
@@ -409,86 +461,112 @@ msgstr "Edit selection"
 msgid "Edit upstream LLM"
 msgstr "Edit upstream LLM"
 
-#: src/pages/virtual-keys/edit-dialog.tsx:86
+#: src/pages/virtual-keys/edit-dialog.tsx:105
 msgid "Edit virtual key"
 msgstr "Edit virtual key"
 
 #: src/components/enabled-filter.tsx:19
 #: src/components/enabled-filter.tsx:22
-#: src/pages/request-logs/filters.tsx:670
-#: src/pages/request-logs/filters.tsx:694
+#: src/pages/request-logs/filters.tsx:663
+#: src/pages/request-logs/filters.tsx:687
 #: src/pages/router-policy/index.tsx:388
 #: src/pages/router-policy/index.tsx:469
 #: src/pages/router-policy/view-dialog.tsx:95
 #: src/pages/router-policy/view-dialog.tsx:97
-#: src/pages/upstream-llm/index.tsx:436
-#: src/pages/upstream-llm/index.tsx:521
-#: src/pages/upstream-llm/view-dialog.tsx:146
-#: src/pages/upstream-llm/view-dialog.tsx:148
+#: src/pages/upstream-llm/index.tsx:465
+#: src/pages/upstream-llm/index.tsx:560
+#: src/pages/upstream-llm/view-dialog.tsx:293
+#: src/pages/upstream-llm/view-dialog.tsx:295
 #: src/pages/virtual-keys/add-policies-dialog.tsx:189
 #: src/pages/virtual-keys/add-policies-dialog.tsx:213
-#: src/pages/virtual-keys/index.tsx:371
-#: src/pages/virtual-keys/index.tsx:446
+#: src/pages/virtual-keys/index.tsx:398
+#: src/pages/virtual-keys/index.tsx:481
 #: src/pages/virtual-keys/policies-dialog.tsx:255
 #: src/pages/virtual-keys/policies-dialog.tsx:324
-#: src/pages/virtual-keys/view-dialog.tsx:82
-#: src/pages/virtual-keys/view-dialog.tsx:84
+#: src/pages/virtual-keys/view-dialog.tsx:85
+#: src/pages/virtual-keys/view-dialog.tsx:87
 msgid "Enabled"
 msgstr "Enabled"
 
-#: src/pages/request-logs/filters.tsx:507
+#: src/pages/request-logs/filters.tsx:506
+#: src/pages/upstream-llm/pricing-editor.tsx:126
 msgid "End"
 msgstr "End"
 
-#: src/pages/request-logs/index.tsx:582
-#: src/pages/upstream-llm/index.tsx:365
+#: src/pages/request-logs/index.tsx:594
+#: src/pages/upstream-llm/index.tsx:391
 msgid "Endpoint"
 msgstr "Endpoint"
 
-#: src/pages/upstream-llm/fields.tsx:262
-#: src/pages/upstream-llm/fields.tsx:268
-#: src/pages/upstream-llm/view-dialog.tsx:86
+#: src/pages/upstream-llm/fields.tsx:308
+#: src/pages/upstream-llm/fields.tsx:314
+#: src/pages/upstream-llm/view-dialog.tsx:223
 msgid "Endpoints"
 msgstr "Endpoints"
+
+#: src/pages/settings/settings-form.tsx:346
+msgid "Enter 1 to 16 characters."
+msgstr "Enter 1 to 16 characters."
+
+#: src/components/billing-input.tsx:223
+msgid "Enter a day from 1 to 31."
+msgstr "Enter a day from 1 to 31."
+
+#: src/components/billing-input.tsx:100
+msgid "Enter a non-negative amount with up to 9 decimals."
+msgstr "Enter a non-negative amount with up to 9 decimals."
 
 #: src/components/model-schema/model-schema-dialog.tsx:367
 #: src/components/model-schema/model-schema-dialog.tsx:389
 msgid "Enter a non-negative integer."
 msgstr "Enter a non-negative integer."
 
-#: src/components/priority-field.tsx:48
+#: src/components/priority-field.tsx:52
 msgid "Enter a signed 32-bit integer."
 msgstr "Enter a signed 32-bit integer."
 
-#: src/pages/settings/settings-form.tsx:426
+#: src/components/billing-input.tsx:168
+msgid "Enter a time from 00:00 to 23:59."
+msgstr "Enter a time from 00:00 to 23:59."
+
+#: src/components/billing-input.tsx:166
+msgid "Enter a time from 00:00 to 24:00."
+msgstr "Enter a time from 00:00 to 24:00."
+
+#: src/pages/settings/settings-form.tsx:500
 msgid "Enter a whole number of at least {MIN_MAX_CEL_ITEMS}."
 msgstr "Enter a whole number of at least {MIN_MAX_CEL_ITEMS}."
 
-#: src/pages/settings/settings-form.tsx:446
+#: src/pages/settings/settings-form.tsx:520
 msgid "Enter a whole number of at least {MIN_MAX_REQUEST_BODY_BUFFER} bytes."
 msgstr "Enter a whole number of at least {MIN_MAX_REQUEST_BODY_BUFFER} bytes."
 
-#: src/pages/settings/settings-form.tsx:478
+#: src/pages/settings/settings-form.tsx:552
 msgid "Enter a whole number of at least {MIN_SESSION_TTL} seconds."
 msgstr "Enter a whole number of at least {MIN_SESSION_TTL} seconds."
 
-#: src/pages/settings/settings-form.tsx:406
+#: src/pages/settings/settings-form.tsx:480
 msgid "Enter a whole number of at least {MIN_TOKEN_TTL} seconds."
 msgstr "Enter a whole number of at least {MIN_TOKEN_TTL} seconds."
 
-#: src/pages/request-logs/detail-dialog.tsx:495
-#: src/pages/request-logs/index.tsx:408
-#: src/pages/request-logs/index.tsx:456
-#: src/pages/request-logs/index.tsx:588
+#: src/pages/request-logs/detail-dialog.tsx:493
+#: src/pages/request-logs/index.tsx:420
+#: src/pages/request-logs/index.tsx:468
+#: src/pages/request-logs/index.tsx:600
 msgid "Error"
 msgstr "Error"
+
+#: src/pages/upstream-llm/pricing-editor.tsx:89
+#: src/pages/upstream-llm/view-dialog.tsx:119
+msgid "Every day"
+msgstr "Every day"
 
 #: src/pages/router-policy/import-schema-button.tsx:277
 #: src/pages/router-policy/import-schema-button.tsx:278
 msgid "Expand"
 msgstr "Expand"
 
-#: src/pages/upstream-llm/status-cell.tsx:61
+#: src/pages/upstream-llm/status-cell.tsx:94
 msgid "Failed {failureCount} times in a row"
 msgstr "Failed {failureCount} times in a row"
 
@@ -496,15 +574,15 @@ msgstr "Failed {failureCount} times in a row"
 msgid "Failed to fetch models"
 msgstr "Failed to fetch models"
 
-#: src/pages/request-logs/filters.tsx:651
+#: src/pages/request-logs/filters.tsx:644
 msgid "Failed to load"
 msgstr "Failed to load"
 
-#: src/pages/request-logs/detail-dialog.tsx:344
+#: src/pages/request-logs/detail-dialog.tsx:339
 msgid "Failed to load request log."
 msgstr "Failed to load request log."
 
-#: src/pages/request-logs/index.tsx:605
+#: src/pages/request-logs/index.tsx:621
 msgid "Failed to load request logs."
 msgstr "Failed to load request logs."
 
@@ -514,16 +592,16 @@ msgstr "Failed to load request logs."
 msgid "Failed to load router policies."
 msgstr "Failed to load router policies."
 
-#: src/pages/settings/index.tsx:30
+#: src/pages/settings/index.tsx:24
 msgid "Failed to load settings."
 msgstr "Failed to load settings."
 
 #: src/pages/router-policy/import-schema-button.tsx:243
-#: src/pages/upstream-llm/index.tsx:458
+#: src/pages/upstream-llm/index.tsx:487
 msgid "Failed to load upstream LLMs."
 msgstr "Failed to load upstream LLMs."
 
-#: src/pages/virtual-keys/index.tsx:393
+#: src/pages/virtual-keys/index.tsx:420
 msgid "Failed to load virtual keys."
 msgstr "Failed to load virtual keys."
 
@@ -532,7 +610,7 @@ msgstr "Failed to load virtual keys."
 msgid "Field"
 msgstr "Field"
 
-#: src/pages/request-logs/filters.tsx:254
+#: src/pages/request-logs/filters.tsx:255
 msgid "Filter or add"
 msgstr "Filter or add"
 
@@ -540,7 +618,7 @@ msgstr "Filter or add"
 msgid "Format JSON"
 msgstr "Format JSON"
 
-#: src/pages/settings/settings-form.tsx:58
+#: src/pages/settings/settings-form.tsx:60
 msgid "GiB"
 msgstr "GiB"
 
@@ -548,7 +626,7 @@ msgstr "GiB"
 msgid "Header key"
 msgstr "Header key"
 
-#: src/pages/upstream-llm/fields.tsx:380
+#: src/pages/upstream-llm/fields.tsx:457
 msgid "Hide API key"
 msgstr "Hide API key"
 
@@ -556,37 +634,41 @@ msgstr "Hide API key"
 msgid "Hide key"
 msgstr "Hide key"
 
-#: src/pages/login/login-form.tsx:117
+#: src/pages/login/login-form.tsx:112
 msgid "Hide password"
 msgstr "Hide password"
 
-#: src/pages/settings/settings-form.tsx:49
+#: src/components/time-picker.tsx:134
+msgid "Hour"
+msgstr "Hour"
+
+#: src/pages/settings/settings-form.tsx:51
 msgid "hours"
 msgstr "hours"
 
-#: src/pages/settings/settings-form.tsx:400
+#: src/pages/settings/settings-form.tsx:474
 msgid "How long a login token stays valid."
 msgstr "How long a login token stays valid."
 
-#: src/pages/settings/settings-form.tsx:469
+#: src/pages/settings/settings-form.tsx:543
 msgid "How long an upstream route stays sticky for a session."
 msgstr "How long an upstream route stays sticky for a session."
 
-#: src/pages/settings/settings-form.tsx:417
+#: src/pages/settings/settings-form.tsx:491
 msgid "How many compiled CEL programs are kept in the cache."
 msgstr "How many compiled CEL programs are kept in the cache."
 
 #: src/components/model-schema/model-schema-dialog.tsx:322
-#: src/pages/request-logs/detail-dialog.tsx:392
+#: src/pages/request-logs/detail-dialog.tsx:387
 #: src/pages/router-policy/view-dialog.tsx:67
-#: src/pages/upstream-llm/view-dialog.tsx:77
-#: src/pages/virtual-keys/view-dialog.tsx:66
+#: src/pages/upstream-llm/view-dialog.tsx:214
+#: src/pages/virtual-keys/view-dialog.tsx:69
 msgid "ID"
 msgstr "ID"
 
-#: src/pages/upstream-llm/fields.tsx:391
-#: src/pages/upstream-llm/fields.tsx:392
-#: src/pages/upstream-llm/view-dialog.tsx:116
+#: src/pages/upstream-llm/fields.tsx:468
+#: src/pages/upstream-llm/fields.tsx:469
+#: src/pages/upstream-llm/view-dialog.tsx:256
 msgid "Idle timeout"
 msgstr "Idle timeout"
 
@@ -599,7 +681,14 @@ msgstr "Import"
 msgid "Import model schema"
 msgstr "Import model schema"
 
-#: src/pages/request-logs/detail-dialog.tsx:268
+#: src/pages/upstream-llm/pricing-editor.tsx:149
+#: src/pages/upstream-llm/pricing-editor.tsx:220
+#: src/pages/upstream-llm/view-dialog.tsx:104
+#: src/pages/upstream-llm/view-dialog.tsx:127
+msgid "Input"
+msgstr "Input"
+
+#: src/pages/request-logs/detail-dialog.tsx:262
 msgid "Input Tokens"
 msgstr "Input Tokens"
 
@@ -611,15 +700,15 @@ msgstr "Insert"
 msgid "Invalid JSON."
 msgstr "Invalid JSON."
 
-#: src/pages/settings/settings-form.tsx:359
+#: src/pages/settings/settings-form.tsx:433
 msgid "Invalidate every cached value, including all login tokens."
 msgstr "Invalidate every cached value, including all login tokens."
 
-#: src/pages/settings/settings-form.tsx:421
+#: src/pages/settings/settings-form.tsx:495
 msgid "items"
 msgstr "items"
 
-#: src/pages/settings/settings-form.tsx:460
+#: src/pages/settings/settings-form.tsx:534
 msgid "Keep the raw request content in the request logs."
 msgstr "Keep the raw request content in the request logs."
 
@@ -627,63 +716,78 @@ msgstr "Keep the raw request content in the request logs."
 msgid "key"
 msgstr "key"
 
-#: src/pages/virtual-keys/create-dialog.tsx:90
-#: src/pages/virtual-keys/index.tsx:368
-#: src/pages/virtual-keys/view-dialog.tsx:76
+#: src/pages/virtual-keys/create-dialog.tsx:107
+#: src/pages/virtual-keys/index.tsx:392
+#: src/pages/virtual-keys/view-dialog.tsx:79
 msgid "Key"
 msgstr "Key"
 
-#: src/pages/settings/settings-form.tsx:56
+#: src/pages/settings/settings-form.tsx:58
 msgid "KiB"
 msgstr "KiB"
 
-#: src/pages/request-logs/filters.tsx:437
+#: src/pages/request-logs/filters.tsx:438
 msgid "Last 1 hour"
 msgstr "Last 1 hour"
 
-#: src/pages/request-logs/filters.tsx:438
+#: src/pages/request-logs/filters.tsx:439
 msgid "Last 12 hours"
 msgstr "Last 12 hours"
 
-#: src/pages/request-logs/index.tsx:591
+#: src/pages/request-logs/index.tsx:603
 msgid "Latency"
 msgstr "Latency"
 
-#: src/pages/request-logs/filters.tsx:149
-#: src/pages/request-logs/filters.tsx:647
-#: src/pages/request-logs/index.tsx:601
+#: src/components/quota-fields.tsx:16
+msgid "Leave a limit empty to leave that period unlimited. Limits are in {currency}."
+msgstr "Leave a limit empty to leave that period unlimited. Limits are in {currency}."
+
+#: src/components/quota-fields.tsx:50
+#: src/components/quota-fields.tsx:97
+msgid "Limit"
+msgstr "Limit"
+
+#: src/pages/request-logs/filters.tsx:150
+#: src/pages/request-logs/filters.tsx:640
+#: src/pages/request-logs/index.tsx:617
 #: src/pages/router-policy/import-schema-button.tsx:239
 #: src/pages/router-policy/index.tsx:406
-#: src/pages/upstream-llm/index.tsx:454
+#: src/pages/upstream-llm/index.tsx:483
 #: src/pages/virtual-keys/add-policies-dialog.tsx:156
-#: src/pages/virtual-keys/index.tsx:389
+#: src/pages/virtual-keys/index.tsx:416
 #: src/pages/virtual-keys/policies-dialog.tsx:267
 msgid "Loading..."
 msgstr "Loading..."
 
-#: src/pages/settings/settings-form.tsx:458
+#: src/pages/settings/settings-form.tsx:532
 msgid "Log request data"
 msgstr "Log request data"
 
-#: src/pages/login/login-form.tsx:132
+#: src/pages/login/login-form.tsx:127
 msgid "Login"
 msgstr "Login"
 
-#: src/pages/settings/settings-form.tsx:399
+#: src/pages/settings/settings-form.tsx:473
 msgid "Login token TTL"
 msgstr "Login token TTL"
 
-#: src/pages/request-logs/detail-dialog.tsx:474
+#: src/pages/request-logs/detail-dialog.tsx:472
 msgid "Losses"
 msgstr "Losses"
 
-#: src/components/priority-field.tsx:32
+#: src/components/priority-field.tsx:36
 msgid "Lower values have a higher priority."
 msgstr "Lower values have a higher priority."
 
-#: src/pages/upstream-llm/fields.tsx:429
-#: src/pages/upstream-llm/fields.tsx:430
-#: src/pages/upstream-llm/view-dialog.tsx:133
+#: src/pages/upstream-llm/fields.tsx:516
+#: src/pages/upstream-llm/fields.tsx:517
+#: src/pages/upstream-llm/view-dialog.tsx:276
+msgid "Max concurrency"
+msgstr "Max concurrency"
+
+#: src/pages/upstream-llm/fields.tsx:507
+#: src/pages/upstream-llm/fields.tsx:508
+#: src/pages/upstream-llm/view-dialog.tsx:273
 msgid "Max cooldown"
 msgstr "Max cooldown"
 
@@ -691,34 +795,42 @@ msgstr "Max cooldown"
 msgid "Max Output Tokens"
 msgstr "Max Output Tokens"
 
-#: src/pages/upstream-llm/fields.tsx:415
-#: src/pages/upstream-llm/fields.tsx:416
-#: src/pages/upstream-llm/view-dialog.tsx:130
+#: src/pages/upstream-llm/fields.tsx:492
+#: src/pages/upstream-llm/fields.tsx:493
+#: src/pages/upstream-llm/view-dialog.tsx:270
 msgid "Max retries"
 msgstr "Max retries"
 
-#: src/pages/upstream-llm/fields.tsx:394
+#: src/pages/upstream-llm/fields.tsx:519
+msgid "Maximum concurrent requests; 0 means unlimited."
+msgstr "Maximum concurrent requests; 0 means unlimited."
+
+#: src/pages/upstream-llm/fields.tsx:471
 msgid "Maximum time to wait for new data before closing the request."
 msgstr "Maximum time to wait for new data before closing the request."
 
-#: src/pages/settings/settings-form.tsx:57
+#: src/pages/settings/settings-form.tsx:59
 msgid "MiB"
 msgstr "MiB"
 
-#: src/pages/settings/settings-form.tsx:48
+#: src/components/time-picker.tsx:140
+msgid "Minute"
+msgstr "Minute"
+
+#: src/pages/settings/settings-form.tsx:50
 msgid "minutes"
 msgstr "minutes"
 
 #: src/components/model-schema/model-schema-field.tsx:76
-#: src/pages/request-logs/detail-dialog.tsx:437
-#: src/pages/request-logs/index.tsx:488
-#: src/pages/request-logs/index.tsx:585
+#: src/pages/request-logs/detail-dialog.tsx:432
+#: src/pages/request-logs/index.tsx:500
+#: src/pages/request-logs/index.tsx:597
 #: src/pages/router-policy/index.tsx:382
 #: src/pages/router-policy/model-hint.tsx:12
 #: src/pages/router-policy/view-dialog.tsx:79
-#: src/pages/upstream-llm/index.tsx:430
+#: src/pages/upstream-llm/index.tsx:456
 #: src/pages/upstream-llm/test-dialog.tsx:89
-#: src/pages/upstream-llm/view-dialog.tsx:136
+#: src/pages/upstream-llm/view-dialog.tsx:281
 #: src/pages/virtual-keys/policies-dialog.tsx:249
 msgid "Model"
 msgstr "Model"
@@ -736,32 +848,42 @@ msgstr "Model not found"
 msgid "Model schema imported"
 msgstr "Model schema imported"
 
-#: src/pages/upstream-llm/fields.tsx:353
-#: src/pages/upstream-llm/fields.tsx:356
+#: src/pages/upstream-llm/fields.tsx:430
+#: src/pages/upstream-llm/fields.tsx:433
 msgid "Model URL"
 msgstr "Model URL"
 
-#: src/pages/upstream-llm/fields.tsx:360
-#~ msgid "Model URL:"
-#~ msgstr "Model URL:"
+#: src/components/quota-fields.tsx:84
+#: src/components/quota-fields.tsx:87
+#: src/components/quota-usage.tsx:99
+msgid "Monthly"
+msgstr "Monthly"
 
-#: src/pages/request-logs/filters.tsx:169
+#: src/pages/request-logs/filters.tsx:170
 #: src/pages/router-policy/quick-add.tsx:166
 msgid "More not shown"
 msgstr "More not shown"
+
+#: src/pages/upstream-llm/pricing-editor.tsx:101
+msgid "Move period down"
+msgstr "Move period down"
+
+#: src/pages/upstream-llm/pricing-editor.tsx:95
+msgid "Move period up"
+msgstr "Move period up"
 
 #: src/components/model-schema/model-schema-dialog.tsx:341
 #: src/pages/router-policy/fields.tsx:293
 #: src/pages/router-policy/index.tsx:371
 #: src/pages/router-policy/view-dialog.tsx:75
-#: src/pages/upstream-llm/fields.tsx:322
-#: src/pages/upstream-llm/index.tsx:424
-#: src/pages/upstream-llm/view-dialog.tsx:85
-#: src/pages/virtual-keys/create-dialog.tsx:74
-#: src/pages/virtual-keys/edit-dialog.tsx:92
-#: src/pages/virtual-keys/index.tsx:357
+#: src/pages/upstream-llm/fields.tsx:399
+#: src/pages/upstream-llm/index.tsx:450
+#: src/pages/upstream-llm/view-dialog.tsx:222
+#: src/pages/virtual-keys/create-dialog.tsx:91
+#: src/pages/virtual-keys/edit-dialog.tsx:111
+#: src/pages/virtual-keys/index.tsx:381
 #: src/pages/virtual-keys/policies-dialog.tsx:243
-#: src/pages/virtual-keys/view-dialog.tsx:72
+#: src/pages/virtual-keys/view-dialog.tsx:75
 msgid "Name"
 msgstr "Name"
 
@@ -770,8 +892,8 @@ msgid "Network error, please try again"
 msgstr "Network error, please try again"
 
 #: src/pages/router-policy/index.tsx:348
-#: src/pages/upstream-llm/index.tsx:401
-#: src/pages/virtual-keys/index.tsx:334
+#: src/pages/upstream-llm/index.tsx:427
+#: src/pages/virtual-keys/index.tsx:358
 msgid "New"
 msgstr "New"
 
@@ -784,11 +906,11 @@ msgstr "New model"
 msgid "New router policy"
 msgstr "New router policy"
 
-#: src/pages/upstream-llm/create-dialog.tsx:85
+#: src/pages/upstream-llm/create-dialog.tsx:90
 msgid "New upstream LLM"
 msgstr "New upstream LLM"
 
-#: src/pages/virtual-keys/create-dialog.tsx:68
+#: src/pages/virtual-keys/create-dialog.tsx:85
 msgid "New virtual key"
 msgstr "New virtual key"
 
@@ -796,20 +918,24 @@ msgstr "New virtual key"
 msgid "Next"
 msgstr "Next"
 
-#: src/pages/request-logs/detail-dialog.tsx:510
-#: src/pages/request-logs/filters.tsx:662
-#: src/pages/request-logs/index.tsx:616
+#: src/pages/request-logs/detail-dialog.tsx:508
+#: src/pages/request-logs/filters.tsx:655
+#: src/pages/request-logs/index.tsx:632
 #: src/pages/router-policy/index.tsx:421
-#: src/pages/upstream-llm/index.tsx:469
-#: src/pages/virtual-keys/index.tsx:404
+#: src/pages/upstream-llm/index.tsx:498
+#: src/pages/virtual-keys/index.tsx:431
 msgid "No data"
 msgstr "No data"
 
-#: src/pages/request-logs/index.tsx:411
+#: src/pages/request-logs/index.tsx:423
 msgid "No error"
 msgstr "No error"
 
-#: src/pages/request-logs/filters.tsx:186
+#: src/components/quota-usage.tsx:64
+msgid "No limit"
+msgstr "No limit"
+
+#: src/pages/request-logs/filters.tsx:187
 msgid "No matches"
 msgstr "No matches"
 
@@ -827,6 +953,14 @@ msgstr "No models fetched yet"
 msgid "No models found"
 msgstr "No models found"
 
+#: src/pages/upstream-llm/pricing-editor.tsx:365
+msgid "No pricing configured; all models are billed at 0."
+msgstr "No pricing configured; all models are billed at 0."
+
+#: src/pages/upstream-llm/view-dialog.tsx:84
+msgid "No pricing configured."
+msgstr "No pricing configured."
+
 #: src/pages/virtual-keys/policies-dialog.tsx:282
 msgid "No router policies authorized."
 msgstr "No router policies authorized."
@@ -835,11 +969,15 @@ msgstr "No router policies authorized."
 msgid "No router policies found"
 msgstr "No router policies found"
 
+#: src/pages/upstream-llm/pricing-editor.tsx:262
+msgid "No time periods; the base prices apply all day."
+msgstr "No time periods; the base prices apply all day."
+
 #: src/pages/router-policy/import-schema-button.tsx:254
 msgid "No upstream LLMs found"
 msgstr "No upstream LLMs found"
 
-#: src/pages/request-logs/detail-dialog.tsx:383
+#: src/pages/request-logs/detail-dialog.tsx:378
 msgid "Non-streaming"
 msgstr "Non-streaming"
 
@@ -847,11 +985,11 @@ msgstr "Non-streaming"
 msgid "Normal"
 msgstr "Normal"
 
-#: src/pages/upstream-llm/fields.tsx:357
+#: src/pages/upstream-llm/fields.tsx:434
 msgid "Not saved; only used for Auto-fetch."
 msgstr "Not saved; only used for Auto-fetch."
 
-#: src/pages/upstream-llm/view-dialog.tsx:104
+#: src/pages/upstream-llm/view-dialog.tsx:241
 msgid "Not set"
 msgstr "Not set"
 
@@ -863,13 +1001,27 @@ msgstr "Only affects the value returned by the /models endpoint."
 msgid "Operator"
 msgstr "Operator"
 
-#: src/pages/request-logs/detail-dialog.tsx:247
+#: src/pages/request-logs/detail-dialog.tsx:241
+#: src/pages/upstream-llm/pricing-editor.tsx:156
+#: src/pages/upstream-llm/pricing-editor.tsx:228
+#: src/pages/upstream-llm/view-dialog.tsx:105
+#: src/pages/upstream-llm/view-dialog.tsx:131
 msgid "Output"
 msgstr "Output"
 
-#: src/pages/request-logs/detail-dialog.tsx:280
+#: src/pages/request-logs/detail-dialog.tsx:274
 msgid "Output Tokens"
 msgstr "Output Tokens"
+
+#: src/pages/virtual-keys/quota-fields.tsx:59
+#: src/pages/virtual-keys/quota-fields.tsx:61
+#: src/pages/virtual-keys/view-dialog.tsx:98
+msgid "Over limit"
+msgstr "Over limit"
+
+#: src/pages/upstream-llm/pricing-editor.tsx:144
+msgid "Overrides"
+msgstr "Overrides"
 
 #: src/pages/not-found/index.tsx:21
 msgid "Page not found"
@@ -879,15 +1031,15 @@ msgstr "Page not found"
 msgid "Page number"
 msgstr "Page number"
 
-#: src/pages/settings/settings-form.tsx:394
+#: src/pages/settings/settings-form.tsx:468
 msgid "Parameter settings"
 msgstr "Parameter settings"
 
-#: src/pages/request-logs/detail-dialog.tsx:356
+#: src/pages/request-logs/detail-dialog.tsx:351
 msgid "Parameters"
 msgstr "Parameters"
 
-#: src/pages/request-logs/detail-dialog.tsx:241
+#: src/pages/request-logs/detail-dialog.tsx:235
 msgid "Parse"
 msgstr "Parse"
 
@@ -895,13 +1047,17 @@ msgstr "Parse"
 msgid "Passed"
 msgstr "Passed"
 
-#: src/pages/login/login-form.tsx:101
+#: src/pages/login/login-form.tsx:98
 msgid "Password"
 msgstr "Password"
 
 #: src/components/pagination-control.tsx:154
 msgid "Per page"
 msgstr "Per page"
+
+#: src/components/time-picker.tsx:125
+msgid "Pick a time"
+msgstr "Pick a time"
 
 #: src/pages/router-policy/policy-label.tsx:13
 #: src/pages/router-policy/policy-label.tsx:14
@@ -913,36 +1069,73 @@ msgstr "Policy"
 msgid "Previous"
 msgstr "Previous"
 
-#: src/components/priority-field.tsx:27
+#: src/pages/upstream-llm/pricing-editor.tsx:215
+msgid "Prices"
+msgstr "Prices"
+
+#: src/pages/upstream-llm/pricing-editor.tsx:316
+msgid "Prices are in {currency} per 1M tokens. Unpriced models are billed at 0."
+msgstr "Prices are in {currency} per 1M tokens. Unpriced models are billed at 0."
+
+#: src/pages/upstream-llm/view-dialog.tsx:91
+msgid "Prices are per 1M tokens."
+msgstr "Prices are per 1M tokens."
+
+#: src/pages/upstream-llm/fields.tsx:379
+#: src/pages/upstream-llm/view-dialog.tsx:206
+msgid "Pricing"
+msgstr "Pricing"
+
 #: src/components/priority-field.tsx:31
-#: src/pages/request-logs/index.tsx:659
-#: src/pages/request-logs/index.tsx:707
+#: src/components/priority-field.tsx:35
+#: src/pages/request-logs/index.tsx:677
+#: src/pages/request-logs/index.tsx:725
 #: src/pages/router-policy/index.tsx:375
 #: src/pages/router-policy/view-dialog.tsx:76
 #: src/pages/virtual-keys/add-policies-dialog.tsx:186
-#: src/pages/virtual-keys/index.tsx:361
+#: src/pages/virtual-keys/index.tsx:385
 #: src/pages/virtual-keys/policies-dialog.tsx:246
-#: src/pages/virtual-keys/view-dialog.tsx:73
+#: src/pages/virtual-keys/view-dialog.tsx:76
+#: src/pages/virtual-keys/view-dialog.tsx:106
 msgid "Priority"
 msgstr "Priority"
 
-#: src/pages/request-logs/index.tsx:682
-#: src/pages/upstream-llm/index.tsx:427
+#: src/pages/request-logs/index.tsx:700
+#: src/pages/upstream-llm/index.tsx:453
 msgid "Provider"
 msgstr "Provider"
 
-#: src/pages/request-logs/detail-dialog.tsx:242
+#: src/pages/request-logs/detail-dialog.tsx:236
 msgid "Queue"
 msgstr "Queue"
+
+#: src/pages/upstream-llm/fields.tsx:388
+#: src/pages/upstream-llm/view-dialog.tsx:209
+#: src/pages/virtual-keys/index.tsx:395
+#: src/pages/virtual-keys/view-dialog.tsx:90
+msgid "Quota"
+msgstr "Quota"
+
+#: src/pages/upstream-llm/status-cell.tsx:112
+msgid "Quota cooldown"
+msgstr "Quota cooldown"
+
+#: src/pages/upstream-llm/status-cell.tsx:37
+msgid "Quota cooldown until {time} ({zone})"
+msgstr "Quota cooldown until {time} ({zone})"
 
 #: src/pages/router-policy/policy-label.tsx:31
 msgid "random: picks one target with probability proportional to its weight."
 msgstr "random: picks one target with probability proportional to its weight."
 
-#: src/pages/request-logs/index.tsx:556
+#: src/pages/upstream-llm/status-cell.tsx:42
+msgid "Reason"
+msgstr "Reason"
+
+#: src/pages/request-logs/index.tsx:568
 #: src/pages/router-policy/index.tsx:337
-#: src/pages/upstream-llm/index.tsx:390
-#: src/pages/virtual-keys/index.tsx:324
+#: src/pages/upstream-llm/index.tsx:416
+#: src/pages/virtual-keys/index.tsx:348
 msgid "Refresh"
 msgstr "Refresh"
 
@@ -953,6 +1146,11 @@ msgstr "Regex expression"
 #: src/pages/router-policy/quick-add.tsx:414
 msgid "Regular expression"
 msgstr "Regular expression"
+
+#: src/pages/virtual-keys/quota-fields.tsx:39
+#: src/pages/virtual-keys/view-dialog.tsx:114
+msgid "Reject"
+msgstr "Reject"
 
 #: src/pages/router-policy/policy-label.tsx:17
 msgid "reject: returns 403."
@@ -981,6 +1179,14 @@ msgstr "Remove endpoint"
 msgid "Remove filter"
 msgstr "Remove filter"
 
+#: src/pages/upstream-llm/pricing-editor.tsx:210
+msgid "Remove model pricing"
+msgstr "Remove model pricing"
+
+#: src/pages/upstream-llm/pricing-editor.tsx:107
+msgid "Remove period"
+msgstr "Remove period"
+
 #: src/pages/virtual-keys/policies-dialog.tsx:364
 msgid "Remove router policy"
 msgstr "Remove router policy"
@@ -989,20 +1195,20 @@ msgstr "Remove router policy"
 msgid "Remove selected router policies"
 msgstr "Remove selected router policies"
 
-#: src/pages/request-logs/detail-dialog.tsx:390
+#: src/pages/request-logs/detail-dialog.tsx:385
 msgid "Request"
 msgstr "Request"
 
-#: src/pages/request-logs/detail-dialog.tsx:318
+#: src/pages/request-logs/detail-dialog.tsx:313
 msgid "Request body"
 msgstr "Request body"
 
-#: src/pages/settings/settings-form.tsx:434
+#: src/pages/settings/settings-form.tsx:508
 msgid "Request data buffer"
 msgstr "Request data buffer"
 
-#: src/pages/request-logs/detail-dialog.tsx:443
-#: src/pages/request-logs/index.tsx:464
+#: src/pages/request-logs/detail-dialog.tsx:438
+#: src/pages/request-logs/index.tsx:476
 msgid "Request Endpoint"
 msgstr "Request Endpoint"
 
@@ -1016,11 +1222,11 @@ msgstr "Request failed"
 msgid "Request failed with status {status}"
 msgstr "Request failed with status {status}"
 
-#: src/pages/request-logs/detail-dialog.tsx:335
+#: src/pages/request-logs/detail-dialog.tsx:330
 msgid "Request log"
 msgstr "Request log"
 
-#: src/pages/settings/settings-form.tsx:436
+#: src/pages/settings/settings-form.tsx:510
 msgid "Request log records are buffered and written to the database once this size is reached."
 msgstr "Request log records are buffered and written to the database once this size is reached."
 
@@ -1028,28 +1234,64 @@ msgstr "Request log records are buffered and written to the database once this s
 msgid "Request Logs"
 msgstr "Request Logs"
 
-#: src/pages/request-logs/index.tsx:538
+#: src/pages/upstream-llm/fields.tsx:522
+msgid "requests"
+msgstr "requests"
+
+#: src/components/quota-fields.tsx:57
+#: src/components/quota-fields.tsx:111
+#: src/pages/upstream-llm/index.tsx:701
+#: src/pages/virtual-keys/index.tsx:610
+msgid "Reset"
+msgstr "Reset"
+
+#: src/components/quota-fields.tsx:104
+msgid "Reset day"
+msgstr "Reset day"
+
+#: src/pages/request-logs/index.tsx:550
 msgid "Reset filters"
 msgstr "Reset filters"
 
-#: src/pages/request-logs/detail-dialog.tsx:319
+#. placeholder {0}: resetTarget.name
+#: src/pages/upstream-llm/index.tsx:699
+msgid "Reset the daily and monthly usage of \"{0}\" to zero and clear its quota cooldown? This cannot be undone."
+msgstr "Reset the daily and monthly usage of \"{0}\" to zero and clear its quota cooldown? This cannot be undone."
+
+#. placeholder {0}: resetTarget.name
+#: src/pages/virtual-keys/index.tsx:608
+msgid "Reset the daily and monthly usage of \"{0}\" to zero? This cannot be undone."
+msgstr "Reset the daily and monthly usage of \"{0}\" to zero? This cannot be undone."
+
+#: src/pages/upstream-llm/index.tsx:596
+#: src/pages/upstream-llm/index.tsx:697
+#: src/pages/virtual-keys/index.tsx:507
+#: src/pages/virtual-keys/index.tsx:606
+msgid "Reset usage"
+msgstr "Reset usage"
+
+#: src/components/quota-usage.tsx:72
+msgid "Resets"
+msgstr "Resets"
+
+#: src/pages/request-logs/detail-dialog.tsx:314
 msgid "Response body"
 msgstr "Response body"
 
-#: src/pages/request-logs/detail-dialog.tsx:346
-#: src/pages/request-logs/filters.tsx:657
-#: src/pages/request-logs/index.tsx:611
+#: src/pages/request-logs/detail-dialog.tsx:341
+#: src/pages/request-logs/filters.tsx:650
+#: src/pages/request-logs/index.tsx:627
 #: src/pages/router-policy/import-schema-button.tsx:249
 #: src/pages/router-policy/index.tsx:416
-#: src/pages/settings/index.tsx:33
-#: src/pages/upstream-llm/index.tsx:464
+#: src/pages/settings/index.tsx:27
+#: src/pages/upstream-llm/index.tsx:493
 #: src/pages/virtual-keys/add-policies-dialog.tsx:166
-#: src/pages/virtual-keys/index.tsx:399
+#: src/pages/virtual-keys/index.tsx:426
 #: src/pages/virtual-keys/policies-dialog.tsx:277
 msgid "Retry"
 msgstr "Retry"
 
-#: src/pages/virtual-keys/index.tsx:467
+#: src/pages/virtual-keys/index.tsx:502
 msgid "Router policies"
 msgstr "Router policies"
 
@@ -1071,8 +1313,8 @@ msgid "Router policies removed from this virtual key"
 msgstr "Router policies removed from this virtual key"
 
 #: src/layouts/nav.ts:44
-#: src/pages/request-logs/detail-dialog.tsx:456
-#: src/pages/request-logs/index.tsx:507
+#: src/pages/request-logs/detail-dialog.tsx:451
+#: src/pages/request-logs/index.tsx:519
 msgid "Router Policy"
 msgstr "Router Policy"
 
@@ -1092,16 +1334,16 @@ msgstr "Router policy enabled"
 msgid "Router policy removed from this virtual key"
 msgstr "Router policy removed from this virtual key"
 
-#: src/pages/request-logs/detail-dialog.tsx:435
+#: src/pages/request-logs/detail-dialog.tsx:430
 msgid "Routing"
 msgstr "Routing"
 
 #: src/components/model-schema/model-schema-dialog.tsx:437
 #: src/pages/router-policy/edit-dialog.tsx:131
 #: src/pages/router-policy/option-picker-dialog.tsx:170
-#: src/pages/settings/settings-form.tsx:275
+#: src/pages/settings/settings-form.tsx:205
 #: src/pages/upstream-llm/edit-dialog.tsx:130
-#: src/pages/virtual-keys/edit-dialog.tsx:115
+#: src/pages/virtual-keys/edit-dialog.tsx:139
 msgid "Save"
 msgstr "Save"
 
@@ -1115,20 +1357,20 @@ msgid "Schema must be a JSON object."
 msgstr "Schema must be a JSON object."
 
 #: src/pages/router-policy/index.tsx:313
-#: src/pages/upstream-llm/index.tsx:360
-#: src/pages/virtual-keys/index.tsx:300
+#: src/pages/upstream-llm/index.tsx:386
+#: src/pages/virtual-keys/index.tsx:324
 #: src/pages/virtual-keys/policies-dialog.tsx:201
 msgid "search"
 msgstr "search"
 
 #: src/pages/router-policy/index.tsx:314
-#: src/pages/upstream-llm/index.tsx:361
-#: src/pages/virtual-keys/index.tsx:301
+#: src/pages/upstream-llm/index.tsx:387
+#: src/pages/virtual-keys/index.tsx:325
 #: src/pages/virtual-keys/policies-dialog.tsx:202
 msgid "Search by name"
 msgstr "Search by name"
 
-#: src/pages/request-logs/filters.tsx:315
+#: src/pages/request-logs/filters.tsx:316
 #: src/pages/router-policy/quick-add.tsx:205
 #: src/pages/router-policy/quick-add.tsx:298
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:73
@@ -1136,26 +1378,26 @@ msgstr "Search by name"
 msgid "Search models"
 msgstr "Search models"
 
-#: src/pages/request-logs/index.tsx:705
+#: src/pages/request-logs/index.tsx:723
 #: src/pages/virtual-keys/add-policies-dialog.tsx:146
 #: src/pages/virtual-keys/add-policies-dialog.tsx:147
 msgid "Search router policies"
 msgstr "Search router policies"
 
-#: src/pages/request-logs/index.tsx:680
+#: src/pages/request-logs/index.tsx:698
 #: src/pages/router-policy/import-schema-button.tsx:229
 #: src/pages/router-policy/import-schema-button.tsx:230
 msgid "Search upstream LLMs"
 msgstr "Search upstream LLMs"
 
-#: src/pages/request-logs/index.tsx:657
+#: src/pages/request-logs/index.tsx:675
 msgid "Search virtual keys"
 msgstr "Search virtual keys"
 
-#: src/pages/settings/settings-form.tsx:47
-#: src/pages/upstream-llm/fields.tsx:399
-#: src/pages/upstream-llm/fields.tsx:410
-#: src/pages/upstream-llm/fields.tsx:433
+#: src/pages/settings/settings-form.tsx:49
+#: src/pages/upstream-llm/fields.tsx:476
+#: src/pages/upstream-llm/fields.tsx:487
+#: src/pages/upstream-llm/fields.tsx:511
 msgid "seconds"
 msgstr "seconds"
 
@@ -1163,8 +1405,8 @@ msgstr "seconds"
 #. placeholder {0}: policy.name
 #. placeholder {0}: vk.name
 #: src/pages/router-policy/index.tsx:442
-#: src/pages/upstream-llm/index.tsx:488
-#: src/pages/virtual-keys/index.tsx:423
+#: src/pages/upstream-llm/index.tsx:517
+#: src/pages/virtual-keys/index.tsx:450
 #: src/pages/virtual-keys/policies-dialog.tsx:305
 msgid "Select {0}"
 msgstr "Select {0}"
@@ -1174,15 +1416,15 @@ msgstr "Select {0}"
 #: src/pages/router-policy/option-picker-dialog.tsx:109
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:88
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:99
-#: src/pages/upstream-llm/index.tsx:420
+#: src/pages/upstream-llm/index.tsx:446
 #: src/pages/virtual-keys/add-policies-dialog.tsx:176
 #: src/pages/virtual-keys/add-policies-dialog.tsx:183
-#: src/pages/virtual-keys/index.tsx:353
+#: src/pages/virtual-keys/index.tsx:377
 #: src/pages/virtual-keys/policies-dialog.tsx:239
 msgid "Select all"
 msgstr "Select all"
 
-#: src/pages/upstream-llm/fields.tsx:274
+#: src/pages/upstream-llm/fields.tsx:320
 msgid "Select endpoints"
 msgstr "Select endpoints"
 
@@ -1190,19 +1432,19 @@ msgstr "Select endpoints"
 msgid "Select models"
 msgstr "Select models"
 
-#: src/pages/request-logs/index.tsx:704
+#: src/pages/request-logs/index.tsx:722
 msgid "Select router policy"
 msgstr "Select router policy"
 
-#: src/pages/request-logs/index.tsx:679
+#: src/pages/request-logs/index.tsx:697
 msgid "Select upstream LLM"
 msgstr "Select upstream LLM"
 
-#: src/pages/request-logs/index.tsx:656
+#: src/pages/request-logs/index.tsx:674
 msgid "Select virtual key"
 msgstr "Select virtual key"
 
-#: src/pages/request-logs/detail-dialog.tsx:243
+#: src/pages/request-logs/detail-dialog.tsx:237
 msgid "Send"
 msgstr "Send"
 
@@ -1210,13 +1452,13 @@ msgstr "Send"
 msgid "Session expired, please sign in again"
 msgstr "Session expired, please sign in again"
 
-#: src/pages/request-logs/detail-dialog.tsx:407
-#: src/pages/request-logs/index.tsx:521
-#: src/pages/request-logs/index.tsx:522
+#: src/pages/request-logs/detail-dialog.tsx:402
+#: src/pages/request-logs/index.tsx:533
+#: src/pages/request-logs/index.tsx:534
 msgid "Session ID"
 msgstr "Session ID"
 
-#: src/pages/settings/settings-form.tsx:467
+#: src/pages/settings/settings-form.tsx:541
 msgid "Session TTL"
 msgstr "Session TTL"
 
@@ -1224,7 +1466,7 @@ msgstr "Session TTL"
 msgid "Setting"
 msgstr "Setting"
 
-#: src/pages/upstream-llm/fields.tsx:380
+#: src/pages/upstream-llm/fields.tsx:457
 msgid "Show API key"
 msgstr "Show API key"
 
@@ -1232,49 +1474,54 @@ msgstr "Show API key"
 msgid "Show key"
 msgstr "Show key"
 
-#: src/pages/login/login-form.tsx:117
+#: src/pages/login/login-form.tsx:112
 msgid "Show password"
 msgstr "Show password"
 
 #: src/pages/router-policy/index.tsx:393
-#: src/pages/upstream-llm/index.tsx:441
-#: src/pages/virtual-keys/index.tsx:376
+#: src/pages/upstream-llm/index.tsx:470
+#: src/pages/virtual-keys/index.tsx:403
 msgid "Sort by Created At"
 msgstr "Sort by Created At"
 
 #: src/pages/router-policy/index.tsx:376
-#: src/pages/virtual-keys/index.tsx:362
+#: src/pages/virtual-keys/index.tsx:386
 msgid "Sort by Priority"
 msgstr "Sort by Priority"
 
-#: src/pages/request-logs/index.tsx:570
+#: src/pages/request-logs/index.tsx:582
 msgid "Sort by Time"
 msgstr "Sort by Time"
 
-#: src/pages/request-logs/filters.tsx:497
+#: src/pages/request-logs/filters.tsx:498
+#: src/pages/upstream-llm/pricing-editor.tsx:118
 msgid "Start"
 msgstr "Start"
 
-#: src/pages/request-logs/index.tsx:450
-#: src/pages/request-logs/index.tsx:579
+#: src/pages/upstream-llm/pricing-editor.tsx:136
+msgid "Start and end must differ."
+msgstr "Start and end must differ."
+
+#: src/pages/request-logs/index.tsx:462
+#: src/pages/request-logs/index.tsx:591
 #: src/pages/router-policy/index.tsx:385
 #: src/pages/router-policy/view-dialog.tsx:92
-#: src/pages/upstream-llm/index.tsx:433
-#: src/pages/upstream-llm/view-dialog.tsx:139
+#: src/pages/upstream-llm/index.tsx:459
+#: src/pages/upstream-llm/view-dialog.tsx:284
 #: src/pages/virtual-keys/policies-dialog.tsx:252
 msgid "Status"
 msgstr "Status"
 
-#: src/pages/request-logs/index.tsx:476
-#: src/pages/request-logs/index.tsx:576
+#: src/pages/request-logs/index.tsx:488
+#: src/pages/request-logs/index.tsx:588
 msgid "Status Code"
 msgstr "Status Code"
 
-#: src/pages/request-logs/detail-dialog.tsx:463
+#: src/pages/request-logs/detail-dialog.tsx:458
 msgid "Stop Reason"
 msgstr "Stop Reason"
 
-#: src/pages/request-logs/detail-dialog.tsx:383
+#: src/pages/request-logs/detail-dialog.tsx:378
 msgid "Streaming"
 msgstr "Streaming"
 
@@ -1282,7 +1529,7 @@ msgstr "Streaming"
 msgid "Sync models"
 msgstr "Sync models"
 
-#: src/pages/upstream-llm/index.tsx:552
+#: src/pages/upstream-llm/index.tsx:591
 #: src/pages/upstream-llm/test-dialog.tsx:167
 msgid "Test"
 msgstr "Test"
@@ -1303,11 +1550,11 @@ msgstr "The page you're looking for doesn't exist."
 msgid "The provider returned no model entries."
 msgstr "The provider returned no model entries."
 
-#: src/pages/settings/settings-form.tsx:379
+#: src/pages/settings/settings-form.tsx:453
 msgid "This clears every cached value, including login tokens. All users, including you, will be signed out immediately."
 msgstr "This clears every cached value, including login tokens. All users, including you, will be signed out immediately."
 
-#: src/pages/request-logs/filters.tsx:441
+#: src/pages/request-logs/filters.tsx:442
 msgid "This month"
 msgstr "This month"
 
@@ -1325,36 +1572,41 @@ msgstr "This virtual key will no longer be authorized to use \"{0}\"."
 msgid "This virtual key will no longer be authorized to use {0} router policies."
 msgstr "This virtual key will no longer be authorized to use {0} router policies."
 
-#: src/pages/request-logs/filters.tsx:440
+#: src/pages/request-logs/filters.tsx:441
 msgid "This week"
 msgstr "This week"
 
-#: src/pages/request-logs/index.tsx:569
+#: src/pages/request-logs/index.tsx:581
+#: src/pages/upstream-llm/pricing-editor.tsx:113
 msgid "Time"
 msgstr "Time"
 
-#: src/pages/request-logs/filters.tsx:450
-#: src/pages/request-logs/filters.tsx:471
+#: src/pages/upstream-llm/pricing-editor.tsx:246
+msgid "Time periods"
+msgstr "Time periods"
+
+#: src/pages/request-logs/filters.tsx:451
+#: src/pages/request-logs/filters.tsx:472
 msgid "Time range"
 msgstr "Time range"
 
-#: src/pages/upstream-llm/fields.tsx:423
+#: src/pages/upstream-llm/fields.tsx:501
 msgid "times"
 msgstr "times"
 
-#: src/pages/request-logs/detail-dialog.tsx:431
+#: src/pages/request-logs/detail-dialog.tsx:426
 msgid "Timing"
 msgstr "Timing"
 
-#: src/pages/request-logs/filters.tsx:439
+#: src/pages/request-logs/filters.tsx:440
 msgid "Today"
 msgstr "Today"
 
-#: src/pages/request-logs/index.tsx:594
+#: src/pages/request-logs/index.tsx:606
 msgid "Tokens"
 msgstr "Tokens"
 
-#: src/pages/request-logs/detail-dialog.tsx:229
+#: src/pages/request-logs/detail-dialog.tsx:223
 msgid "Total"
 msgstr "Total"
 
@@ -1363,13 +1615,13 @@ msgstr "Total"
 msgid "Total {0}"
 msgstr "Total {0}"
 
-#: src/pages/upstream-llm/fields.tsx:407
+#: src/pages/upstream-llm/fields.tsx:484
 msgid "Total time limit for one request to the upstream."
 msgstr "Total time limit for one request to the upstream."
 
-#: src/pages/upstream-llm/fields.tsx:404
-#: src/pages/upstream-llm/fields.tsx:405
-#: src/pages/upstream-llm/view-dialog.tsx:123
+#: src/pages/upstream-llm/fields.tsx:481
+#: src/pages/upstream-llm/fields.tsx:482
+#: src/pages/upstream-llm/view-dialog.tsx:263
 msgid "Total timeout"
 msgstr "Total timeout"
 
@@ -1383,7 +1635,7 @@ msgstr "Trigger condition"
 msgid "Triggered when the value is true."
 msgstr "Triggered when the value is true."
 
-#: src/pages/request-logs/detail-dialog.tsx:244
+#: src/pages/request-logs/detail-dialog.tsx:238
 msgid "TTFT"
 msgstr "TTFT"
 
@@ -1391,48 +1643,56 @@ msgstr "TTFT"
 msgid "Unexpected server response"
 msgstr "Unexpected server response"
 
-#: src/pages/settings/settings-form.tsx:255
+#: src/pages/settings/settings-form.tsx:306
 msgid "Unit"
 msgstr "Unit"
+
+#: src/pages/settings/settings-form.tsx:340
+msgid "Unit label for prices and quotas; existing amounts are not converted."
+msgstr "Unit label for prices and quotas; existing amounts are not converted."
 
 #: src/components/status-cell.tsx:22
 msgid "Unknown"
 msgstr "Unknown"
 
+#: src/pages/upstream-llm/view-dialog.tsx:278
+msgid "Unlimited"
+msgstr "Unlimited"
+
 #: src/pages/router-policy/view-dialog.tsx:103
-#: src/pages/upstream-llm/view-dialog.tsx:154
-#: src/pages/virtual-keys/view-dialog.tsx:90
+#: src/pages/upstream-llm/view-dialog.tsx:301
+#: src/pages/virtual-keys/view-dialog.tsx:123
 msgid "Updated At"
 msgstr "Updated At"
 
-#: src/pages/upstream-llm/fields.tsx:431
+#: src/pages/upstream-llm/fields.tsx:509
 msgid "Upper bound of the exponential cooldown."
 msgstr "Upper bound of the exponential cooldown."
 
-#: src/pages/request-logs/detail-dialog.tsx:446
-#: src/pages/request-logs/index.tsx:470
+#: src/pages/request-logs/detail-dialog.tsx:441
+#: src/pages/request-logs/index.tsx:482
 msgid "Upstream Endpoint"
 msgstr "Upstream Endpoint"
 
-#: src/pages/upstream-llm/status-cell.tsx:50
+#: src/pages/upstream-llm/status-cell.tsx:83
 msgid "Upstream health"
 msgstr "Upstream health"
 
 #: src/layouts/nav.ts:39
-#: src/pages/request-logs/detail-dialog.tsx:449
-#: src/pages/request-logs/index.tsx:501
+#: src/pages/request-logs/detail-dialog.tsx:444
+#: src/pages/request-logs/index.tsx:513
 msgid "Upstream LLM"
 msgstr "Upstream LLM"
 
-#: src/pages/upstream-llm/view-dialog.tsx:72
+#: src/pages/upstream-llm/view-dialog.tsx:196
 msgid "Upstream LLM details"
 msgstr "Upstream LLM details"
 
-#: src/pages/upstream-llm/index.tsx:249
+#: src/pages/upstream-llm/index.tsx:258
 msgid "Upstream LLM disabled"
 msgstr "Upstream LLM disabled"
 
-#: src/pages/upstream-llm/index.tsx:248
+#: src/pages/upstream-llm/index.tsx:257
 msgid "Upstream LLM enabled"
 msgstr "Upstream LLM enabled"
 
@@ -1440,7 +1700,7 @@ msgstr "Upstream LLM enabled"
 msgid "Upstream LLMs deleted"
 msgstr "Upstream LLMs deleted"
 
-#: src/pages/request-logs/detail-dialog.tsx:440
+#: src/pages/request-logs/detail-dialog.tsx:435
 msgid "Upstream Model"
 msgstr "Upstream Model"
 
@@ -1448,15 +1708,21 @@ msgstr "Upstream Model"
 msgid "upstream: a single target matches exactly; multiple targets are tried in order and fall back on failure."
 msgstr "upstream: a single target matches exactly; multiple targets are tried in order and fall back on failure."
 
-#: src/pages/request-logs/detail-dialog.tsx:469
+#: src/pages/request-logs/detail-dialog.tsx:464
+#: src/pages/upstream-llm/index.tsx:462
 msgid "Usage"
 msgstr "Usage"
 
-#: src/pages/request-logs/detail-dialog.tsx:425
+#: src/pages/upstream-llm/index.tsx:270
+#: src/pages/virtual-keys/index.tsx:232
+msgid "Usage reset"
+msgstr "Usage reset"
+
+#: src/pages/request-logs/detail-dialog.tsx:420
 msgid "User Agent"
 msgstr "User Agent"
 
-#: src/pages/login/login-form.tsx:86
+#: src/pages/login/login-form.tsx:85
 msgid "Username"
 msgstr "Username"
 
@@ -1469,26 +1735,26 @@ msgid "Value"
 msgstr "Value"
 
 #: src/pages/router-policy/index.tsx:480
-#: src/pages/upstream-llm/index.tsx:532
-#: src/pages/virtual-keys/index.tsx:457
+#: src/pages/upstream-llm/index.tsx:571
+#: src/pages/virtual-keys/index.tsx:492
 msgid "View"
 msgstr "View"
 
 #: src/layouts/nav.ts:34
-#: src/pages/request-logs/detail-dialog.tsx:400
-#: src/pages/request-logs/index.tsx:495
+#: src/pages/request-logs/detail-dialog.tsx:395
+#: src/pages/request-logs/index.tsx:507
 msgid "Virtual Key"
 msgstr "Virtual Key"
 
-#: src/pages/virtual-keys/view-dialog.tsx:61
+#: src/pages/virtual-keys/view-dialog.tsx:64
 msgid "Virtual key details"
 msgstr "Virtual key details"
 
-#: src/pages/virtual-keys/index.tsx:213
+#: src/pages/virtual-keys/index.tsx:220
 msgid "Virtual key disabled"
 msgstr "Virtual key disabled"
 
-#: src/pages/virtual-keys/index.tsx:212
+#: src/pages/virtual-keys/index.tsx:219
 msgid "Virtual key enabled"
 msgstr "Virtual key enabled"
 

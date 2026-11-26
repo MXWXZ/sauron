@@ -43,6 +43,34 @@ export function formatDateTimeSeconds(locale: string, value: string) {
   ).format(new Date(value))
 }
 
+/**
+ * Browser timezone of the current user, e.g. "Asia/Shanghai"; detected once.
+ * The Intl formatters above render in it (the runtime zone), and this label
+ * tells the reader which zone that is.
+ */
+let userTimeZone: string | undefined
+export function getUserTimeZone() {
+  userTimeZone ??= Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+  return userTimeZone
+}
+
+/** Current UTC offset of the browser, in minutes (east of UTC positive). */
+export function getUserUtcOffsetMinutes() {
+  return -new Date().getTimezoneOffset()
+}
+
+/** Current browser UTC offset label, e.g. "UTC+8" or "UTC+5:30". */
+export function getUserUtcOffsetLabel() {
+  const offset = getUserUtcOffsetMinutes()
+  const sign = offset >= 0 ? "+" : "-"
+  const absolute = Math.abs(offset)
+  const hours = Math.floor(absolute / 60)
+  const minutes = absolute % 60
+  return `UTC${sign}${hours}${
+    minutes > 0 ? `:${String(minutes).padStart(2, "0")}` : ""
+  }`
+}
+
 // Largest first: the first unit that fits the distance renders the value.
 const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["year", 31_536_000],

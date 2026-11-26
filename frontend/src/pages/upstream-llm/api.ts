@@ -2,6 +2,7 @@ import { queryOptions } from "@tanstack/react-query"
 
 import type { ModelSchemas } from "@/components/model-schema/types.ts"
 import { ApiError, apiRequest } from "@/lib/api"
+import type { BaseQuota, QuotaUsage } from "@/lib/quota.ts"
 
 /** Gateway endpoints accepted by the backend, as stable wire ids. */
 export const ENDPOINTS = [
@@ -36,6 +37,41 @@ export const ENDPOINT_LABELS: Record<UpstreamLlmEndpoint, string> = {
   "anthropic.messages": "messages",
 }
 
+/** Weekday ids accepted by pricing periods, in week order. */
+export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const
+
+export type DayId = (typeof DAYS)[number]
+
+/**
+ * One peak/off-peak price period. Periods are matched in array order and the
+ * first hit wins; an empty/absent `days` means every day. `start > end` spans
+ * midnight (days refer to the start day); `end` may be `24:00`.
+ */
+export type PricingPeriod = {
+  days?: DayId[] | null
+  start: string
+  end: string
+  input?: string | null
+  output?: string | null
+  cached_input?: string | null
+}
+
+/** Price of one upstream model, per 1M tokens. */
+export type ModelPricing = {
+  input: string
+  output: string
+  cached_input?: string | null
+  periods?: PricingPeriod[] | null
+}
+
+/** Per-model pricing configuration; an absent/empty map means no pricing. */
+export type UpstreamPricing = {
+  models?: Record<string, ModelPricing> | null
+}
+
+/** Upstream quota configuration (daily/monthly limits, amounts in currency). */
+export type UpstreamQuota = BaseQuota
+
 /** One upstream LLM list row; detail-only fields are fetched by id. */
 export type UpstreamLlmListItem = {
   id: string
@@ -48,6 +84,14 @@ export type UpstreamLlmListItem = {
   max_retry: number
   /** Maximum exponential cooldown, in seconds. */
   max_cooldown: number
+  /** Maximum concurrent requests; 0 means unlimited. */
+  max_concurrency: number
+  quota: UpstreamQuota | null
+  quota_usage: QuotaUsage
+  /** Quota cooldown deadline, RFC3339 UTC; separate from `cooldown_until`. */
+  limit_cooldown_until: string | null
+  /** Reason of the quota cooldown; currently "quota". */
+  limit_reason: string | null
   enable: boolean
   /** Error of the most recent upstream test; `null` when it succeeded. */
   last_error: string | null
@@ -76,6 +120,15 @@ export type UpstreamLlmData = {
   max_retry: number
   /** Maximum exponential cooldown, in seconds. */
   max_cooldown: number
+  /** Maximum concurrent requests; 0 means unlimited. */
+  max_concurrency: number
+  pricing: UpstreamPricing | null
+  quota: UpstreamQuota | null
+  quota_usage: QuotaUsage
+  /** Quota cooldown deadline, RFC3339 UTC; separate from `cooldown_until`. */
+  limit_cooldown_until: string | null
+  /** Reason of the quota cooldown; currently "quota". */
+  limit_reason: string | null
   enable: boolean
   /** Error of the most recent upstream test; `null` when it succeeded. */
   last_error: string | null
@@ -111,6 +164,12 @@ export type UpstreamLlmCreateInput = {
   max_retry: number
   /** Maximum exponential cooldown, in seconds. */
   max_cooldown: number
+  /** Maximum concurrent requests; 0 means unlimited. */
+  max_concurrency?: number
+  /** Per-model pricing; omitted or `{}` means no pricing. */
+  pricing?: UpstreamPricing
+  /** Daily/monthly quota; omitted or `{}` means no quota. */
+  quota?: UpstreamQuota
 }
 
 /** Update payload; omitted fields keep their current value. */
@@ -124,6 +183,11 @@ export type UpstreamLlmUpdateInput = {
   timeout?: number
   max_retry?: number
   max_cooldown?: number
+  max_concurrency?: number
+  /** `{}` clears the pricing. */
+  pricing?: UpstreamPricing
+  /** `{}` clears the quota. */
+  quota?: UpstreamQuota
   enable?: boolean
 }
 
@@ -145,6 +209,11 @@ export function toUpstreamLlmListItem(
     last_error: llm.last_error,
     max_retry: llm.max_retry,
     max_cooldown: llm.max_cooldown,
+    max_concurrency: llm.max_concurrency,
+    quota: llm.quota,
+    quota_usage: llm.quota_usage,
+    limit_cooldown_until: llm.limit_cooldown_until,
+    limit_reason: llm.limit_reason,
     failure_count: llm.failure_count,
     cooldown_until: llm.cooldown_until,
     created_at: llm.created_at,
@@ -240,6 +309,13 @@ export function updateUpstreamLlm(id: string, values: UpstreamLlmUpdateInput) {
   return apiRequest<UpstreamLlmData>(`/upstream-llms/${id}`, {
     method: "PATCH",
     json: values,
+  })
+}
+
+/** Reset the current daily/monthly usage to zero; returns the updated item. */
+export function resetUpstreamLlmUsage(id: string) {
+  return apiRequest<UpstreamLlmData>(`/upstream-llms/${id}/reset-usage`, {
+    method: "POST",
   })
 }
 

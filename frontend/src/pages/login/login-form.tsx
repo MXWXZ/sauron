@@ -4,7 +4,6 @@ import { useMutation } from "@tanstack/react-query"
 import { EyeIcon, EyeOffIcon } from "lucide-react"
 import { useNavigate } from "react-router"
 
-import { FormRow } from "@/components/form-row.tsx"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -13,7 +12,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { FieldGroup } from "@/components/ui/field"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
   InputGroup,
@@ -81,12 +80,10 @@ export function LoginForm({ className }: { className?: string }) {
             }}
           >
             <FieldGroup>
-              <FormRow
-                htmlFor="username"
-                label={<Trans>Username</Trans>}
-                required
-                compact
-              >
+              <Field>
+                <FieldLabel htmlFor="username" required>
+                  <Trans>Username</Trans>
+                </FieldLabel>
                 <Input
                   id="username"
                   name="username"
@@ -95,13 +92,11 @@ export function LoginForm({ className }: { className?: string }) {
                   maxLength={32}
                   required
                 />
-              </FormRow>
-              <FormRow
-                htmlFor="password"
-                label={<Trans>Password</Trans>}
-                required
-                compact
-              >
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="password" required>
+                  <Trans>Password</Trans>
+                </FieldLabel>
                 <InputGroup>
                   <InputGroupInput
                     id="password"
@@ -122,7 +117,7 @@ export function LoginForm({ className }: { className?: string }) {
                     </InputGroupButton>
                   </InputGroupAddon>
                 </InputGroup>
-              </FormRow>
+              </Field>
               <Button
                 type="submit"
                 className="w-full"

@@ -2,7 +2,9 @@ use actix_cloud_extra::{HyUuid, api::Condition, macros::default_repo};
 use anyhow::Result;
 use sea_orm::{ActiveValue::Set, DbErr, QuerySelect, QueryTrait, prelude::*};
 
-use crate::core::entity::{router_policies, virtual_key_router_policies, virtual_keys};
+use crate::core::entity::{
+    billing::VirtualKeyQuota, router_policies, virtual_key_router_policies, virtual_keys,
+};
 
 pub(super) struct VirtualKeyRepo;
 
@@ -39,6 +41,7 @@ impl VirtualKeyRepo {
         name: &str,
         key: &str,
         priority: i32,
+        quota: VirtualKeyQuota,
     ) -> Result<virtual_keys::Model, DbErr>
     where
         C: ConnectionTrait,
@@ -47,6 +50,7 @@ impl VirtualKeyRepo {
             name: Set(name.to_owned()),
             key: Set(key.to_owned()),
             priority: Set(priority),
+            quota: Set(quota),
             enable: Set(true),
             ..Default::default()
         }
@@ -63,6 +67,7 @@ impl VirtualKeyRepo {
         name: Option<&str>,
         priority: Option<i32>,
         enable: Option<bool>,
+        quota: Option<VirtualKeyQuota>,
     ) -> Result<virtual_keys::Model, DbErr>
     where
         C: ConnectionTrait,
@@ -79,6 +84,9 @@ impl VirtualKeyRepo {
         }
         if let Some(enable) = enable {
             vkey.enable = Set(enable);
+        }
+        if let Some(quota) = quota {
+            vkey.quota = Set(quota);
         }
         vkey.update(db).await
     }

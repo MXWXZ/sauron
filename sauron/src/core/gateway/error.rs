@@ -30,6 +30,8 @@ pub(super) enum GatewayError {
     ModelNotFound(String),
     /// The caller may not use the requested model.
     ModelForbidden(String),
+    /// A quota or spending limit rejected the request.
+    RateLimited(String),
     /// The upstream request failed, with a human-readable detail.
     Upstream(String),
 }
@@ -40,6 +42,7 @@ impl fmt::Display for GatewayError {
             Self::InvalidRequest(message) => f.write_str(message),
             Self::ModelNotFound(model) => write!(f, "model not found: {model}"),
             Self::ModelForbidden(model) => write!(f, "model forbidden: {model}"),
+            Self::RateLimited(message) => write!(f, "rate limited: {message}"),
             Self::Upstream(message) => write!(f, "upstream error: {message}"),
         }
     }
@@ -71,6 +74,7 @@ fn gateway_status(error: &GatewayError) -> StatusCode {
         GatewayError::InvalidRequest(_) => StatusCode::BAD_REQUEST,
         GatewayError::ModelNotFound(_) => StatusCode::NOT_FOUND,
         GatewayError::ModelForbidden(_) => StatusCode::FORBIDDEN,
+        GatewayError::RateLimited(_) => StatusCode::TOO_MANY_REQUESTS,
         GatewayError::Upstream(_) => StatusCode::BAD_GATEWAY,
     }
 }
@@ -139,6 +143,7 @@ fn anthropic_message(error: &GatewayError) -> String {
         GatewayError::InvalidRequest(message) => message.clone(),
         GatewayError::ModelNotFound(model) => format!("model: {model}"),
         GatewayError::ModelForbidden(model) => format!("model: {model}: permission denied"),
+        GatewayError::RateLimited(message) => message.clone(),
         GatewayError::Upstream(message) => message.clone(),
     }
 }
@@ -149,6 +154,7 @@ fn anthropic_kind(error: &GatewayError) -> &'static str {
         GatewayError::InvalidRequest(_) => "invalid_request_error",
         GatewayError::ModelNotFound(_) => "not_found_error",
         GatewayError::ModelForbidden(_) => "permission_error",
+        GatewayError::RateLimited(_) => "rate_limit_error",
         GatewayError::Upstream(_) => "api_error",
     }
 }
@@ -216,6 +222,7 @@ fn openai_kind(error: &GatewayError) -> (&'static str, Option<&'static str>) {
         GatewayError::InvalidRequest(_) => ("invalid_request_error", None),
         GatewayError::ModelNotFound(_) => ("invalid_request_error", Some("model_not_found")),
         GatewayError::ModelForbidden(_) => ("permission_error", None),
+        GatewayError::RateLimited(_) => ("rate_limit_error", Some("rate_limit_exceeded")),
         GatewayError::Upstream(_) => ("api_error", None),
     }
 }
@@ -281,6 +288,10 @@ mod tests {
         assert_eq!(
             protocol.status(&GatewayError::ModelForbidden("claude-x".to_owned())),
             StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            protocol.status(&GatewayError::RateLimited("quota".to_owned())),
+            StatusCode::TOO_MANY_REQUESTS
         );
         assert_eq!(
             protocol.status(&GatewayError::Upstream("timed out".to_owned())),

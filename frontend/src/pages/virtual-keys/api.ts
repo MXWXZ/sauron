@@ -1,8 +1,19 @@
 import { apiRequest } from "@/lib/api"
+import type { BaseQuota, QuotaUsage } from "@/lib/quota.ts"
 import type {
   RouterPolicyListItem,
   RouterPolicyPageData,
 } from "../router-policy/api.ts"
+
+/** What happens to requests over the configured quota. */
+export type QuotaOverLimit = "reject" | "degrade"
+
+/** Virtual-key quota: shared limits plus the over-limit behavior. */
+export type VirtualKeyQuota = BaseQuota & {
+  over_limit?: QuotaOverLimit | null
+  /** Priority applied when `over_limit` is "degrade". */
+  degraded_priority?: number | null
+}
 
 /** One virtual key as returned by the backend (snake_case, no renames). */
 export type VirtualKeyData = {
@@ -11,6 +22,8 @@ export type VirtualKeyData = {
   key: string
   priority: number
   enable: boolean
+  quota: VirtualKeyQuota | null
+  quota_usage: QuotaUsage
   created_at: string
   updated_at: string
 }
@@ -26,6 +39,8 @@ export type VirtualKeyCreateInput = {
   name: string
   priority: number
   key?: string
+  /** `{}` or omitted means no quota. */
+  quota?: VirtualKeyQuota
 }
 
 /** Update payload; omitted fields keep their current value. */
@@ -33,6 +48,8 @@ export type VirtualKeyUpdateInput = {
   name?: string
   priority?: number
   enable?: boolean
+  /** `{}` clears the quota. */
+  quota?: VirtualKeyQuota
 }
 
 /** Backend bound: maximum length of a name or key, in characters. */
@@ -106,6 +123,13 @@ export function updateVirtualKey(id: string, values: VirtualKeyUpdateInput) {
   return apiRequest<VirtualKeyData>(`/virtual-keys/${id}`, {
     method: "PATCH",
     json: values,
+  })
+}
+
+/** Reset the current daily/monthly usage to zero; returns the updated item. */
+export function resetVirtualKeyUsage(id: string) {
+  return apiRequest<VirtualKeyData>(`/virtual-keys/${id}/reset-usage`, {
+    method: "POST",
   })
 }
 

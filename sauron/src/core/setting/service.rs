@@ -10,9 +10,9 @@ use sea_orm::{DatabaseTransaction, TransactionTrait, prelude::*};
 
 use crate::core::setting::{
     ADMIN_PASSWORD_KEY, ADMIN_USERNAME_KEY, ADMIN_USERNAME_MAX_LEN, AUTH_TOKEN_TTL, AuthSettings,
-    CACHE_MAX_CEL_ITEMS, CACHE_MAX_REQUEST_BODY_BUFFER, CacheSettings, DEFAULTS, REQUEST_LOG_DATA,
-    REQUEST_SESSION_TTL, RequestSettings, SettingDef, SettingMeta, SettingValue, SettingsRespData,
-    repo::SettingRepo,
+    BILLING_CURRENCY, BillingSettings, CACHE_MAX_CEL_ITEMS, CACHE_MAX_REQUEST_BODY_BUFFER,
+    CacheSettings, DEFAULT_BILLING_CURRENCY, DEFAULTS, REQUEST_LOG_DATA, REQUEST_SESSION_TTL,
+    RequestSettings, SettingDef, SettingMeta, SettingValue, SettingsRespData, repo::SettingRepo,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -122,6 +122,7 @@ where
     /// Read every setting returned by the settings endpoints in one query.
     pub async fn get_values(&self) -> Result<SettingsRespData, SettingServiceError> {
         let settings = self.read_settings().await?;
+        let currency = Self::parse_map::<String>(&settings, BILLING_CURRENCY.key)?;
         Ok(SettingsRespData {
             auth: AuthSettings {
                 token_ttl: Self::parse_map::<Duration>(&settings, AUTH_TOKEN_TTL.key)?.as_secs(),
@@ -137,6 +138,14 @@ where
                 log_data: Self::parse_map(&settings, REQUEST_LOG_DATA.key)?,
                 session_ttl: Self::parse_map::<Duration>(&settings, REQUEST_SESSION_TTL.key)?
                     .as_secs(),
+            },
+            billing: BillingSettings {
+                // An empty stored value means the default currency.
+                currency: if currency.is_empty() {
+                    DEFAULT_BILLING_CURRENCY.to_owned()
+                } else {
+                    currency
+                },
             },
         })
     }

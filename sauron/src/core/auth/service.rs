@@ -72,6 +72,8 @@ where
             vkid: None,
             level: UserLevel::Admin,
             vkname: None,
+            priority: 0,
+            quota: Default::default(),
         };
         AuthRepo::set_token(&self.memorydb, &token, &cache, &ttl).await?;
         Ok(SigninRespData { token, expired_at })
@@ -114,6 +116,8 @@ where
             vkid: Some(vkey.id),
             level: UserLevel::User,
             vkname: Some(vkey.name),
+            priority: vkey.priority,
+            quota: vkey.quota,
         };
         if let Some(generation) = generation
             && let Err(err) =

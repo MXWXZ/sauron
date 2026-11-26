@@ -3,17 +3,11 @@ import { useQuery } from "@tanstack/react-query"
 
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { getSettings, settingsQueryKey } from "./api.ts"
+import { settingsQuery } from "./api.ts"
 import { SettingsForm } from "./settings-form.tsx"
 
 export function SettingsPage() {
-  const query = useQuery({
-    queryKey: settingsQueryKey,
-    queryFn: async () => (await getSettings()).data,
-    // The form seeds its state once, so a background refetch could not
-    // reach the input; skip focus refetches.
-    refetchOnWindowFocus: false,
-  })
+  const query = useQuery(settingsQuery())
 
   if (query.isPending) {
     return (
