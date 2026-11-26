@@ -11,6 +11,14 @@ response:
     invalid_endpoints: "上游 LLM 端点配置无效"
     invalid_base: "上游 LLM Base URL 无效"
     model_not_declared: "该上游 LLM 未声明此模型"
+    schema_failed: "获取上游 LLM 模型失败"
+  upstream_mcp:
+    name_exists: "上游 MCP 名称已存在"
+    invalid_url: "上游 MCP URL 无效"
+    invalid_headers: "上游 MCP Headers 无效"
+    invalid_tools: "上游 MCP Tool 配置无效"
+    schema_failed: "获取上游 MCP Tool 失败"
+    test_failed: "上游 MCP 测试失败"
   router_policy:
     name_exists: "路由策略名称已存在"
     priority_exists: "路由策略优先级已存在"

@@ -227,8 +227,18 @@ pub struct RequestLogListQuery {
     pub session_id: Option<String>,
     /// Case-insensitive substring match on the client IP.
     pub client_ip: Option<String>,
-    /// `created_at` (ascending) or `-created_at` (descending, default).
+    /// `created_at` or `total_ms`, with an optional `-` prefix; default
+    /// `-created_at`.
     pub sort: Option<String>,
+}
+
+/// Root request log list ordering parsed from [`RequestLogListQuery::sort`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RequestLogSort {
+    CreatedAtAsc,
+    CreatedAtDesc,
+    TotalMsAsc,
+    TotalMsDesc,
 }
 
 impl RequestLogListQuery {
@@ -243,12 +253,15 @@ impl RequestLogListQuery {
         self
     }
 
-    /// Whether the root list is ordered oldest first.
-    pub fn ascending(&self) -> bool {
-        matches!(
-            self.sort.as_deref(),
-            Some("created_at") | Some("+created_at")
-        )
+    /// Root list ordering; unknown values fall back to `created_at`
+    /// descending.
+    pub(crate) fn sort(&self) -> RequestLogSort {
+        match self.sort.as_deref() {
+            Some("created_at") | Some("+created_at") => RequestLogSort::CreatedAtAsc,
+            Some("total_ms") | Some("+total_ms") => RequestLogSort::TotalMsAsc,
+            Some("-total_ms") => RequestLogSort::TotalMsDesc,
+            _ => RequestLogSort::CreatedAtDesc,
+        }
     }
 
     /// Whether cached (in-flight) root `log` matches every filter.
@@ -567,16 +580,19 @@ mod tests {
     }
 
     #[test]
-    fn parses_created_at_sort_only() {
+    fn parses_sort_options() {
         let sort = |value: &str| RequestLogListQuery {
             sort: Some(value.into()),
             ..Default::default()
         };
-        assert!(sort("created_at").ascending());
-        assert!(sort("+created_at").ascending());
-        assert!(!sort("-created_at").ascending());
-        assert!(!sort("total_ms").ascending());
-        assert!(!query().ascending());
+        assert_eq!(sort("created_at").sort(), RequestLogSort::CreatedAtAsc);
+        assert_eq!(sort("+created_at").sort(), RequestLogSort::CreatedAtAsc);
+        assert_eq!(sort("-created_at").sort(), RequestLogSort::CreatedAtDesc);
+        assert_eq!(sort("total_ms").sort(), RequestLogSort::TotalMsAsc);
+        assert_eq!(sort("+total_ms").sort(), RequestLogSort::TotalMsAsc);
+        assert_eq!(sort("-total_ms").sort(), RequestLogSort::TotalMsDesc);
+        assert_eq!(sort("bogus").sort(), RequestLogSort::CreatedAtDesc);
+        assert_eq!(query().sort(), RequestLogSort::CreatedAtDesc);
     }
 
     #[test]
@@ -609,6 +625,6 @@ mod tests {
         assert!(query.virtual_key_id.is_some());
         assert_eq!(query.session_id.as_deref(), Some("sid"));
         assert_eq!(query.client_ip.as_deref(), Some("1.2.3.4"));
-        assert!(query.ascending());
+        assert_eq!(query.sort(), RequestLogSort::CreatedAtAsc);
     }
 }

@@ -25,6 +25,27 @@ UpstreamLlmInvalidBase:
 UpstreamLlmModelNotDeclared:
   code: 3005
   message: "response.upstream_llm.model_not_declared"
+UpstreamLlmSchemaFailed:
+  code: 3006
+  message: "response.upstream_llm.schema_failed"
+UpstreamMcpNameExists:
+  code: 3101
+  message: "response.upstream_mcp.name_exists"
+UpstreamMcpInvalidUrl:
+  code: 3102
+  message: "response.upstream_mcp.invalid_url"
+UpstreamMcpInvalidHeaders:
+  code: 3103
+  message: "response.upstream_mcp.invalid_headers"
+UpstreamMcpInvalidTools:
+  code: 3104
+  message: "response.upstream_mcp.invalid_tools"
+UpstreamMcpSchemaFailed:
+  code: 3105
+  message: "response.upstream_mcp.schema_failed"
+UpstreamMcpTestFailed:
+  code: 3106
+  message: "response.upstream_mcp.test_failed"
 RouterPolicyNameExists:
   code: 4001
   message: "response.router_policy.name_exists"

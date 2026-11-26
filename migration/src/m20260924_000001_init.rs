@@ -74,6 +74,43 @@ enum UpstreamLlms {
 }
 
 #[derive(DeriveIden)]
+enum UpstreamMcps {
+    Table,
+    ID,
+    Name,
+    Url,
+    Headers,
+    Tools,
+    IdleTimeout,
+    Timeout,
+    Enable,
+    LastError,
+    CreatedAt,
+    UpdatedAt,
+}
+
+#[derive(DeriveIden)]
+enum McpLogs {
+    Table,
+    ID,
+    UpstreamMcpId,
+    UpstreamMcpName,
+    VirtualKeyId,
+    VirtualKeyName,
+    SessionId,
+    ToolName,
+    HttpCode,
+    JsonrpcCode,
+    ToolIsError,
+    Error,
+    DurationMs,
+    ClientIp,
+    UserAgent,
+    CreatedAt,
+    UpdatedAt,
+}
+
+#[derive(DeriveIden)]
 enum RouterPolicies {
     Table,
     ID,
@@ -260,6 +297,99 @@ impl MigrationTrait for Migration {
                         "ck_upstream_llms_quota_object",
                         Expr::cust("jsonb_typeof(quota) = 'object'"),
                     ))
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_table(
+                Table::create()
+                    .table(UpstreamMcps::Table)
+                    .if_not_exists()
+                    .col(pk_uuid(UpstreamMcps::ID))
+                    .col(string_len_uniq(UpstreamMcps::Name, 256))
+                    .col(string_len(UpstreamMcps::Url, 2048))
+                    .col(json_binary(UpstreamMcps::Headers).default(Expr::cust("'{}'::jsonb")))
+                    .col(json_binary(UpstreamMcps::Tools).default(Expr::cust("'{}'::jsonb")))
+                    .col(integer(UpstreamMcps::IdleTimeout))
+                    .col(integer(UpstreamMcps::Timeout))
+                    .col(boolean(UpstreamMcps::Enable).default(true))
+                    .col(string_null(UpstreamMcps::LastError).default("Unknown"))
+                    .col(timestamp_with_time_zone(UpstreamMcps::CreatedAt))
+                    .col(timestamp_with_time_zone(UpstreamMcps::UpdatedAt))
+                    .check(Check::named(
+                        "ck_upstream_mcps_headers_object",
+                        Expr::cust("jsonb_typeof(headers) = 'object'"),
+                    ))
+                    .check(Check::named(
+                        "ck_upstream_mcps_tools_object",
+                        Expr::cust("jsonb_typeof(tools) = 'object'"),
+                    ))
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_table(
+                Table::create()
+                    .table(McpLogs::Table)
+                    .if_not_exists()
+                    .col(pk_uuid(McpLogs::ID))
+                    .col(uuid(McpLogs::UpstreamMcpId))
+                    .col(string_len(McpLogs::UpstreamMcpName, 256))
+                    .col(uuid(McpLogs::VirtualKeyId))
+                    .col(string_len(McpLogs::VirtualKeyName, 256))
+                    .col(string_len_null(McpLogs::SessionId, 256))
+                    .col(string_len(McpLogs::ToolName, 256))
+                    .col(integer_null(McpLogs::HttpCode))
+                    .col(integer_null(McpLogs::JsonrpcCode))
+                    .col(boolean_null(McpLogs::ToolIsError))
+                    .col(text_null(McpLogs::Error))
+                    .col(integer_null(McpLogs::DurationMs))
+                    .col(string_len_null(McpLogs::ClientIp, 64))
+                    .col(string_len_null(McpLogs::UserAgent, 512))
+                    .col(timestamp_with_time_zone(McpLogs::CreatedAt))
+                    .col(timestamp_with_time_zone(McpLogs::UpdatedAt))
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_index(
+                Index::create()
+                    .name("idx_mcp_logs_created_at")
+                    .table(McpLogs::Table)
+                    .col(McpLogs::CreatedAt)
+                    .if_not_exists()
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_index(
+                Index::create()
+                    .name("idx_mcp_logs_upstream_created_at")
+                    .table(McpLogs::Table)
+                    .col(McpLogs::UpstreamMcpId)
+                    .col(McpLogs::CreatedAt)
+                    .if_not_exists()
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_index(
+                Index::create()
+                    .name("idx_mcp_logs_virtual_key_created_at")
+                    .table(McpLogs::Table)
+                    .col(McpLogs::VirtualKeyId)
+                    .col(McpLogs::CreatedAt)
+                    .if_not_exists()
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_index(
+                Index::create()
+                    .name("idx_mcp_logs_tool_name")
+                    .table(McpLogs::Table)
+                    .col(McpLogs::ToolName)
+                    .if_not_exists()
                     .to_owned(),
             )
             .await?;
@@ -628,6 +758,12 @@ impl MigrationTrait for Migration {
     }
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .drop_table(Table::drop().table(McpLogs::Table).to_owned())
+            .await?;
+        manager
+            .drop_table(Table::drop().table(UpstreamMcps::Table).to_owned())
+            .await?;
         manager
             .drop_table(Table::drop().table(UsageCounters::Table).to_owned())
             .await?;

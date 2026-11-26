@@ -11,6 +11,14 @@ response:
     invalid_endpoints: "Invalid upstream LLM endpoints"
     invalid_base: "Invalid upstream LLM base URL"
     model_not_declared: "Model is not declared by this upstream LLM"
+    schema_failed: "Failed to fetch upstream LLM models"
+  upstream_mcp:
+    name_exists: "Upstream MCP name already exists"
+    invalid_url: "Invalid upstream MCP URL"
+    invalid_headers: "Invalid upstream MCP headers"
+    invalid_tools: "Invalid upstream MCP tools"
+    schema_failed: "Failed to fetch upstream MCP tools"
+    test_failed: "Upstream MCP test failed"
   router_policy:
     name_exists: "Router policy name already exists"
     priority_exists: "Router policy priority already exists"

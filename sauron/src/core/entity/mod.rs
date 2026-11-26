@@ -4,11 +4,13 @@ use serde_json::Map;
 use std::collections::BTreeMap;
 
 pub mod billing;
+pub mod mcp_logs;
 pub mod request_log_bodies;
 pub mod request_logs;
 pub mod router_policies;
 pub mod settings;
 pub mod upstream_llms;
+pub mod upstream_mcps;
 pub mod usage_counters;
 pub mod virtual_key_router_policies;
 pub mod virtual_keys;

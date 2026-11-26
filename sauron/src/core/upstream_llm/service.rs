@@ -32,6 +32,8 @@ pub enum UpstreamLlmServiceError {
     InvalidBase(String),
     #[error("model is not declared by upstream LLM: {0}")]
     ModelNotDeclared(String),
+    #[error("failed to fetch upstream LLM models: {0}")]
+    SchemaFailed(String),
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }

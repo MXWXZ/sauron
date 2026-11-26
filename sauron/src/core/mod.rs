@@ -18,6 +18,41 @@ use crate::{
 /// `last_error` value of a policy or upstream whose state is unknown.
 pub(crate) const LAST_ERROR_UNKNOWN: &str = "Unknown";
 
+/// Timeout of the admin schema-fetch endpoints, in seconds.
+pub(crate) const SCHEMA_FETCH_TIMEOUT_SECS: i32 = 10;
+
+/// Maximum length of an upstream LLM or MCP name, in characters.
+pub(crate) const UPSTREAM_MAX_LEN: u64 = 256;
+
+/// Maximum length of an upstream LLM or MCP URL, in characters.
+pub(crate) const UPSTREAM_URL_MAX_LEN: u64 = 2048;
+
+/// Build the HTTP client used by admin schema-fetch endpoints.
+pub(crate) fn schema_client() -> reqwest::Result<reqwest::Client> {
+    schema_client_with(SCHEMA_FETCH_TIMEOUT_SECS, SCHEMA_FETCH_TIMEOUT_SECS)
+}
+
+/// Build the HTTP client used by admin schema operations with explicit idle
+/// and total timeouts, in seconds.
+pub(crate) fn schema_client_with(
+    idle_timeout: i32,
+    timeout: i32,
+) -> reqwest::Result<reqwest::Client> {
+    reqwest::Client::builder()
+        .read_timeout(std::time::Duration::from_secs(idle_timeout as u64))
+        .timeout(std::time::Duration::from_secs(timeout as u64))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+}
+
+/// Truncate `value` to at most `max` characters.
+pub(crate) fn truncate_chars(value: &str, max: usize) -> String {
+    match value.char_indices().nth(max) {
+        Some((index, _)) => value[..index].to_owned(),
+        None => value.to_owned(),
+    }
+}
+
 /// Validate that every model schema is keyed by its own model id, because the
 /// schema `id` is exposed by the admin and model lists.
 pub(crate) fn validate_model_schema(
@@ -156,6 +191,7 @@ pub mod cel;
 pub mod conversion;
 pub mod entity;
 pub mod gateway;
+pub mod mcp_log;
 pub mod request_log;
 pub mod route_cache;
 pub mod router_policy;
@@ -164,6 +200,7 @@ pub mod statistics;
 pub mod upstream_health;
 pub mod upstream_limit;
 pub mod upstream_llm;
+pub mod upstream_mcp;
 pub mod virtual_key;
 
 pub fn new_api() -> Vec<Router> {
@@ -266,6 +303,11 @@ pub fn new_api() -> Vec<Router> {
             checker: admin.clone(),
         },
         Router {
+            path: "/upstream-llms/schema".into(),
+            route: web::post().to(upstream_llm::api::get_upstream_llm_schema),
+            checker: admin.clone(),
+        },
+        Router {
             path: "/upstream-llms/{id}/test".into(),
             route: web::post().to(upstream_llm::api::test_upstream_llm),
             checker: admin.clone(),
@@ -288,6 +330,56 @@ pub fn new_api() -> Vec<Router> {
         Router {
             path: "/upstream-llms/{id}".into(),
             route: web::delete().to(upstream_llm::api::delete_upstream_llm),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/upstream-mcps".into(),
+            route: web::get().to(upstream_mcp::api::get_upstream_mcps),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/upstream-mcps".into(),
+            route: web::post().to(upstream_mcp::api::create_upstream_mcp),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/upstream-mcps/batch-delete".into(),
+            route: web::post().to(upstream_mcp::api::batch_delete_upstream_mcps),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/upstream-mcps/schema".into(),
+            route: web::post().to(upstream_mcp::api::get_upstream_mcp_schema),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/upstream-mcps/{id}/test".into(),
+            route: web::post().to(upstream_mcp::api::test_upstream_mcp),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/upstream-mcps/{id}".into(),
+            route: web::get().to(upstream_mcp::api::get_upstream_mcp),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/upstream-mcps/{id}".into(),
+            route: web::patch().to(upstream_mcp::api::update_upstream_mcp),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/upstream-mcps/{id}".into(),
+            route: web::delete().to(upstream_mcp::api::delete_upstream_mcp),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/mcp-logs".into(),
+            route: web::get().to(mcp_log::api::get_mcp_logs),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/mcp-logs/{id}".into(),
+            route: web::get().to(mcp_log::api::get_mcp_log),
             checker: admin.clone(),
         },
         Router {

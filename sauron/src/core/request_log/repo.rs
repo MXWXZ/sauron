@@ -4,15 +4,17 @@ use actix_cloud::{memorydb::MemoryDB, tracing::warn};
 use actix_cloud_extra::{HyUuid, macros::default_repo};
 use anyhow::Result;
 use sea_orm::{
-    ActiveValue::NotSet, ColumnTrait, Condition, DbErr, IntoActiveModel, QueryFilter, QueryOrder,
-    QuerySelect, prelude::*, sea_query::OnConflict,
+    ActiveValue::NotSet,
+    ColumnTrait, Condition, DbErr, IntoActiveModel, QueryFilter, QueryOrder, QuerySelect,
+    prelude::*,
+    sea_query::{NullOrdering, OnConflict, Order},
 };
 
 use crate::core::{
     cache,
     entity::{request_logs, upstream_llms::Endpoint},
     ilike_term,
-    request_log::RequestLogListQuery,
+    request_log::{RequestLogListQuery, RequestLogSort},
 };
 
 /// Prefix of cached request log keys.
@@ -159,14 +161,29 @@ impl RequestLogRepo {
         C: ConnectionTrait,
     {
         let query = request_logs::Entity::find().filter(root_condition(filter));
-        let query = if filter.ascending() {
-            query
+        let query = match filter.sort() {
+            RequestLogSort::CreatedAtAsc => query
                 .order_by_asc(request_logs::Column::CreatedAt)
-                .order_by_asc(request_logs::Column::Id)
-        } else {
-            query
+                .order_by_asc(request_logs::Column::Id),
+            RequestLogSort::CreatedAtDesc => query
                 .order_by_desc(request_logs::Column::CreatedAt)
-                .order_by_desc(request_logs::Column::Id)
+                .order_by_desc(request_logs::Column::Id),
+            RequestLogSort::TotalMsAsc => query
+                .order_by_with_nulls(
+                    request_logs::Column::TotalMs,
+                    Order::Asc,
+                    NullOrdering::Last,
+                )
+                .order_by_asc(request_logs::Column::CreatedAt)
+                .order_by_asc(request_logs::Column::Id),
+            RequestLogSort::TotalMsDesc => query
+                .order_by_with_nulls(
+                    request_logs::Column::TotalMs,
+                    Order::Desc,
+                    NullOrdering::Last,
+                )
+                .order_by_desc(request_logs::Column::CreatedAt)
+                .order_by_desc(request_logs::Column::Id),
         };
         query
             .offset(offset)
@@ -650,6 +667,26 @@ mod tests {
             sql.contains(r#"ORDER BY "request_logs"."created_at" ASC"#),
             "{sql}"
         );
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn find_roots_orders_by_total_ms_with_nulls_last() {
+        let db = MockDatabase::new(DbBackend::Postgres)
+            .append_query_results([Vec::<MockRow>::new()])
+            .into_connection();
+        let filter = RequestLogListQuery {
+            sort: Some("-total_ms".into()),
+            ..Default::default()
+        };
+
+        RequestLogRepo::find_roots(&db, 0, 10, &filter)
+            .await
+            .unwrap();
+
+        let transaction_log = db.clone().into_transaction_log();
+        let sql = &transaction_log[0].statements()[0].sql;
+        assert!(sql.contains(r#""total_ms" DESC NULLS LAST"#), "{sql}");
+        assert!(sql.contains(r#""created_at" DESC"#), "{sql}");
     }
 
     #[actix_cloud::tokio::test]

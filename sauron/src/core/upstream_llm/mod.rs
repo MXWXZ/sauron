@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use validator::Validate;
 
 use crate::core::{
+    UPSTREAM_MAX_LEN as MAX_LEN, UPSTREAM_URL_MAX_LEN as MAX_URL_LEN,
     entity::{
         ModelSchemas,
         billing::{Pricing, Quota, QuotaRespData, QuotaUsage},
@@ -15,12 +16,9 @@ use crate::core::{
 
 pub mod api;
 mod repo;
+mod schema;
 pub mod service;
 
-/// Maximum length of an upstream LLM name or model id, in characters.
-const MAX_LEN: u64 = 256;
-/// Maximum length of an upstream base URL, in characters.
-const MAX_URL_LEN: u64 = 2048;
 /// Expected answer of the upstream test.
 const TEST_EXPECTED: &str = "LLM_TEST_OK";
 /// Output token cap of the upstream test request.
@@ -302,6 +300,24 @@ impl UpstreamLlmUpdateReqData {
     pub fn is_noop(&self) -> bool {
         self == &Self::default()
     }
+}
+
+/// Schema fetch payload accepted by `POST /upstream-llms/schema`.
+#[derive(Debug, Validate, Deserialize)]
+pub struct UpstreamLlmSchemaReqData {
+    /// Gateway endpoint whose provider determines the model listing API.
+    pub endpoint: Endpoint,
+    #[validate(length(min = 1, max = MAX_URL_LEN))]
+    pub base: String,
+    /// API key; may be empty.
+    #[serde(default)]
+    pub api_key: String,
+}
+
+/// Model schemas returned by `POST /upstream-llms/schema`.
+#[derive(Debug, Serialize)]
+pub struct UpstreamLlmSchemaRespData {
+    pub model_schema: ModelSchemas,
 }
 
 #[cfg(test)]

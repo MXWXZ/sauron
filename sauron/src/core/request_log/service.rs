@@ -20,10 +20,11 @@ use crate::core::{
     request_log::{
         AwakedLog, CompletedLog, CreatedLog, DEFAULT_CACHE_TTL, OutputtingLog, QueuedLog,
         RequestLogDetailRespData, RequestLogListChain, RequestLogListQuery, RequestLogListRespData,
-        SentLog,
+        RequestLogSort, SentLog,
         body::{BodyKind, RequestLogBodyRepo},
         repo::RequestLogRepo,
     },
+    truncate_chars,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -447,7 +448,7 @@ where
                 left,
                 offset,
                 page.size,
-                filter.ascending(),
+                filter.sort(),
             ),
             total,
         ))
@@ -713,14 +714,6 @@ const MODEL_MAX_LEN: usize = 256;
 const STOP_REASON_MAX_LEN: usize = 64;
 const USER_AGENT_MAX_LEN: usize = 512;
 
-/// Truncate `value` to at most `max` characters.
-fn truncate_chars(value: &str, max: usize) -> String {
-    match value.char_indices().nth(max) {
-        Some((index, _)) => value[..index].to_owned(),
-        None => value.to_owned(),
-    }
-}
-
 /// Build the initial created model for `log`.
 fn new_model(log: CreatedLog, now: DateTime<Utc>) -> request_logs::Model {
     request_logs::Model {
@@ -753,6 +746,40 @@ fn newest_cmp(a: &request_logs::Model, b: &request_logs::Model) -> Ordering {
     oldest_cmp(b, a)
 }
 
+/// Ordering by total duration ascending, with logs lacking `total_ms` last.
+fn total_ms_asc_cmp(a: &request_logs::Model, b: &request_logs::Model) -> Ordering {
+    total_ms_cmp(a, b, false)
+}
+
+/// Ordering by total duration descending, with logs lacking `total_ms` last.
+fn total_ms_desc_cmp(a: &request_logs::Model, b: &request_logs::Model) -> Ordering {
+    total_ms_cmp(a, b, true)
+}
+
+/// Ordering by total duration with null durations last; ties fall back to
+/// creation time and id in the same direction.
+fn total_ms_cmp(a: &request_logs::Model, b: &request_logs::Model, descending: bool) -> Ordering {
+    let order = match (a.total_ms, b.total_ms) {
+        (Some(a), Some(b)) => {
+            if descending {
+                b.cmp(&a)
+            } else {
+                a.cmp(&b)
+            }
+        }
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    };
+    order.then_with(|| {
+        if descending {
+            newest_cmp(a, b)
+        } else {
+            oldest_cmp(a, b)
+        }
+    })
+}
+
 /// Append the unflushed body cache to the persisted body.
 fn merge_body(stored: Option<String>, cached: Option<String>) -> Option<String> {
     match (stored, cached) {
@@ -773,17 +800,21 @@ fn oldest_cmp(a: &request_logs::Model, b: &request_logs::Model) -> Ordering {
 
 /// Merge cached roots into a database window and return the requested page.
 /// `database_roots` starts at database index `offset` and is ordered by
-/// `ascending`; cached roots cannot appear before the window start.
+/// `sort`; cached roots cannot appear before the window start.
 fn merge_root_page(
     cached_roots: Vec<request_logs::Model>,
     mut database_roots: Vec<request_logs::Model>,
     left: u64,
     offset: u64,
     size: u64,
-    ascending: bool,
+    sort: RequestLogSort,
 ) -> Vec<request_logs::Model> {
-    let cmp: fn(&request_logs::Model, &request_logs::Model) -> Ordering =
-        if ascending { oldest_cmp } else { newest_cmp };
+    let cmp: fn(&request_logs::Model, &request_logs::Model) -> Ordering = match sort {
+        RequestLogSort::CreatedAtAsc => oldest_cmp,
+        RequestLogSort::CreatedAtDesc => newest_cmp,
+        RequestLogSort::TotalMsAsc => total_ms_asc_cmp,
+        RequestLogSort::TotalMsDesc => total_ms_desc_cmp,
+    };
     let skip = if offset == 0 {
         // The window starts at the first row: the merged list starts at union
         // position 0.
@@ -852,6 +883,13 @@ mod tests {
             created_at: at(secs),
             updated_at: at(secs),
             ..Default::default()
+        }
+    }
+
+    fn total_ms_model(id: u32, total_ms: Option<i32>) -> request_logs::Model {
+        request_logs::Model {
+            total_ms,
+            ..model(id, None, i64::from(id))
         }
     }
 
@@ -1098,7 +1136,7 @@ mod tests {
     fn merge_orders_ascending() {
         let cached = vec![model(3, None, 200)];
         let database = vec![model(1, None, 100), model(2, None, 300)];
-        let page = merge_root_page(cached, database, 0, 0, 3, true);
+        let page = merge_root_page(cached, database, 0, 0, 3, RequestLogSort::CreatedAtAsc);
         assert_eq!(ids(&page), [uid(1), uid(3), uid(2)]);
     }
 
@@ -1109,7 +1147,14 @@ mod tests {
         let cached = [model(6, None, 70), model(7, None, 90)];
         // The database window passed to the merge already starts at `offset`.
         let window = vec![model(3, None, 60), model(4, None, 80)];
-        let page = merge_root_page(cached.to_vec(), window, 4, 2, 2, true);
+        let page = merge_root_page(
+            cached.to_vec(),
+            window,
+            4,
+            2,
+            2,
+            RequestLogSort::CreatedAtAsc,
+        );
         assert_eq!(ids(&page), [uid(4), uid(7)]);
     }
 
@@ -1123,12 +1168,41 @@ mod tests {
     }
 
     #[test]
+    fn total_ms_sort_puts_null_duration_last() {
+        let mut models = vec![
+            total_ms_model(1, None),
+            total_ms_model(2, Some(30)),
+            total_ms_model(3, Some(10)),
+        ];
+        models.sort_by(total_ms_asc_cmp);
+        assert_eq!(ids(&models), [uid(3), uid(2), uid(1)]);
+
+        models.sort_by(total_ms_desc_cmp);
+        assert_eq!(ids(&models), [uid(2), uid(3), uid(1)]);
+    }
+
+    #[test]
+    fn merge_total_ms_keeps_null_durations_last() {
+        let cached = vec![total_ms_model(10, None)];
+        let database = vec![total_ms_model(1, Some(10)), total_ms_model(2, Some(20))];
+        let page = merge_root_page(cached, database, 0, 0, 3, RequestLogSort::TotalMsAsc);
+        assert_eq!(ids(&page), [uid(1), uid(2), uid(10)]);
+    }
+
+    #[test]
     fn merge_interleaves_cached_and_database_roots() {
         // Union (newest first): D1 100, C6 90, D2 80, D3 60, C7 50, D4 40,
         // D5 20. Page 3 (left 4, size 2) is C7 + D4.
         let cached = [model(6, None, 90), model(7, None, 50)];
         let database = vec![model(3, None, 60), model(4, None, 40), model(5, None, 20)];
-        let page = merge_root_page(cached.to_vec(), database, 4, 2, 2, false);
+        let page = merge_root_page(
+            cached.to_vec(),
+            database,
+            4,
+            2,
+            2,
+            RequestLogSort::CreatedAtDesc,
+        );
         assert_eq!(ids(&page), [uid(7), uid(4)]);
     }
 
@@ -1137,7 +1211,14 @@ mod tests {
         // Union: D1 100, C6 90, D2 80, D3 60, C7 50. Page 2 is D2 + D3.
         let cached = [model(6, None, 90), model(7, None, 50)];
         let database = vec![model(1, None, 100), model(2, None, 80), model(3, None, 60)];
-        let page = merge_root_page(cached.to_vec(), database, 2, 0, 2, false);
+        let page = merge_root_page(
+            cached.to_vec(),
+            database,
+            2,
+            0,
+            2,
+            RequestLogSort::CreatedAtDesc,
+        );
         assert_eq!(ids(&page), [uid(2), uid(3)]);
     }
 
@@ -1147,7 +1228,14 @@ mod tests {
         // entirely in the cached region.
         let cached = [model(6, None, 90), model(7, None, 80), model(8, None, 70)];
         let database = vec![model(1, None, 10)];
-        let page = merge_root_page(cached.to_vec(), database, 1, 0, 2, false);
+        let page = merge_root_page(
+            cached.to_vec(),
+            database,
+            1,
+            0,
+            2,
+            RequestLogSort::CreatedAtDesc,
+        );
         assert_eq!(ids(&page), [uid(7), uid(8)]);
     }
 
@@ -1157,7 +1245,14 @@ mod tests {
         // C7 + D4.
         let cached = [model(6, None, 90), model(7, None, 50)];
         let database = vec![model(3, None, 60), model(4, None, 40)];
-        let page = merge_root_page(cached.to_vec(), database, 4, 2, 2, false);
+        let page = merge_root_page(
+            cached.to_vec(),
+            database,
+            4,
+            2,
+            2,
+            RequestLogSort::CreatedAtDesc,
+        );
         assert_eq!(ids(&page), [uid(7), uid(4)]);
     }
 
@@ -1193,7 +1288,7 @@ mod tests {
                 left,
                 offset,
                 size,
-                false,
+                RequestLogSort::CreatedAtDesc,
             ));
         }
         assert_eq!(ids(&actual), ids(&expected));

@@ -1,0 +1,229 @@
+use actix_cloud_extra::{
+    HyUuid,
+    api::{Condition, PaginationParam},
+};
+use anyhow::Result;
+use sea_orm::{
+    ColumnTrait, ConnectionTrait, Order,
+    sea_query::{ExprTrait, SimpleExpr},
+};
+
+use crate::core::{
+    entity::mcp_logs,
+    ilike_term,
+    mcp_log::{McpLogListQuery, repo::McpLogRepo},
+};
+
+#[derive(Debug, thiserror::Error)]
+pub enum McpLogServiceError {
+    #[error("MCP log not found")]
+    NotFound,
+    #[error(transparent)]
+    Other(#[from] anyhow::Error),
+}
+
+pub struct McpLogService<'a, C>
+where
+    C: ConnectionTrait,
+{
+    db: &'a C,
+}
+
+impl<'a, C> McpLogService<'a, C>
+where
+    C: ConnectionTrait,
+{
+    pub fn new(db: &'a C) -> Self {
+        Self { db }
+    }
+
+    /// List MCP logs, newest first by default.
+    pub async fn list(
+        &self,
+        filter: McpLogListQuery,
+        page: PaginationParam,
+    ) -> Result<(Vec<mcp_logs::Model>, u64), McpLogServiceError> {
+        let cond = list_condition(filter).add_page(page);
+        Ok(McpLogRepo::find(self.db, cond)
+            .await
+            .map_err(anyhow::Error::from)?)
+    }
+
+    pub async fn get(&self, id: HyUuid) -> Result<mcp_logs::Model, McpLogServiceError> {
+        McpLogRepo::find_by_id(self.db, &id)
+            .await
+            .map_err(anyhow::Error::from)?
+            .ok_or(McpLogServiceError::NotFound)
+    }
+}
+
+/// Build the filter and sort condition shared by the list endpoint.
+fn list_condition(filter: McpLogListQuery) -> Condition {
+    let filter = filter.normalized();
+    let mut cond = Condition::new_all();
+    if let Some(id) = filter.upstream_mcp_id {
+        cond = cond.add(mcp_logs::Column::UpstreamMcpId.eq(id));
+    }
+    if let Some(id) = filter.virtual_key_id {
+        cond = cond.add(mcp_logs::Column::VirtualKeyId.eq(id));
+    }
+    if let Some(tools) = &filter.tool_name {
+        cond = cond.add(mcp_logs::Column::ToolName.is_in(tools.iter().cloned()));
+    }
+    if let Some(value) = filter.tool_is_error {
+        cond = cond.add(mcp_logs::Column::ToolIsError.eq(value));
+    }
+    if let Some(expected) = filter.error {
+        cond = cond.add(error_condition(expected));
+    }
+    if let Some(from) = filter.from {
+        cond = cond.add(mcp_logs::Column::CreatedAt.gte(from));
+    }
+    if let Some(to) = filter.to {
+        cond = cond.add(mcp_logs::Column::CreatedAt.lte(to));
+    }
+    if let Some(session_id) = &filter.session_id {
+        cond = cond.add(ilike_term(&mcp_logs::Column::SessionId, session_id));
+    }
+    if let Some(client_ip) = &filter.client_ip {
+        cond = cond.add(ilike_term(&mcp_logs::Column::ClientIp, client_ip));
+    }
+    let cond = cond.parse_sort_option(
+        &filter.sort,
+        vec![
+            mcp_logs::Column::CreatedAt.into(),
+            mcp_logs::Column::DurationMs.into(),
+        ],
+    );
+    // Keep the default order when no valid sort was requested.
+    if cond.order.is_empty() {
+        cond.add_sort(mcp_logs::Column::CreatedAt.into_expr(), Order::Desc)
+    } else {
+        cond
+    }
+}
+
+/// A call succeeds only with a 2xx HTTP status, no JSON-RPC error and a tool
+/// result that is not marked `isError`; everything else is an error.
+fn error_condition(expected: bool) -> SimpleExpr {
+    let success = mcp_logs::Column::HttpCode
+        .between(200, 299)
+        .and(mcp_logs::Column::JsonrpcCode.is_null())
+        .and(mcp_logs::Column::ToolIsError.eq(false));
+    if expected {
+        success.is_not(true)
+    } else {
+        success
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sea_orm::sea_query::{Alias, PostgresQueryBuilder, Query};
+
+    use super::*;
+
+    fn render(filter: McpLogListQuery) -> String {
+        let cond = list_condition(filter);
+        let mut query = Query::select();
+        query
+            .column(Alias::new("name"))
+            .from(Alias::new("t"))
+            .cond_where(cond.cond);
+        for (expr, order) in cond.order {
+            query.order_by_expr(expr, order);
+        }
+        query.to_string(PostgresQueryBuilder)
+    }
+
+    #[test]
+    fn list_condition_applies_filters() {
+        let sql = render(McpLogListQuery {
+            upstream_mcp_id: Some(HyUuid::new()),
+            virtual_key_id: Some(HyUuid::new()),
+            tool_name: Some(vec!["read_file".to_owned(), "write_file".to_owned()]),
+            tool_is_error: Some(true),
+            from: actix_cloud::chrono::DateTime::from_timestamp(1, 0),
+            to: actix_cloud::chrono::DateTime::from_timestamp(2, 0),
+            session_id: Some("sid".to_owned()),
+            client_ip: Some("1.2.3.4".to_owned()),
+            sort: None,
+            ..Default::default()
+        });
+
+        for expected in [
+            r#""upstream_mcp_id" = "#,
+            r#""virtual_key_id" = "#,
+            r#""tool_name" IN"#,
+            r#""tool_is_error" = "#,
+            r#""created_at" >="#,
+            r#""created_at" <="#,
+            r#""session_id" ILIKE"#,
+            r#""client_ip" ILIKE"#,
+        ] {
+            assert!(sql.contains(expected), "missing {expected}: {sql}");
+        }
+        assert!(
+            sql.contains(r#"ORDER BY "mcp_logs"."created_at" DESC"#),
+            "missing default sort: {sql}"
+        );
+    }
+
+    #[test]
+    fn error_filter_uses_the_strict_success_definition() {
+        let success = render(McpLogListQuery {
+            error: Some(false),
+            ..Default::default()
+        });
+        for expected in [
+            r#""http_code" BETWEEN"#,
+            r#""jsonrpc_code" IS NULL"#,
+            r#""tool_is_error" = FALSE"#,
+        ] {
+            assert!(success.contains(expected), "missing {expected}: {success}");
+        }
+
+        let error = render(McpLogListQuery {
+            error: Some(true),
+            ..Default::default()
+        });
+        for expected in [
+            "IS NOT TRUE",
+            r#""http_code" BETWEEN"#,
+            r#""jsonrpc_code" IS NULL"#,
+            r#""tool_is_error" = FALSE"#,
+        ] {
+            assert!(error.contains(expected), "missing {expected}: {error}");
+        }
+    }
+
+    #[test]
+    fn sorts_by_duration_ms() {
+        let ascending = render(McpLogListQuery {
+            sort: Some("duration_ms".to_owned()),
+            ..Default::default()
+        });
+        assert!(
+            ascending.contains(r#"ORDER BY "duration_ms" ASC"#),
+            "{ascending}"
+        );
+
+        let descending = render(McpLogListQuery {
+            sort: Some("-duration_ms".to_owned()),
+            ..Default::default()
+        });
+        assert!(
+            descending.contains(r#"ORDER BY "duration_ms" DESC"#),
+            "{descending}"
+        );
+
+        let fallback = render(McpLogListQuery {
+            sort: Some("bogus".to_owned()),
+            ..Default::default()
+        });
+        assert!(
+            fallback.contains(r#"ORDER BY "mcp_logs"."created_at" DESC"#),
+            "{fallback}"
+        );
+    }
+}

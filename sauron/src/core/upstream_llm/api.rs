@@ -27,8 +27,9 @@ use crate::{
         upstream_limit,
         upstream_llm::{
             UpstreamLlmBatchDeleteReqData, UpstreamLlmCreateReqData, UpstreamLlmListQuery,
-            UpstreamLlmListRespData, UpstreamLlmRespData, UpstreamLlmTestReqData,
-            UpstreamLlmUpdateReqData,
+            UpstreamLlmListRespData, UpstreamLlmRespData, UpstreamLlmSchemaReqData,
+            UpstreamLlmSchemaRespData, UpstreamLlmTestReqData, UpstreamLlmUpdateReqData,
+            schema::fetch_models,
             service::{UpstreamLlmService, UpstreamLlmServiceError},
         },
     },
@@ -51,6 +52,9 @@ fn error_response(err: UpstreamLlmServiceError) -> RspResult<JsonResponse> {
         }
         UpstreamLlmServiceError::ModelNotDeclared(model) => {
             Ok(JsonResponse::new(SauronResponse::UpstreamLlmModelNotDeclared).json(model))
+        }
+        UpstreamLlmServiceError::SchemaFailed(reason) => {
+            Ok(JsonResponse::new(SauronResponse::UpstreamLlmSchemaFailed).json(reason))
         }
         UpstreamLlmServiceError::Other(err) => Err(err.into()),
     }
@@ -313,6 +317,17 @@ pub async fn batch_delete_upstream_llms(
     }
     info!(count = upstreams.len(), "batch delete upstream LLMs");
     finish!(JsonResponse::no_content())
+}
+
+pub async fn get_upstream_llm_schema(
+    data: Json<UpstreamLlmSchemaReqData>,
+) -> RspResult<JsonResponse> {
+    let model_schema = match fetch_models(data.into_inner()).await {
+        Ok(model_schema) => model_schema,
+        Err(e) => return error_response(e),
+    };
+    info!(count = model_schema.0.len(), "fetch upstream LLM schema");
+    finish_data!(UpstreamLlmSchemaRespData { model_schema });
 }
 
 pub async fn delete_upstream_llm(

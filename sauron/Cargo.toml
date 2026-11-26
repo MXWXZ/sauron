@@ -23,6 +23,11 @@ lru = "0.19.0"
 rand = "0.10.3"
 futures-util = "0.3.34"
 reqwest = { version = "0.13.5", features = ["stream", "json"] }
+rmcp = { version = "3.12.0", default-features = false, features = [
+    "client",
+    "reqwest",
+    "transport-streamable-http-client-reqwest",
+] }
 
 sea-orm = { version = "2.0.4", features = [
     "sqlx-postgres",
