@@ -70,6 +70,7 @@ import {
   TimeRangeFilter,
 } from "./filters.tsx"
 import { RequestLogDetailDialog } from "./detail-dialog.tsx"
+import { ConversionIndicator, isConverted } from "./indicators.tsx"
 import {
   getRouterPolicies,
   routerPoliciesQueryKey,
@@ -310,7 +311,10 @@ const RequestLogTableRow = memo(function RequestLogTableRow({
         <Badge variant={STATUS_TONES[log.status]}>{log.status}</Badge>
       </TableCell>
       <TableCell className="w-32">
-        <EndpointBadge endpoint={log.request_endpoint} />
+        <span className="inline-flex items-center gap-1.5">
+          <EndpointBadge endpoint={log.request_endpoint} />
+          {isConverted(log) && <ConversionIndicator />}
+        </span>
       </TableCell>
       <TableCell>
         <span className="flex w-full flex-col">

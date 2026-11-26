@@ -51,6 +51,11 @@ import {
 } from "./api.ts"
 import { PATH_MAX_CHARS, truncateText } from "./path.ts"
 import {
+  ConversionIndicator,
+  LossesIndicator,
+  isConverted,
+} from "./indicators.tsx"
+import {
   STATUS_TONES,
   TOKEN_BARS,
   methodTone,
@@ -373,6 +378,10 @@ export const RequestLogDetailDialog = memo(function RequestLogDetailDialog({
                   <Badge variant={log.stream ? "blue" : "gray"}>
                     {log.stream ? t`Streaming` : t`Non-streaming`}
                   </Badge>
+                  {isConverted(log) && <ConversionIndicator />}
+                  {log.losses !== null && log.losses.length > 0 && (
+                    <LossesIndicator count={log.losses.length} />
+                  )}
                   <span className="ml-auto text-xs text-muted-foreground">
                     {formatDateTimeSeconds(i18n.locale, log.created_at)}
                   </span>
@@ -470,10 +479,15 @@ export const RequestLogDetailDialog = memo(function RequestLogDetailDialog({
                       {log.losses.map((loss, index) => (
                         <li
                           key={`${loss.kind}:${loss.path}:${index}`}
-                          className="flex flex-wrap items-center gap-2"
+                          className="text-sm"
                         >
-                          <Badge variant="secondary">{loss.kind}</Badge>
-                          <span className="font-mono text-xs break-all">
+                          <Badge
+                            variant="secondary"
+                            className="mr-2 align-middle"
+                          >
+                            {loss.kind}
+                          </Badge>
+                          <span className="mr-2 font-mono text-xs break-all">
                             {loss.path}
                           </span>
                           <span className="text-muted-foreground">
