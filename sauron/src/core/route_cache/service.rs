@@ -1,4 +1,7 @@
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::{BTreeSet, HashSet},
+    sync::Arc,
+};
 
 use actix_cloud::{memorydb::MemoryDB, tracing::warn};
 use actix_cloud_extra::HyUuid;
@@ -7,10 +10,11 @@ use sea_orm::ConnectionTrait;
 
 use crate::core::{
     cel::CelEngine,
-    entity::{router_policies, upstream_llms},
+    entity::{router_policies, upstream_llms, upstream_mcps},
     route_cache::repo::{Cached, Namespace, RouteCacheRepo},
     router_policy::service::RouterPolicyService,
     upstream_llm::service::{UpstreamLlmService, UpstreamLlmServiceError},
+    upstream_mcp::service::{UpstreamMcpService, UpstreamMcpServiceError},
     virtual_key::service::{VirtualKeyService, VirtualKeyServiceError},
 };
 
@@ -348,5 +352,154 @@ where
                 Ok(None)
             }
         }
+    }
+
+    /// Load the enabled upstream MCP named `name`, or `None` when missing or
+    /// disabled.
+    pub async fn mcp_by_name(&self, name: &str) -> Result<Option<upstream_mcps::Model>> {
+        match cached(
+            "upstream MCP",
+            RouteCacheRepo::get_mcp(&self.memorydb, name),
+        )
+        .await
+        {
+            Some(Cached::Value(mcp)) => return Ok(mcp.enable.then_some(mcp)),
+            Some(Cached::Absent) => return Ok(None),
+            None => {}
+        }
+        let generation = generation(&self.memorydb, Namespace::Mcp).await;
+        match UpstreamMcpService::new(self.db).get_by_name(name).await {
+            Ok(mcp) => {
+                fill_generation("upstream MCP", generation, |generation| {
+                    RouteCacheRepo::set_mcp_checked(&self.memorydb, generation, &mcp)
+                })
+                .await;
+                Ok(mcp.enable.then_some(mcp))
+            }
+            Err(UpstreamMcpServiceError::NotFound) => {
+                fill_generation("absent upstream MCP", generation, |generation| {
+                    RouteCacheRepo::set_mcp_absent(&self.memorydb, generation, name)
+                })
+                .await;
+                Ok(None)
+            }
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Load the tools authorized to `vkid` for `upstream`, hiding tools no
+    /// longer exposed by the upstream.
+    pub async fn mcp_tool_names(
+        &self,
+        vkid: HyUuid,
+        upstream: &upstream_mcps::Model,
+    ) -> Result<BTreeSet<String>> {
+        let upstream_id = upstream.id;
+        let names = if let Some(names) = cached(
+            "MCP tools",
+            RouteCacheRepo::get_mcp_tools(&self.memorydb, vkid, upstream_id),
+        )
+        .await
+        {
+            names
+        } else {
+            let generation = generation(&self.memorydb, Namespace::McpTools).await;
+            let names = VirtualKeyService::new(self.db)
+                .mcp_tool_names(vkid, upstream_id)
+                .await?;
+            fill_generation("MCP tools", generation, |generation| {
+                RouteCacheRepo::set_mcp_tools_checked(
+                    &self.memorydb,
+                    generation,
+                    vkid,
+                    upstream_id,
+                    &names,
+                )
+            })
+            .await;
+            names
+        };
+        Ok(names
+            .into_iter()
+            .filter(|name| upstream.tools.0.contains_key(name))
+            .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use actix_cloud::{
+        memorydb::{MemoryDB, default::DefaultBackend},
+        tokio,
+    };
+    use sea_orm::{DbBackend, MockDatabase, Value};
+
+    use super::*;
+    use crate::core::entity::upstream_mcps::{McpTool, McpTools};
+
+    fn mcp(name: &str) -> upstream_mcps::Model {
+        upstream_mcps::Model {
+            id: HyUuid::new(),
+            name: name.to_owned(),
+            enable: true,
+            ..Default::default()
+        }
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn mcp_by_name_uses_the_cache() {
+        let memorydb: Arc<dyn MemoryDB> = Arc::new(DefaultBackend::new());
+        let mcp = mcp("files");
+        let db = MockDatabase::new(DbBackend::Postgres)
+            .append_query_results([vec![mcp.clone()]])
+            .into_connection();
+        let cel = CelEngine::new(16);
+        let service = RouteCacheService::new(&db, memorydb, &cel);
+
+        assert_eq!(
+            service.mcp_by_name("files").await.unwrap(),
+            Some(mcp.clone())
+        );
+        // A second lookup must not hit the database: the mock has no more rows.
+        assert_eq!(service.mcp_by_name("files").await.unwrap(), Some(mcp));
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn mcp_tools_use_the_cache_and_hide_removed_tools() {
+        let memorydb: Arc<dyn MemoryDB> = Arc::new(DefaultBackend::new());
+        let upstream = upstream_mcps::Model {
+            tools: McpTools(BTreeMap::from([(
+                "read_file".to_owned(),
+                McpTool::default(),
+            )])),
+            ..mcp("files")
+        };
+        let rows = vec![
+            BTreeMap::from([(
+                "tool_name".to_owned(),
+                Value::String(Some("read_file".to_owned())),
+            )]),
+            BTreeMap::from([(
+                "tool_name".to_owned(),
+                Value::String(Some("removed_tool".to_owned())),
+            )]),
+        ];
+        let db = MockDatabase::new(DbBackend::Postgres)
+            .append_query_results([rows])
+            .into_connection();
+        let cel = CelEngine::new(16);
+        let service = RouteCacheService::new(&db, memorydb, &cel);
+        let vkid = HyUuid::new();
+
+        let names = service.mcp_tool_names(vkid, &upstream).await.unwrap();
+        assert_eq!(names, BTreeSet::from(["read_file".to_owned()]));
+        // A second lookup is served from the cache; the removed tool stays
+        // hidden.
+        assert_eq!(
+            service.mcp_tool_names(vkid, &upstream).await.unwrap(),
+            names
+        );
     }
 }

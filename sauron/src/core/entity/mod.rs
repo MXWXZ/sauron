@@ -12,6 +12,7 @@ pub mod settings;
 pub mod upstream_llms;
 pub mod upstream_mcps;
 pub mod usage_counters;
+pub mod virtual_key_mcp_tools;
 pub mod virtual_key_router_policies;
 pub mod virtual_keys;
 

@@ -24,9 +24,14 @@ msgid "\"name\" must be a string."
 msgstr "\"name\" must be a string."
 
 #. placeholder {0}: llm.models.length
-#: src/pages/router-policy/import-schema-button.tsx:305
+#: src/pages/router-policy/import-schema-button.tsx:128
 msgid "{0, plural, one {# model} other {# models}}"
 msgstr "{0, plural, one {# model} other {# models}}"
+
+#. placeholder {0}: group.tools.length
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:174
+msgid "{0, plural, one {# tool} other {# tools}}"
+msgstr "{0, plural, one {# tool} other {# tools}}"
 
 #: src/pages/router-policy/quick-add.tsx:311
 msgid "{selectedCount} selected"
@@ -39,10 +44,11 @@ msgstr "A model with this ID already exists."
 #: src/pages/router-policy/index.tsx:399
 #: src/pages/upstream-llm/index.tsx:472
 #: src/pages/upstream-mcp/index.tsx:427
-#: src/pages/virtual-keys/index.tsx:407
+#: src/pages/virtual-keys/index.tsx:421
 msgid "Actions"
 msgstr "Actions"
 
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:250
 #: src/pages/virtual-keys/policies-dialog.tsx:220
 msgid "Add"
 msgstr "Add"
@@ -58,6 +64,10 @@ msgstr "Add \"{term}\""
 #: src/pages/upstream-mcp/headers-field.tsx:184
 msgid "Add header"
 msgstr "Add header"
+
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:213
+msgid "Add MCP tools"
+msgstr "Add MCP tools"
 
 #: src/pages/upstream-llm/pricing-editor.tsx:343
 msgid "Add model"
@@ -76,6 +86,7 @@ msgid "Add router policies"
 msgstr "Add router policies"
 
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:124
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:297
 #: src/pages/virtual-keys/add-policies-dialog.tsx:239
 msgid "Add selected"
 msgstr "Add selected"
@@ -112,7 +123,6 @@ msgid "Applied when a daily or monthly limit is reached."
 msgstr "Applied when a daily or monthly limit is reached."
 
 #: src/components/time-range-picker.tsx:221
-#: src/pages/upstream-mcp/tool-select-dialog.tsx:161
 msgid "Apply"
 msgstr "Apply"
 
@@ -192,15 +202,15 @@ msgstr "Cached Tokens"
 #: src/components/model-schema/model-schema-dialog.tsx:429
 #: src/pages/router-policy/create-dialog.tsx:83
 #: src/pages/router-policy/edit-dialog.tsx:126
-#: src/pages/router-policy/import-schema-button.tsx:373
+#: src/pages/router-policy/import-schema-button.tsx:245
 #: src/pages/router-policy/option-picker-dialog.tsx:164
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:121
 #: src/pages/upstream-llm/create-dialog.tsx:100
 #: src/pages/upstream-llm/edit-dialog.tsx:122
 #: src/pages/upstream-llm/test-dialog.tsx:159
-#: src/pages/upstream-mcp/create-dialog.tsx:88
+#: src/pages/upstream-mcp/create-dialog.tsx:87
 #: src/pages/upstream-mcp/edit-dialog.tsx:123
-#: src/pages/upstream-mcp/tool-select-dialog.tsx:158
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:283
 #: src/pages/virtual-keys/add-policies-dialog.tsx:232
 #: src/pages/virtual-keys/create-dialog.tsx:122
 #: src/pages/virtual-keys/edit-dialog.tsx:131
@@ -263,18 +273,14 @@ msgid "Clone"
 msgstr "Clone"
 
 #: src/pages/dashboard/integration-guide.tsx:98
-#: src/pages/upstream-mcp/tool-list-dialog.tsx:100
+#: src/pages/upstream-mcp/tool-list-dialog.tsx:78
 msgid "Close"
 msgstr "Close"
 
-#: src/pages/router-policy/import-schema-button.tsx:272
-#: src/pages/router-policy/import-schema-button.tsx:273
+#: src/components/expandable-checklist.tsx:65
+#: src/components/expandable-checklist.tsx:66
 msgid "Collapse"
 msgstr "Collapse"
-
-#: src/pages/dashboard/mcp-dashboard.tsx:24
-#~ msgid "Coming soon"
-#~ msgstr "Coming soon"
 
 #: src/pages/upstream-llm/fields.tsx:486
 msgid "Consecutive failures allowed before the upstream enters cooldown."
@@ -328,7 +334,7 @@ msgstr "Copy header value"
 msgid "Copy ID"
 msgstr "Copy ID"
 
-#: src/pages/virtual-keys/index.tsx:460
+#: src/pages/virtual-keys/index.tsx:474
 #: src/pages/virtual-keys/view-dialog.tsx:78
 msgid "Copy key"
 msgstr "Copy key"
@@ -358,7 +364,7 @@ msgstr "Cost"
 #: src/components/model-schema/model-schema-dialog.tsx:433
 #: src/pages/router-policy/create-dialog.tsx:87
 #: src/pages/upstream-llm/create-dialog.tsx:104
-#: src/pages/upstream-mcp/create-dialog.tsx:92
+#: src/pages/upstream-mcp/create-dialog.tsx:91
 #: src/pages/virtual-keys/create-dialog.tsx:126
 msgid "Create"
 msgstr "Create"
@@ -369,7 +375,7 @@ msgstr "Create"
 #: src/pages/upstream-llm/view-dialog.tsx:334
 #: src/pages/upstream-mcp/index.tsx:420
 #: src/pages/upstream-mcp/view-dialog.tsx:173
-#: src/pages/virtual-keys/index.tsx:400
+#: src/pages/virtual-keys/index.tsx:414
 #: src/pages/virtual-keys/view-dialog.tsx:114
 msgid "Created At"
 msgstr "Created At"
@@ -424,14 +430,14 @@ msgstr "Degraded priority"
 #: src/pages/upstream-mcp/index.tsx:536
 #: src/pages/virtual-keys/batch-delete-dialog.tsx:39
 #: src/pages/virtual-keys/delete-dialog.tsx:39
-#: src/pages/virtual-keys/index.tsx:507
+#: src/pages/virtual-keys/index.tsx:526
 msgid "Delete"
 msgstr "Delete"
 
 #: src/pages/router-policy/index.tsx:329
 #: src/pages/upstream-llm/index.tsx:407
 #: src/pages/upstream-mcp/index.tsx:365
-#: src/pages/virtual-keys/index.tsx:341
+#: src/pages/virtual-keys/index.tsx:355
 msgid "Delete All ({selectedCount})"
 msgstr "Delete All ({selectedCount})"
 
@@ -497,7 +503,7 @@ msgstr "Deleting {0} virtual keys takes effect immediately: they stop authentica
 #: src/pages/router-policy/index.tsx:576
 #: src/pages/upstream-llm/index.tsx:677
 #: src/pages/upstream-mcp/index.tsx:609
-#: src/pages/virtual-keys/index.tsx:588
+#: src/pages/virtual-keys/index.tsx:616
 msgid "Disable"
 msgstr "Disable"
 
@@ -513,7 +519,7 @@ msgstr "Disable upstream LLM"
 msgid "Disable upstream MCP"
 msgstr "Disable upstream MCP"
 
-#: src/pages/virtual-keys/index.tsx:584
+#: src/pages/virtual-keys/index.tsx:612
 msgid "Disable virtual key"
 msgstr "Disable virtual key"
 
@@ -521,17 +527,16 @@ msgstr "Disable virtual key"
 #: src/pages/request-logs/filters.tsx:460
 #: src/pages/router-policy/view-dialog.tsx:112
 #: src/pages/upstream-llm/view-dialog.tsx:331
-#: src/pages/upstream-mcp/tool-badge-cell.tsx:74
-#: src/pages/upstream-mcp/tool-list-dialog.tsx:84
 #: src/pages/upstream-mcp/view-dialog.tsx:170
 #: src/pages/virtual-keys/add-policies-dialog.tsx:211
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:385
 #: src/pages/virtual-keys/policies-dialog.tsx:323
 #: src/pages/virtual-keys/view-dialog.tsx:83
 msgid "Disabled"
 msgstr "Disabled"
 
 #. placeholder {0}: disableTarget.name
-#: src/pages/virtual-keys/index.tsx:586
+#: src/pages/virtual-keys/index.tsx:614
 msgid "Disabling \"{0}\" takes effect immediately: the key stops authenticating and callers using it will be interrupted."
 msgstr "Disabling \"{0}\" takes effect immediately: the key stops authenticating and callers using it will be interrupted."
 
@@ -545,7 +550,7 @@ msgstr "Disabling \"{0}\" takes effect immediately."
 #: src/pages/router-policy/index.tsx:498
 #: src/pages/upstream-llm/index.tsx:579
 #: src/pages/upstream-mcp/index.tsx:521
-#: src/pages/virtual-keys/index.tsx:492
+#: src/pages/virtual-keys/index.tsx:506
 msgid "Edit"
 msgstr "Edit"
 
@@ -562,7 +567,6 @@ msgid "Edit router policy"
 msgstr "Edit router policy"
 
 #: src/pages/router-policy/option-picker-dialog.tsx:94
-#: src/pages/upstream-mcp/tools-field.tsx:136
 msgid "Edit selection"
 msgstr "Edit selection"
 
@@ -592,24 +596,20 @@ msgstr "Edit virtual key"
 #: src/pages/upstream-llm/view-dialog.tsx:331
 #: src/pages/upstream-mcp/index.tsx:416
 #: src/pages/upstream-mcp/index.tsx:495
-#: src/pages/upstream-mcp/tool-list-dialog.tsx:84
 #: src/pages/upstream-mcp/view-dialog.tsx:168
 #: src/pages/upstream-mcp/view-dialog.tsx:170
 #: src/pages/virtual-keys/add-policies-dialog.tsx:187
 #: src/pages/virtual-keys/add-policies-dialog.tsx:211
-#: src/pages/virtual-keys/index.tsx:396
-#: src/pages/virtual-keys/index.tsx:476
+#: src/pages/virtual-keys/index.tsx:410
+#: src/pages/virtual-keys/index.tsx:490
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:281
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:385
 #: src/pages/virtual-keys/policies-dialog.tsx:254
 #: src/pages/virtual-keys/policies-dialog.tsx:323
 #: src/pages/virtual-keys/view-dialog.tsx:81
 #: src/pages/virtual-keys/view-dialog.tsx:83
 msgid "Enabled"
 msgstr "Enabled"
-
-#: src/pages/upstream-mcp/tool-list-dialog.tsx:53
-#: src/pages/upstream-mcp/tool-select-dialog.tsx:84
-msgid "Enabled {enabledCount} · Disabled {disabledCount}"
-msgstr "Enabled {enabledCount} · Disabled {disabledCount}"
 
 #: src/components/time-range-picker.tsx:207
 #: src/pages/upstream-llm/pricing-editor.tsx:135
@@ -689,8 +689,8 @@ msgstr "Error"
 msgid "Every day"
 msgstr "Every day"
 
-#: src/pages/router-policy/import-schema-button.tsx:272
-#: src/pages/router-policy/import-schema-button.tsx:273
+#: src/components/expandable-checklist.tsx:65
+#: src/components/expandable-checklist.tsx:66
 msgid "Expand"
 msgstr "Expand"
 
@@ -702,7 +702,7 @@ msgstr "Failed {failureCount} times in a row"
 msgid "Failed to fetch models"
 msgstr "Failed to fetch models"
 
-#: src/pages/upstream-mcp/tools-field.tsx:86
+#: src/pages/upstream-mcp/tools-field.tsx:78
 msgid "Failed to fetch tools"
 msgstr "Failed to fetch tools"
 
@@ -717,6 +717,10 @@ msgstr "Failed to load MCP log."
 #: src/pages/mcp-logs/index.tsx:344
 msgid "Failed to load MCP logs."
 msgstr "Failed to load MCP logs."
+
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:297
+msgid "Failed to load MCP tools."
+msgstr "Failed to load MCP tools."
 
 #: src/pages/request-logs/detail-dialog.tsx:271
 msgid "Failed to load request log."
@@ -736,30 +740,31 @@ msgstr "Failed to load router policies."
 msgid "Failed to load settings."
 msgstr "Failed to load settings."
 
-#: src/pages/router-policy/import-schema-button.tsx:238
+#: src/pages/router-policy/import-schema-button.tsx:208
 #: src/pages/upstream-llm/index.tsx:483
 msgid "Failed to load upstream LLMs."
 msgstr "Failed to load upstream LLMs."
 
 #: src/pages/upstream-mcp/index.tsx:438
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:240
 msgid "Failed to load upstream MCPs."
 msgstr "Failed to load upstream MCPs."
 
-#: src/pages/virtual-keys/index.tsx:418
+#: src/pages/virtual-keys/index.tsx:432
 msgid "Failed to load virtual keys."
 msgstr "Failed to load virtual keys."
 
-#: src/pages/upstream-mcp/tools-field.tsx:155
+#: src/pages/upstream-mcp/tools-field.tsx:142
 msgid "Fetch tools"
 msgstr "Fetch tools"
 
-#: src/pages/upstream-mcp/tools-field.tsx:128
+#: src/pages/upstream-mcp/tools-field.tsx:115
 msgid "Fetch tools to load the list."
 msgstr "Fetch tools to load the list."
 
-#: src/pages/upstream-mcp/tools-field.tsx:106
-msgid "Fetched from the MCP server. Disabled tools stay hidden and cannot be called."
-msgstr "Fetched from the MCP server. Disabled tools stay hidden and cannot be called."
+#: src/pages/upstream-mcp/tools-field.tsx:94
+msgid "Fetched from the MCP server. Tools are authorized per virtual key."
+msgstr "Fetched from the MCP server. Tools are authorized per virtual key."
 
 #: src/pages/router-policy/quick-add.tsx:638
 #: src/pages/router-policy/quick-add.tsx:799
@@ -848,18 +853,18 @@ msgstr "ID"
 #: src/pages/upstream-llm/fields.tsx:459
 #: src/pages/upstream-llm/fields.tsx:460
 #: src/pages/upstream-llm/view-dialog.tsx:278
-#: src/pages/upstream-mcp/fields.tsx:226
-#: src/pages/upstream-mcp/fields.tsx:227
+#: src/pages/upstream-mcp/fields.tsx:222
+#: src/pages/upstream-mcp/fields.tsx:223
 #: src/pages/upstream-mcp/view-dialog.tsx:151
 msgid "Idle timeout"
 msgstr "Idle timeout"
 
-#: src/pages/router-policy/import-schema-button.tsx:62
-#: src/pages/router-policy/import-schema-button.tsx:380
+#: src/pages/router-policy/import-schema-button.tsx:66
+#: src/pages/router-policy/import-schema-button.tsx:252
 msgid "Import"
 msgstr "Import"
 
-#: src/pages/router-policy/import-schema-button.tsx:215
+#: src/pages/router-policy/import-schema-button.tsx:185
 msgid "Import model schema"
 msgstr "Import model schema"
 
@@ -907,7 +912,7 @@ msgid "key"
 msgstr "key"
 
 #: src/pages/virtual-keys/create-dialog.tsx:104
-#: src/pages/virtual-keys/index.tsx:390
+#: src/pages/virtual-keys/index.tsx:404
 #: src/pages/virtual-keys/view-dialog.tsx:75
 msgid "Key"
 msgstr "Key"
@@ -949,12 +954,14 @@ msgstr "Limit"
 #: src/pages/request-logs/filters.tsx:122
 #: src/pages/request-logs/filters.tsx:413
 #: src/pages/request-logs/index.tsx:584
-#: src/pages/router-policy/import-schema-button.tsx:234
+#: src/pages/router-policy/import-schema-button.tsx:204
 #: src/pages/router-policy/index.tsx:406
 #: src/pages/upstream-llm/index.tsx:479
 #: src/pages/upstream-mcp/index.tsx:434
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:236
 #: src/pages/virtual-keys/add-policies-dialog.tsx:154
-#: src/pages/virtual-keys/index.tsx:414
+#: src/pages/virtual-keys/index.tsx:428
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:293
 #: src/pages/virtual-keys/policies-dialog.tsx:266
 msgid "Loading..."
 msgstr "Loading..."
@@ -978,10 +985,6 @@ msgstr "Losses"
 #: src/components/priority-field.tsx:34
 msgid "Lower values have a higher priority."
 msgstr "Lower values have a higher priority."
-
-#: src/pages/dashboard/mcp-dashboard.tsx:35
-#~ msgid "Manage upstream MCPs"
-#~ msgstr "Manage upstream MCPs"
 
 #: src/pages/upstream-llm/fields.tsx:507
 #: src/pages/upstream-llm/fields.tsx:508
@@ -1010,21 +1013,13 @@ msgid "Maximum concurrent requests; 0 means unlimited."
 msgstr "Maximum concurrent requests; 0 means unlimited."
 
 #: src/pages/upstream-llm/fields.tsx:462
-#: src/pages/upstream-mcp/fields.tsx:229
+#: src/pages/upstream-mcp/fields.tsx:225
 msgid "Maximum time to wait for new data before closing the request."
 msgstr "Maximum time to wait for new data before closing the request."
 
 #: src/pages/dashboard/integration-guide.tsx:81
 msgid "MCP"
 msgstr "MCP"
-
-#: src/pages/dashboard/mcp-dashboard.tsx:21
-#~ msgid "MCP dashboard"
-#~ msgstr "MCP dashboard"
-
-#: src/pages/dashboard/mcp-dashboard.tsx:28
-#~ msgid "MCP gateway metrics will appear here once the upstream MCP statistics are available."
-#~ msgstr "MCP gateway metrics will appear here once the upstream MCP statistics are available."
 
 #: src/pages/mcp-logs/detail-dialog.tsx:55
 msgid "MCP log"
@@ -1033,6 +1028,23 @@ msgstr "MCP log"
 #: src/layouts/nav.ts:36
 msgid "MCP Logs"
 msgstr "MCP Logs"
+
+#: src/pages/virtual-keys/index.tsx:516
+msgid "MCP tools"
+msgstr "MCP tools"
+
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:192
+msgid "MCP tools added"
+msgstr "MCP tools added"
+
+#. placeholder {0}: vk.name
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:214
+msgid "MCP tools of \"{0}\""
+msgstr "MCP tools of \"{0}\""
+
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:190
+msgid "MCP tools removed from this virtual key"
+msgstr "MCP tools removed from this virtual key"
 
 #: src/pages/dashboard/metric-chart.tsx:49
 msgid "Metric"
@@ -1069,11 +1081,11 @@ msgstr "Model"
 msgid "Model name"
 msgstr "Model name"
 
-#: src/pages/router-policy/import-schema-button.tsx:149
+#: src/pages/router-policy/import-schema-button.tsx:158
 msgid "Model not found"
 msgstr "Model not found"
 
-#: src/pages/router-policy/import-schema-button.tsx:156
+#: src/pages/router-policy/import-schema-button.tsx:165
 msgid "Model schema imported"
 msgstr "Model schema imported"
 
@@ -1105,12 +1117,13 @@ msgstr "Move period up"
 #: src/pages/upstream-llm/fields.tsx:386
 #: src/pages/upstream-llm/index.tsx:446
 #: src/pages/upstream-llm/view-dialog.tsx:225
-#: src/pages/upstream-mcp/fields.tsx:179
+#: src/pages/upstream-mcp/fields.tsx:175
 #: src/pages/upstream-mcp/index.tsx:404
 #: src/pages/upstream-mcp/view-dialog.tsx:93
 #: src/pages/virtual-keys/create-dialog.tsx:88
 #: src/pages/virtual-keys/edit-dialog.tsx:107
-#: src/pages/virtual-keys/index.tsx:379
+#: src/pages/virtual-keys/index.tsx:393
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:272
 #: src/pages/virtual-keys/policies-dialog.tsx:242
 #: src/pages/virtual-keys/view-dialog.tsx:71
 msgid "Name"
@@ -1139,7 +1152,7 @@ msgstr "Never: only match upstreams that natively serve the requested endpoint."
 #: src/pages/router-policy/index.tsx:345
 #: src/pages/upstream-llm/index.tsx:423
 #: src/pages/upstream-mcp/index.tsx:381
-#: src/pages/virtual-keys/index.tsx:356
+#: src/pages/virtual-keys/index.tsx:370
 msgid "New"
 msgstr "New"
 
@@ -1156,7 +1169,7 @@ msgstr "New router policy"
 msgid "New upstream LLM"
 msgstr "New upstream LLM"
 
-#: src/pages/upstream-mcp/create-dialog.tsx:79
+#: src/pages/upstream-mcp/create-dialog.tsx:78
 msgid "New upstream MCP"
 msgstr "New upstream MCP"
 
@@ -1177,7 +1190,7 @@ msgstr "Next"
 #: src/pages/router-policy/index.tsx:421
 #: src/pages/upstream-llm/index.tsx:494
 #: src/pages/upstream-mcp/index.tsx:449
-#: src/pages/virtual-keys/index.tsx:429
+#: src/pages/virtual-keys/index.tsx:443
 msgid "No data"
 msgstr "No data"
 
@@ -1195,8 +1208,14 @@ msgid "No limit"
 msgstr "No limit"
 
 #: src/pages/request-logs/filters.tsx:159
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:254
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:309
 msgid "No matches"
 msgstr "No matches"
+
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:311
+msgid "No MCP tools authorized."
+msgstr "No MCP tools authorized."
 
 #: src/components/model-schema/model-badge-cell.tsx:168
 #: src/components/model-schema/model-summary.tsx:10
@@ -1232,20 +1251,24 @@ msgstr "No router policies found"
 msgid "No time periods; the base prices apply all day."
 msgstr "No time periods; the base prices apply all day."
 
-#: src/pages/upstream-mcp/tool-badge-cell.tsx:48
-#: src/pages/upstream-mcp/tool-list-dialog.tsx:59
-#: src/pages/upstream-mcp/tools-field.tsx:126
+#: src/pages/upstream-mcp/tool-badge-cell.tsx:34
+#: src/pages/upstream-mcp/tool-list-dialog.tsx:50
+#: src/pages/upstream-mcp/tools-field.tsx:113
 #: src/pages/upstream-mcp/view-dialog.tsx:130
 msgid "No tools"
 msgstr "No tools"
 
-#: src/pages/upstream-mcp/tool-select-dialog.tsx:103
-msgid "No tools found"
-msgstr "No tools found"
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:256
+msgid "No tools available"
+msgstr "No tools available"
 
-#: src/pages/router-policy/import-schema-button.tsx:249
+#: src/pages/router-policy/import-schema-button.tsx:219
 msgid "No upstream LLMs found"
 msgstr "No upstream LLMs found"
+
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:252
+msgid "No upstream MCPs found"
+msgstr "No upstream MCPs found"
 
 #: src/pages/request-logs/detail-dialog.tsx:310
 msgid "Non-streaming"
@@ -1380,7 +1403,7 @@ msgstr "Pricing"
 #: src/pages/router-policy/index.tsx:372
 #: src/pages/router-policy/view-dialog.tsx:80
 #: src/pages/virtual-keys/add-policies-dialog.tsx:184
-#: src/pages/virtual-keys/index.tsx:383
+#: src/pages/virtual-keys/index.tsx:397
 #: src/pages/virtual-keys/policies-dialog.tsx:245
 #: src/pages/virtual-keys/view-dialog.tsx:72
 #: src/pages/virtual-keys/view-dialog.tsx:100
@@ -1408,7 +1431,7 @@ msgstr "Queue time"
 
 #: src/pages/upstream-llm/fields.tsx:375
 #: src/pages/upstream-llm/view-dialog.tsx:212
-#: src/pages/virtual-keys/index.tsx:393
+#: src/pages/virtual-keys/index.tsx:407
 #: src/pages/virtual-keys/view-dialog.tsx:86
 msgid "Quota"
 msgstr "Quota"
@@ -1433,7 +1456,7 @@ msgstr "Reason"
 #: src/pages/router-policy/index.tsx:334
 #: src/pages/upstream-llm/index.tsx:412
 #: src/pages/upstream-mcp/index.tsx:370
-#: src/pages/virtual-keys/index.tsx:346
+#: src/pages/virtual-keys/index.tsx:360
 msgid "Refresh"
 msgstr "Refresh"
 
@@ -1454,6 +1477,11 @@ msgstr "Reject"
 msgid "reject: returns 403."
 msgstr "reject: returns 403."
 
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:285
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:360
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:394
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:432
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:443
 #: src/pages/virtual-keys/policies-dialog.tsx:258
 #: src/pages/virtual-keys/policies-dialog.tsx:329
 #: src/pages/virtual-keys/policies-dialog.tsx:365
@@ -1461,6 +1489,7 @@ msgstr "reject: returns 403."
 msgid "Remove"
 msgstr "Remove"
 
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:245
 #: src/pages/virtual-keys/policies-dialog.tsx:215
 msgid "Remove ({selectedCount})"
 msgstr "Remove ({selectedCount})"
@@ -1481,6 +1510,10 @@ msgstr "Remove filter"
 msgid "Remove header"
 msgstr "Remove header"
 
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:430
+msgid "Remove MCP tools"
+msgstr "Remove MCP tools"
+
 #: src/pages/upstream-llm/pricing-editor.tsx:219
 msgid "Remove model pricing"
 msgstr "Remove model pricing"
@@ -1492,6 +1525,10 @@ msgstr "Remove period"
 #: src/pages/virtual-keys/policies-dialog.tsx:363
 msgid "Remove router policy"
 msgstr "Remove router policy"
+
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:441
+msgid "Remove selected MCP tools"
+msgstr "Remove selected MCP tools"
 
 #: src/pages/virtual-keys/policies-dialog.tsx:374
 msgid "Remove selected router policies"
@@ -1558,7 +1595,7 @@ msgstr "Requests"
 #: src/components/quota-fields.tsx:57
 #: src/components/quota-fields.tsx:111
 #: src/pages/upstream-llm/index.tsx:694
-#: src/pages/virtual-keys/index.tsx:605
+#: src/pages/virtual-keys/index.tsx:633
 msgid "Reset"
 msgstr "Reset"
 
@@ -1577,14 +1614,14 @@ msgid "Reset the daily and monthly usage of \"{0}\" to zero and clear its quota 
 msgstr "Reset the daily and monthly usage of \"{0}\" to zero and clear its quota cooldown? This cannot be undone."
 
 #. placeholder {0}: resetTarget.name
-#: src/pages/virtual-keys/index.tsx:603
+#: src/pages/virtual-keys/index.tsx:631
 msgid "Reset the daily and monthly usage of \"{0}\" to zero? This cannot be undone."
 msgstr "Reset the daily and monthly usage of \"{0}\" to zero? This cannot be undone."
 
 #: src/pages/upstream-llm/index.tsx:589
 #: src/pages/upstream-llm/index.tsx:690
-#: src/pages/virtual-keys/index.tsx:502
-#: src/pages/virtual-keys/index.tsx:601
+#: src/pages/virtual-keys/index.tsx:521
+#: src/pages/virtual-keys/index.tsx:629
 msgid "Reset usage"
 msgstr "Reset usage"
 
@@ -1601,18 +1638,20 @@ msgstr "Response body"
 #: src/pages/request-logs/detail-dialog.tsx:273
 #: src/pages/request-logs/filters.tsx:423
 #: src/pages/request-logs/index.tsx:594
-#: src/pages/router-policy/import-schema-button.tsx:244
+#: src/pages/router-policy/import-schema-button.tsx:214
 #: src/pages/router-policy/index.tsx:416
 #: src/pages/settings/index.tsx:27
 #: src/pages/upstream-llm/index.tsx:489
 #: src/pages/upstream-mcp/index.tsx:444
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:246
 #: src/pages/virtual-keys/add-policies-dialog.tsx:164
-#: src/pages/virtual-keys/index.tsx:424
+#: src/pages/virtual-keys/index.tsx:438
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:303
 #: src/pages/virtual-keys/policies-dialog.tsx:276
 msgid "Retry"
 msgstr "Retry"
 
-#: src/pages/virtual-keys/index.tsx:497
+#: src/pages/virtual-keys/index.tsx:511
 msgid "Router policies"
 msgstr "Router policies"
 
@@ -1682,7 +1721,8 @@ msgstr "Schema must be a JSON object."
 #: src/pages/router-policy/index.tsx:310
 #: src/pages/upstream-llm/index.tsx:382
 #: src/pages/upstream-mcp/index.tsx:346
-#: src/pages/virtual-keys/index.tsx:322
+#: src/pages/virtual-keys/index.tsx:336
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:230
 #: src/pages/virtual-keys/policies-dialog.tsx:200
 msgid "search"
 msgstr "search"
@@ -1694,7 +1734,8 @@ msgstr "Search"
 
 #: src/pages/router-policy/index.tsx:311
 #: src/pages/upstream-llm/index.tsx:383
-#: src/pages/virtual-keys/index.tsx:323
+#: src/pages/virtual-keys/index.tsx:337
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:231
 #: src/pages/virtual-keys/policies-dialog.tsx:201
 msgid "Search by name"
 msgstr "Search by name"
@@ -1718,18 +1759,18 @@ msgid "Search router policies"
 msgstr "Search router policies"
 
 #: src/pages/mcp-logs/index.tsx:249
-#: src/pages/upstream-mcp/tool-select-dialog.tsx:93
-#: src/pages/upstream-mcp/tool-select-dialog.tsx:94
 msgid "Search tools"
 msgstr "Search tools"
 
 #: src/pages/request-logs/index.tsx:665
-#: src/pages/router-policy/import-schema-button.tsx:224
-#: src/pages/router-policy/import-schema-button.tsx:225
+#: src/pages/router-policy/import-schema-button.tsx:194
+#: src/pages/router-policy/import-schema-button.tsx:195
 msgid "Search upstream LLMs"
 msgstr "Search upstream LLMs"
 
 #: src/pages/mcp-logs/index.tsx:386
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:222
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:223
 msgid "Search upstream MCPs"
 msgstr "Search upstream MCPs"
 
@@ -1742,18 +1783,19 @@ msgstr "Search virtual keys"
 #: src/pages/upstream-llm/fields.tsx:467
 #: src/pages/upstream-llm/fields.tsx:478
 #: src/pages/upstream-llm/fields.tsx:502
-#: src/pages/upstream-mcp/fields.tsx:234
-#: src/pages/upstream-mcp/fields.tsx:245
+#: src/pages/upstream-mcp/fields.tsx:230
+#: src/pages/upstream-mcp/fields.tsx:241
 msgid "seconds"
 msgstr "seconds"
 
+#. placeholder {0}: group.upstream_mcp_name
 #. placeholder {0}: llm.name
 #. placeholder {0}: mcp.name
-#. placeholder {0}: policy.name
 #: src/pages/router-policy/index.tsx:442
 #: src/pages/upstream-llm/index.tsx:513
 #: src/pages/upstream-mcp/index.tsx:468
-#: src/pages/virtual-keys/index.tsx:448
+#: src/pages/virtual-keys/index.tsx:462
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:342
 #: src/pages/virtual-keys/policies-dialog.tsx:304
 msgid "Select {0}"
 msgstr "Select {0}"
@@ -1765,11 +1807,10 @@ msgstr "Select {0}"
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:97
 #: src/pages/upstream-llm/index.tsx:442
 #: src/pages/upstream-mcp/index.tsx:400
-#: src/pages/upstream-mcp/tool-select-dialog.tsx:108
-#: src/pages/upstream-mcp/tool-select-dialog.tsx:114
 #: src/pages/virtual-keys/add-policies-dialog.tsx:174
 #: src/pages/virtual-keys/add-policies-dialog.tsx:181
-#: src/pages/virtual-keys/index.tsx:375
+#: src/pages/virtual-keys/index.tsx:389
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:268
 #: src/pages/virtual-keys/policies-dialog.tsx:238
 msgid "Select all"
 msgstr "Select all"
@@ -1785,10 +1826,6 @@ msgstr "Select models"
 #: src/pages/request-logs/index.tsx:689
 msgid "Select router policy"
 msgstr "Select router policy"
-
-#: src/pages/upstream-mcp/tool-select-dialog.tsx:79
-msgid "Select tools"
-msgstr "Select tools"
 
 #: src/pages/request-logs/index.tsx:664
 msgid "Select upstream LLM"
@@ -1847,7 +1884,7 @@ msgstr "Show value"
 #: src/pages/router-policy/index.tsx:393
 #: src/pages/upstream-llm/index.tsx:466
 #: src/pages/upstream-mcp/index.tsx:421
-#: src/pages/virtual-keys/index.tsx:401
+#: src/pages/virtual-keys/index.tsx:415
 msgid "Sort by Created At"
 msgstr "Sort by Created At"
 
@@ -1857,7 +1894,7 @@ msgid "Sort by Latency"
 msgstr "Sort by Latency"
 
 #: src/pages/router-policy/index.tsx:373
-#: src/pages/virtual-keys/index.tsx:384
+#: src/pages/virtual-keys/index.tsx:398
 msgid "Sort by Priority"
 msgstr "Sort by Priority"
 
@@ -1883,6 +1920,7 @@ msgstr "Start and end must differ."
 #: src/pages/upstream-llm/view-dialog.tsx:320
 #: src/pages/upstream-mcp/index.tsx:413
 #: src/pages/upstream-mcp/view-dialog.tsx:165
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:278
 #: src/pages/virtual-keys/policies-dialog.tsx:251
 msgid "Status"
 msgstr "Status"
@@ -1944,7 +1982,7 @@ msgstr "The page you're looking for doesn't exist."
 msgid "The provider returned no model entries."
 msgstr "The provider returned no model entries."
 
-#: src/pages/upstream-mcp/fields.tsx:195
+#: src/pages/upstream-mcp/fields.tsx:191
 msgid "The Streamable HTTP endpoint of the MCP server."
 msgstr "The Streamable HTTP endpoint of the MCP server."
 
@@ -1966,6 +2004,8 @@ msgid "This upstream has no models."
 msgstr "This upstream has no models."
 
 #. placeholder {0}: removeTarget.name
+#. placeholder {0}: removeTarget.upstream_mcp_name
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:431
 #: src/pages/virtual-keys/policies-dialog.tsx:364
 msgid "This virtual key will no longer be authorized to use \"{0}\"."
 msgstr "This virtual key will no longer be authorized to use \"{0}\"."
@@ -1974,6 +2014,11 @@ msgstr "This virtual key will no longer be authorized to use \"{0}\"."
 #: src/pages/virtual-keys/policies-dialog.tsx:375
 msgid "This virtual key will no longer be authorized to use {0} router policies."
 msgstr "This virtual key will no longer be authorized to use {0} router policies."
+
+#. placeholder {0}: batchRows.length
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:442
+msgid "This virtual key will no longer be authorized to use the tools of {0} upstream MCPs."
+msgstr "This virtual key will no longer be authorized to use the tools of {0} upstream MCPs."
 
 #: src/components/time-range-picker.tsx:175
 #: src/pages/dashboard/shared.tsx:209
@@ -2031,10 +2076,11 @@ msgstr "Tool schema"
 #: src/pages/dashboard/mcp-dashboard.tsx:497
 #: src/pages/mcp-logs/index.tsx:388
 #: src/pages/upstream-mcp/index.tsx:410
-#: src/pages/upstream-mcp/tool-list-dialog.tsx:48
-#: src/pages/upstream-mcp/tools-field.tsx:101
-#: src/pages/upstream-mcp/tools-field.tsx:104
+#: src/pages/upstream-mcp/tool-list-dialog.tsx:44
+#: src/pages/upstream-mcp/tools-field.tsx:89
+#: src/pages/upstream-mcp/tools-field.tsx:92
 #: src/pages/upstream-mcp/view-dialog.tsx:125
+#: src/pages/virtual-keys/mcp-tools-dialog.tsx:275
 msgid "Tools"
 msgstr "Tools"
 
@@ -2055,15 +2101,15 @@ msgid "Total duration"
 msgstr "Total duration"
 
 #: src/pages/upstream-llm/fields.tsx:475
-#: src/pages/upstream-mcp/fields.tsx:242
+#: src/pages/upstream-mcp/fields.tsx:238
 msgid "Total time limit for one request to the upstream."
 msgstr "Total time limit for one request to the upstream."
 
 #: src/pages/upstream-llm/fields.tsx:472
 #: src/pages/upstream-llm/fields.tsx:473
 #: src/pages/upstream-llm/view-dialog.tsx:285
-#: src/pages/upstream-mcp/fields.tsx:239
-#: src/pages/upstream-mcp/fields.tsx:240
+#: src/pages/upstream-mcp/fields.tsx:235
+#: src/pages/upstream-mcp/fields.tsx:236
 #: src/pages/upstream-mcp/view-dialog.tsx:158
 msgid "Total timeout"
 msgstr "Total timeout"
@@ -2204,8 +2250,8 @@ msgstr "upstream: a single target matches exactly; multiple targets are tried in
 msgid "Upstreams"
 msgstr "Upstreams"
 
-#: src/pages/upstream-mcp/fields.tsx:190
-#: src/pages/upstream-mcp/fields.tsx:193
+#: src/pages/upstream-mcp/fields.tsx:186
+#: src/pages/upstream-mcp/fields.tsx:189
 #: src/pages/upstream-mcp/index.tsx:407
 #: src/pages/upstream-mcp/view-dialog.tsx:94
 msgid "URL"
@@ -2217,7 +2263,7 @@ msgid "Usage"
 msgstr "Usage"
 
 #: src/pages/upstream-llm/index.tsx:268
-#: src/pages/virtual-keys/index.tsx:230
+#: src/pages/virtual-keys/index.tsx:238
 msgid "Usage reset"
 msgstr "Usage reset"
 
@@ -2249,15 +2295,15 @@ msgstr "Value"
 #: src/pages/router-policy/index.tsx:483
 #: src/pages/upstream-llm/index.tsx:564
 #: src/pages/upstream-mcp/index.tsx:506
-#: src/pages/virtual-keys/index.tsx:487
+#: src/pages/virtual-keys/index.tsx:501
 msgid "View"
 msgstr "View"
 
-#: src/pages/upstream-mcp/tool-list-dialog.tsx:88
-#: src/pages/upstream-mcp/tool-select-dialog.tsx:144
+#: src/pages/upstream-mcp/tool-list-dialog.tsx:66
 msgid "View tool schema"
 msgstr "View tool schema"
 
+#: src/pages/upstream-mcp/tools-field.tsx:123
 #: src/pages/upstream-mcp/view-dialog.tsx:138
 msgid "View tools"
 msgstr "View tools"
@@ -2277,11 +2323,11 @@ msgstr "Virtual Key"
 msgid "Virtual key details"
 msgstr "Virtual key details"
 
-#: src/pages/virtual-keys/index.tsx:218
+#: src/pages/virtual-keys/index.tsx:226
 msgid "Virtual key disabled"
 msgstr "Virtual key disabled"
 
-#: src/pages/virtual-keys/index.tsx:217
+#: src/pages/virtual-keys/index.tsx:225
 msgid "Virtual key enabled"
 msgstr "Virtual key enabled"
 

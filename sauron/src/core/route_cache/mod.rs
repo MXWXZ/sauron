@@ -11,6 +11,7 @@ use crate::core::{
     router_policy::service::RouterPolicyService,
     upstream_health,
     upstream_llm::service::UpstreamLlmService,
+    upstream_mcp::service::UpstreamMcpService,
 };
 
 mod repo;
@@ -18,7 +19,7 @@ pub mod service;
 
 /// Whether `error` should replace `current`. `None` only clears an existing
 /// value; `Some` records the first error, replacing `NULL` or `"Unknown"`.
-fn should_update_last_error(current: &Option<String>, error: &Option<String>) -> bool {
+pub(crate) fn should_update_last_error(current: &Option<String>, error: &Option<String>) -> bool {
     match error {
         Some(_) => current.is_none() || current.as_deref() == Some(LAST_ERROR_UNKNOWN),
         None => current.is_some(),
@@ -229,6 +230,65 @@ pub async fn invalidate_llm_names(memorydb: &Arc<dyn MemoryDB>, names: &[String]
         repo::RouteCacheRepo::delete_llm_names(memorydb, names),
     )
     .await
+}
+
+pub async fn invalidate_mcp_names(memorydb: &Arc<dyn MemoryDB>, names: &[String]) -> Result<()> {
+    invalidate(
+        memorydb,
+        repo::Namespace::Mcp,
+        repo::RouteCacheRepo::delete_mcp_names(memorydb, names),
+    )
+    .await
+}
+
+pub async fn invalidate_mcp_tools(memorydb: &Arc<dyn MemoryDB>) -> Result<()> {
+    invalidate(
+        memorydb,
+        repo::Namespace::McpTools,
+        repo::RouteCacheRepo::delete_all_mcp_tools(memorydb),
+    )
+    .await
+}
+
+pub async fn invalidate_mcp_tools_for(
+    memorydb: &Arc<dyn MemoryDB>,
+    vkid: HyUuid,
+    upstream_ids: &[HyUuid],
+) -> Result<()> {
+    invalidate(
+        memorydb,
+        repo::Namespace::McpTools,
+        repo::RouteCacheRepo::delete_mcp_tools(memorydb, vkid, upstream_ids),
+    )
+    .await
+}
+
+/// Record the first forwarding error, or clear the previous one on success,
+/// refreshing the cached upstream MCP row. The database update is conditional
+/// so concurrent attempts do not duplicate the same transition.
+pub async fn set_mcp_last_error<C>(
+    db: &C,
+    memorydb: &Arc<dyn MemoryDB>,
+    upstream_id: HyUuid,
+    error: Option<String>,
+) -> Result<()>
+where
+    C: ConnectionTrait,
+{
+    let generation = service::generation(memorydb, repo::Namespace::Mcp).await;
+    let service = UpstreamMcpService::new(db);
+    let updated = match error {
+        Some(error) => service.set_first_error(upstream_id, error).await?,
+        None => service.clear_error(upstream_id).await?,
+    };
+    let Some(updated) = updated else {
+        return Ok(());
+    };
+    service::fill_generation("upstream MCP", generation, |generation| {
+        repo::RouteCacheRepo::set_mcp_checked(memorydb, generation, &updated)
+    })
+    .await;
+    Ok(())
 }
 
 #[cfg(test)]

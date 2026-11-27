@@ -92,6 +92,24 @@ where
             .ok_or(UpstreamMcpServiceError::NotFound)
     }
 
+    pub async fn find_many(
+        &self,
+        ids: &[HyUuid],
+    ) -> Result<Vec<upstream_mcps::Model>, UpstreamMcpServiceError> {
+        Ok(UpstreamMcpRepo::find_many(self.db, ids)
+            .await
+            .map_err(anyhow::Error::from)?)
+    }
+
+    pub async fn find_names(
+        &self,
+        ids: &[HyUuid],
+    ) -> Result<Vec<(HyUuid, String)>, UpstreamMcpServiceError> {
+        Ok(UpstreamMcpRepo::find_names(self.db, ids)
+            .await
+            .map_err(anyhow::Error::from)?)
+    }
+
     pub async fn create(
         &self,
         data: UpstreamMcpCreateReqData,
@@ -110,7 +128,7 @@ where
     }
 
     /// Update the provided fields of upstream MCP `id`; `tools` replaces the
-    /// whole tool map.
+    /// whole tool map and revokes grants to removed tools.
     pub async fn update(
         &self,
         id: HyUuid,
@@ -128,25 +146,51 @@ where
         if let Some(tools) = &data.tools {
             validate_tools(tools)?;
         }
-        match UpstreamMcpRepo::update(self.db, id, data).await {
-            Ok(mcp) => Ok(mcp),
+        let tools_changed = data.tools.is_some();
+        let mcp = match UpstreamMcpRepo::update(self.db, id, data).await {
+            Ok(mcp) => mcp,
             // The only unique column PATCH can change is `name`.
             Err(e) if matches!(e.sql_err(), Some(SqlErr::UniqueConstraintViolation(_))) => {
-                Err(UpstreamMcpServiceError::NameExists)
+                return Err(UpstreamMcpServiceError::NameExists);
             }
-            Err(e) => Err(UpstreamMcpServiceError::from_update_err(e)),
+            Err(e) => return Err(UpstreamMcpServiceError::from_update_err(e)),
+        };
+        if tools_changed {
+            crate::core::virtual_key::prune_mcp_tool_grants(self.db, id, &mcp.tools).await?;
         }
+        Ok(mcp)
+    }
+
+    /// Record a forwarding failure when no concrete error is stored yet.
+    pub async fn set_first_error(
+        &self,
+        id: HyUuid,
+        error: String,
+    ) -> Result<Option<upstream_mcps::Model>, UpstreamMcpServiceError> {
+        UpstreamMcpRepo::set_first_error(self.db, id, error)
+            .await
+            .map_err(UpstreamMcpServiceError::from_update_err)
+    }
+
+    /// Clear a previously recorded forwarding error.
+    pub async fn clear_error(
+        &self,
+        id: HyUuid,
+    ) -> Result<Option<upstream_mcps::Model>, UpstreamMcpServiceError> {
+        UpstreamMcpRepo::clear_error(self.db, id)
+            .await
+            .map_err(UpstreamMcpServiceError::from_update_err)
     }
 
     /// Fetch the upstream tools and compare them with the stored schema,
-    /// ignoring `disable`; store the failure reason in `last_error`.
+    /// storing the failure reason in `last_error`.
     pub async fn test(
         &self,
         id: HyUuid,
     ) -> Result<(upstream_mcps::Model, UpstreamMcpTestResult), UpstreamMcpServiceError> {
         let upstream = self.get(id).await?;
         let error = match schema::fetch_tools_for(&upstream).await {
-            Ok(tools) if tools.same_schema(&upstream.tools) => None,
+            Ok(tools) if tools == upstream.tools => None,
             Ok(_) => Some("tool schema differs from the stored schema".to_owned()),
             Err(err) => Some(err.to_string()),
         };

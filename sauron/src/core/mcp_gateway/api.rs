@@ -7,13 +7,17 @@ use actix_cloud::{
         web::{Bytes, Data, Path, ReqData},
     },
     response::RspResult,
+    state::GlobalState,
     tracing::warn,
 };
+use actix_cloud_extra::HyUuid;
+use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 
 use super::{
+    health::LastErrorRecorder,
     log::{McpLogContext, RequestMeta, ToolCallLog},
-    stream::{ContentKind, ResponseStream, StreamMode, content_kind, filter_disabled_tools},
+    stream::{ContentKind, ResponseStream, StreamMode, content_kind, filter_authorized_tools},
 };
 use crate::{
     api::{KeepErrorBody, Request, Sauron},
@@ -21,7 +25,8 @@ use crate::{
         entity::upstream_mcps,
         gateway::{error_chain, response_builder},
         http_client_with,
-        upstream_mcp::service::{UpstreamMcpService, UpstreamMcpServiceError, header_map},
+        route_cache::service::RouteCacheService,
+        upstream_mcp::service::header_map,
     },
 };
 
@@ -42,9 +47,10 @@ pub async fn mcp_gateway(
     req: HttpRequest,
     request: ReqData<Request>,
     sauron: Data<Sauron>,
+    global: Data<GlobalState>,
     body: Bytes,
 ) -> RspResult<HttpResponse> {
-    let mut response = mcp_gateway_inner(path, req, request, sauron, body).await?;
+    let mut response = mcp_gateway_inner(path, req, request, sauron, global, body).await?;
     // Keep upstream error bodies that the app-level error middleware would
     // otherwise drop.
     response.extensions_mut().insert(KeepErrorBody);
@@ -56,25 +62,32 @@ async fn mcp_gateway_inner(
     req: HttpRequest,
     request: ReqData<Request>,
     sauron: Data<Sauron>,
+    global: Data<GlobalState>,
     body: Bytes,
 ) -> RspResult<HttpResponse> {
     let name = path.into_inner();
     let started_at = Instant::now();
-    let upstream = match UpstreamMcpService::new(&sauron.db.conn)
-        .get_by_name(&name)
-        .await
-    {
-        Ok(upstream) if upstream.enable => upstream,
-        Ok(_) => return Ok(HttpResponse::NotFound().finish()),
-        Err(UpstreamMcpServiceError::NotFound) => return Ok(HttpResponse::NotFound().finish()),
+    let Some(vkid) = request.token.vkid else {
+        return Ok(HttpResponse::Unauthorized().finish());
+    };
+    let cache = RouteCacheService::new(&sauron.db.conn, global.memorydb.clone(), &sauron.cel);
+    let upstream = match cache.mcp_by_name(&name).await {
+        Ok(Some(upstream)) => upstream,
+        Ok(None) => return Ok(HttpResponse::NotFound().finish()),
         Err(err) => {
             warn!(name = %name, error = %err, "failed to load upstream MCP");
             return Ok(HttpResponse::InternalServerError().finish());
         }
     };
+    let context = GatewayContext {
+        sauron: &sauron,
+        global: &global,
+        vkid,
+        cache,
+    };
 
     if req.method() == Method::POST {
-        return forward_post(&upstream, &req, &request, &sauron, &body, started_at).await;
+        return forward_post(&upstream, &req, &request, &context, &body, started_at).await;
     }
     if req.method() == Method::GET || req.method() == Method::DELETE {
         return forward(
@@ -85,6 +98,7 @@ async fn mcp_gateway_inner(
             },
             None,
             None,
+            &context,
         )
         .await;
     }
@@ -99,14 +113,22 @@ struct UpstreamRequest<'a> {
     body: &'a Bytes,
 }
 
+/// Request context shared by the authorization and forwarding helpers.
+struct GatewayContext<'a> {
+    sauron: &'a Sauron,
+    global: &'a GlobalState,
+    vkid: HyUuid,
+    cache: RouteCacheService<'a, DatabaseConnection>,
+}
+
 /// Dispatch one JSON-RPC message: `tools/call` is logged and may be rejected
-/// locally, `tools/list` has blacklisted tools filtered out, and everything
-/// else is forwarded untouched.
+/// locally, `tools/list` is filtered to the tools authorized to the calling
+/// virtual key, and everything else is forwarded untouched.
 async fn forward_post(
     upstream: &upstream_mcps::Model,
     req: &HttpRequest,
     request: &Request,
-    sauron: &Sauron,
+    context: &GatewayContext<'_>,
     body: &Bytes,
     started_at: Instant,
 ) -> RspResult<HttpResponse> {
@@ -117,65 +139,85 @@ async fn forward_post(
     };
     match classify_request(body) {
         RequestKind::ToolCall { name, id } => {
-            forward_tool_call(request_upstream, request, sauron, name, id, started_at).await
+            forward_tool_call(request_upstream, request, context, name, id, started_at).await
         }
         RequestKind::ToolList => {
-            let disabled = disabled_tools(upstream);
-            forward(request_upstream, disabled, None).await
+            let authorized = match authorized_tools(context, upstream).await {
+                Ok(authorized) => authorized,
+                Err(_) => return Ok(HttpResponse::InternalServerError().finish()),
+            };
+            forward(request_upstream, Some(authorized), None, context).await
         }
-        RequestKind::Other => forward(request_upstream, None, None).await,
+        RequestKind::Other => forward(request_upstream, None, None, context).await,
     }
 }
 
-/// Forward a tool call, rejecting malformed requests and disabled tools
-/// locally while logging every call.
+/// Load the tools authorized to the calling key for `upstream`, logging
+/// failures.
+async fn authorized_tools(
+    context: &GatewayContext<'_>,
+    upstream: &upstream_mcps::Model,
+) -> Result<BTreeSet<String>, String> {
+    context
+        .cache
+        .mcp_tool_names(context.vkid, upstream)
+        .await
+        .map_err(|err| {
+            warn!(vkid = %context.vkid, upstream = %upstream.name, error = %err, "failed to load MCP tool authorization");
+            err.to_string()
+        })
+}
+
+/// Forward a tool call, rejecting malformed and unauthorized tools locally
+/// while logging every call.
 async fn forward_tool_call(
     request_upstream: UpstreamRequest<'_>,
     request: &Request,
-    sauron: &Sauron,
+    context: &GatewayContext<'_>,
     tool_name: Option<String>,
     id: Option<Value>,
     started_at: Instant,
 ) -> RspResult<HttpResponse> {
     let UpstreamRequest { upstream, req, .. } = request_upstream;
-    let Some(meta) = request_meta(req, request) else {
-        return Ok(HttpResponse::Unauthorized().finish());
-    };
-    let context = McpLogContext::new(
-        sauron.db.conn.clone(),
+    let meta = request_meta(req, request, context.vkid);
+    let log_context = McpLogContext::new(
+        context.sauron.db.conn.clone(),
         upstream,
         meta,
         tool_name.clone().unwrap_or_default(),
         started_at,
     );
-    let mut log = ToolCallLog::new(context, id.clone());
+    let mut log = ToolCallLog::new(log_context, id.clone());
 
     let Some(tool_name) = tool_name else {
         let message = "Invalid params: tools/call requires params.name";
         log.reject(-32602, message);
         return Ok(local_error_response(id.as_ref(), -32602, message));
     };
-    if upstream
-        .tools
-        .0
-        .get(&tool_name)
-        .is_some_and(|tool| tool.disable)
-    {
-        log.reject(-32601, format!("tool `{tool_name}` is disabled"));
+    let authorized = match authorized_tools(context, upstream).await {
+        Ok(authorized) => authorized,
+        Err(err) => {
+            log.set_error(format!("failed to load MCP tool authorization: {err}"));
+            return Ok(HttpResponse::InternalServerError().finish());
+        }
+    };
+    if !authorized.contains(&tool_name) {
+        log.reject(-32601, format!("tool `{tool_name}` is not authorized"));
         return Ok(local_error_response(
             id.as_ref(),
             -32601,
             "Method not found",
         ));
     }
-    forward(request_upstream, None, Some(log)).await
+    forward(request_upstream, None, Some(log), context).await
 }
 
 /// Send the request to the upstream MCP and stream or buffer its response.
 async fn forward(
     request: UpstreamRequest<'_>,
-    disabled: Option<BTreeSet<String>>,
+    authorized: Option<BTreeSet<String>>,
     log: Option<ToolCallLog>,
+    context: &GatewayContext<'_>,
 ) -> RspResult<HttpResponse> {
     let UpstreamRequest {
         upstream,
@@ -183,6 +225,11 @@ async fn forward(
         body,
     } = request;
     let mut log = log;
+    let mut health = LastErrorRecorder::new(
+        context.sauron.db.conn.clone(),
+        context.global.memorydb.clone(),
+        upstream,
+    );
     let client = match http_client_with(upstream.idle_timeout, upstream.timeout) {
         Ok(client) => client,
         Err(err) => {
@@ -224,6 +271,7 @@ async fn forward(
             if let Some(log) = &mut log {
                 log.set_error(error.clone());
             }
+            health.error(error.clone());
             warn!(upstream = %upstream.name, error = %error, "upstream MCP request failed");
             return Ok(HttpResponse::BadGateway().finish());
         }
@@ -238,6 +286,9 @@ async fn forward(
             log.set_error_if_none(format!("upstream returned HTTP {status_code}"));
         }
     }
+    if !status.is_success() {
+        health.error(format!("upstream returned HTTP {status_code}"));
+    }
 
     let kind = content_kind(response.headers());
     let encoded = response
@@ -249,38 +300,38 @@ async fn forward(
                 .is_ok_and(|value| value.eq_ignore_ascii_case("identity"))
         });
     let buffer = !encoded
-        && (((log.is_some() || disabled.is_some()) && kind == ContentKind::Json)
+        && (((log.is_some() || authorized.is_some()) && kind == ContentKind::Json)
             || (log.is_some() && !status.is_success()));
     if buffer {
-        return Ok(buffer_response(response, status, disabled, log).await);
+        return Ok(buffer_response(response, status, authorized, log, health).await);
     }
 
     let headers = response.headers().clone();
-    let transform = !encoded && kind == ContentKind::Sse && (log.is_some() || disabled.is_some());
+    let transform = !encoded && kind == ContentKind::Sse && (log.is_some() || authorized.is_some());
     let mut builder = response_builder(status, &headers, transform);
     if transform {
         return Ok(builder.streaming(ResponseStream::new(
             response.bytes_stream(),
-            StreamMode::Sse { disabled },
+            StreamMode::Sse { authorized },
             log,
+            health,
         )));
     }
-    if let Some(log) = log {
-        return Ok(builder.streaming(ResponseStream::new(
-            response.bytes_stream(),
-            StreamMode::PassThrough,
-            Some(log),
-        )));
-    }
-    Ok(builder.streaming(response.bytes_stream()))
+    Ok(builder.streaming(ResponseStream::new(
+        response.bytes_stream(),
+        StreamMode::PassThrough,
+        log,
+        health,
+    )))
 }
 
 /// Buffer a JSON response to filter tools or to log a tool call.
 async fn buffer_response(
     response: reqwest::Response,
     status: StatusCode,
-    disabled: Option<BTreeSet<String>>,
+    authorized: Option<BTreeSet<String>>,
     mut log: Option<ToolCallLog>,
+    mut health: LastErrorRecorder,
 ) -> HttpResponse {
     let headers = response.headers().clone();
     let bytes = match response.bytes().await {
@@ -289,15 +340,17 @@ async fn buffer_response(
             if let Some(log) = &mut log {
                 log.set_error(error_chain(&err));
             }
+            health.error(error_chain(&err));
             return HttpResponse::BadGateway().finish();
         }
     };
+    health.success();
     let mut body = bytes.clone();
     let mut rewritten = false;
     match serde_json::from_slice::<Value>(&bytes) {
         Ok(mut value) => {
-            if let Some(disabled) = &disabled
-                && filter_disabled_tools(&mut value, disabled)
+            if let Some(authorized) = &authorized
+                && filter_authorized_tools(&mut value, authorized)
             {
                 body = Bytes::from(serde_json::to_vec(&value).unwrap_or_else(|_| bytes.to_vec()));
                 rewritten = true;
@@ -367,14 +420,14 @@ fn upstream_headers(
 }
 
 /// Request information needed by the tool call log.
-fn request_meta(req: &HttpRequest, request: &Request) -> Option<RequestMeta> {
-    Some(RequestMeta {
-        virtual_key_id: request.token.vkid?,
+fn request_meta(req: &HttpRequest, request: &Request, virtual_key_id: HyUuid) -> RequestMeta {
+    RequestMeta {
+        virtual_key_id,
         virtual_key_name: request.token.vkname.clone().unwrap_or_default(),
         session_id: header_value(req, "mcp-session-id"),
         client_ip: Some(request.extension.real_ip.ip().to_string()),
         user_agent: header_value(req, header::USER_AGENT.as_str()),
-    })
+    }
 }
 
 /// Read a non-empty trimmed header as a string.
@@ -385,18 +438,6 @@ fn header_value(req: &HttpRequest, name: &str) -> Option<String> {
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(str::to_owned)
-}
-
-/// Set of tool names blacklisted by the upstream configuration.
-fn disabled_tools(upstream: &upstream_mcps::Model) -> Option<BTreeSet<String>> {
-    let disabled: BTreeSet<_> = upstream
-        .tools
-        .0
-        .iter()
-        .filter(|(_, tool)| tool.disable)
-        .map(|(name, _)| name.clone())
-        .collect();
-    (!disabled.is_empty()).then_some(disabled)
 }
 
 /// JSON-RPC error response for a locally rejected call; notifications accept
@@ -489,33 +530,5 @@ mod tests {
                 id: None
             }
         ));
-    }
-
-    #[test]
-    fn collects_disabled_tool_names() {
-        use std::collections::BTreeMap;
-
-        use crate::core::entity::upstream_mcps::{McpTool, McpTools};
-
-        let upstream = upstream_mcps::Model {
-            tools: McpTools(BTreeMap::from([
-                (
-                    "read_file".to_owned(),
-                    McpTool {
-                        disable: true,
-                        ..Default::default()
-                    },
-                ),
-                ("write_file".to_owned(), McpTool::default()),
-            ])),
-            ..Default::default()
-        };
-        assert_eq!(
-            disabled_tools(&upstream),
-            Some(BTreeSet::from(["read_file".to_owned()]))
-        );
-
-        let upstream = upstream_mcps::Model::default();
-        assert_eq!(disabled_tools(&upstream), None);
     }
 }

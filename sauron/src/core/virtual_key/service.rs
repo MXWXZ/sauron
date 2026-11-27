@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use actix_cloud_extra::{
     HyUuid,
@@ -14,9 +14,11 @@ use crate::core::{
         RouterPolicyListQuery,
         service::{RouterPolicyService, list_condition},
     },
+    upstream_mcp::service::{UpstreamMcpService, UpstreamMcpServiceError},
     virtual_key::{
-        VIRTUAL_KEY_PREFIX, VirtualKeyListQuery, VirtualKeyUpdateReqData,
-        repo::{VirtualKeyRepo, VirtualKeyRouterPolicyRepo},
+        VIRTUAL_KEY_PREFIX, VirtualKeyListQuery, VirtualKeyMcpToolGrantsReqData,
+        VirtualKeyMcpToolGroupRespData, VirtualKeyMcpToolListRespData, VirtualKeyUpdateReqData,
+        repo::{VirtualKeyMcpToolRepo, VirtualKeyRepo, VirtualKeyRouterPolicyRepo},
     },
 };
 
@@ -28,12 +30,22 @@ pub enum VirtualKeyServiceError {
     RouterPolicyNotFound,
     #[error("router policy authorization not found")]
     AuthorizationNotFound,
+    #[error("upstream MCP not found")]
+    UpstreamMcpNotFound,
+    #[error("MCP tool not found: {0}")]
+    McpToolNotFound(String),
     #[error("virtual key name already exists")]
     NameExists,
     #[error("virtual key already exists")]
     KeyExists,
     #[error(transparent)]
     Other(#[from] anyhow::Error),
+}
+
+impl From<UpstreamMcpServiceError> for VirtualKeyServiceError {
+    fn from(err: UpstreamMcpServiceError) -> Self {
+        Self::Other(err.into())
+    }
 }
 
 pub struct VirtualKeyService<'a, C>
@@ -156,6 +168,124 @@ where
             .collect())
     }
 
+    /// Tool names authorized to virtual key `id` for upstream MCP `upstream_id`.
+    pub async fn mcp_tool_names(
+        &self,
+        id: HyUuid,
+        upstream_id: HyUuid,
+    ) -> Result<BTreeSet<String>, VirtualKeyServiceError> {
+        Ok(
+            VirtualKeyMcpToolRepo::find_tool_names(self.db, id, upstream_id)
+                .await?
+                .into_iter()
+                .collect(),
+        )
+    }
+
+    /// List MCP tools authorized to virtual key `id`, grouped by upstream MCP.
+    pub async fn list_mcp_tools(
+        &self,
+        id: HyUuid,
+    ) -> Result<VirtualKeyMcpToolListRespData, VirtualKeyServiceError> {
+        self.get(id).await?;
+        self.mcp_tool_groups(id).await
+    }
+
+    async fn mcp_tool_groups(
+        &self,
+        id: HyUuid,
+    ) -> Result<VirtualKeyMcpToolListRespData, VirtualKeyServiceError> {
+        let grants = VirtualKeyMcpToolRepo::find_grants(self.db, id).await?;
+        if grants.is_empty() {
+            return Ok(VirtualKeyMcpToolListRespData { items: Vec::new() });
+        }
+        let upstream_ids: Vec<_> = grants.iter().map(|(upstream_id, _)| *upstream_id).collect();
+        let mut names: HashMap<_, _> = UpstreamMcpService::new(self.db)
+            .find_names(&upstream_ids)
+            .await?
+            .into_iter()
+            .collect();
+
+        let mut items: Vec<VirtualKeyMcpToolGroupRespData> = Vec::new();
+        for (upstream_id, tool_name) in grants {
+            match items.last_mut() {
+                Some(group) if group.upstream_mcp_id == upstream_id => {
+                    group.tools.push(tool_name);
+                }
+                _ => {
+                    let upstream_mcp_name = names
+                        .remove(&upstream_id)
+                        .ok_or(VirtualKeyServiceError::UpstreamMcpNotFound)?;
+                    items.push(VirtualKeyMcpToolGroupRespData {
+                        upstream_mcp_id: upstream_id,
+                        upstream_mcp_name,
+                        tools: vec![tool_name],
+                    });
+                }
+            }
+        }
+        items.sort_by(|a, b| {
+            a.upstream_mcp_name
+                .cmp(&b.upstream_mcp_name)
+                .then_with(|| a.upstream_mcp_id.0.cmp(&b.upstream_mcp_id.0))
+        });
+        Ok(VirtualKeyMcpToolListRespData { items })
+    }
+
+    /// Authorize tools to virtual key `id`; existing grants are ignored.
+    pub async fn authorize_mcp_tools(
+        &self,
+        id: HyUuid,
+        data: VirtualKeyMcpToolGrantsReqData,
+    ) -> Result<VirtualKeyMcpToolListRespData, VirtualKeyServiceError> {
+        self.get(id).await?;
+        let upstream_ids = data.upstream_ids();
+        let upstreams: HashMap<_, _> = UpstreamMcpService::new(self.db)
+            .find_many(&upstream_ids)
+            .await?
+            .into_iter()
+            .map(|mcp| (mcp.id, mcp))
+            .collect();
+
+        let mut grants = Vec::new();
+        for item in data.items {
+            let upstream = upstreams
+                .get(&item.upstream_mcp_id)
+                .ok_or(VirtualKeyServiceError::UpstreamMcpNotFound)?;
+            for tool in item.tools {
+                if !upstream.tools.0.contains_key(&tool) {
+                    return Err(VirtualKeyServiceError::McpToolNotFound(tool));
+                }
+                grants.push((item.upstream_mcp_id, tool));
+            }
+        }
+        if !grants.is_empty() {
+            VirtualKeyMcpToolRepo::create_many(self.db, id, grants).await?;
+        }
+        self.mcp_tool_groups(id).await
+    }
+
+    /// Revoke `(upstream MCP, tool)` grants from virtual key `id`.
+    pub async fn delete_mcp_tools(
+        &self,
+        id: HyUuid,
+        data: VirtualKeyMcpToolGrantsReqData,
+    ) -> Result<u64, VirtualKeyServiceError> {
+        self.get(id).await?;
+        let grants: Vec<_> = data
+            .items
+            .into_iter()
+            .flat_map(|item| {
+                let upstream_id = item.upstream_mcp_id;
+                item.tools.into_iter().map(move |tool| (upstream_id, tool))
+            })
+            .collect();
+        if grants.is_empty() {
+            return Ok(0);
+        }
+        Ok(VirtualKeyMcpToolRepo::delete_many(self.db, id, &grants).await?)
+    }
+
     pub async fn update(
         &self,
         id: HyUuid,
@@ -183,7 +313,6 @@ where
             Err(e) => Err(VirtualKeyServiceError::Other(e.into())),
         }
     }
-
     pub async fn delete_many(
         &self,
         ids: &[HyUuid],

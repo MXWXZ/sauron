@@ -235,3 +235,55 @@ export function deleteVirtualKeyRouterPolicies(vkId: string, ids: string[]) {
     { method: "POST", json: { ids } }
   )
 }
+
+/** One upstream MCP with the tools authorized to a virtual key. */
+export type VirtualKeyMcpToolGroup = {
+  upstream_mcp_id: string
+  upstream_mcp_name: string
+  tools: string[]
+}
+
+/** Authorized MCP tools grouped by upstream MCP. */
+export type VirtualKeyMcpToolList = {
+  items: VirtualKeyMcpToolGroup[]
+}
+
+/** Tools requested for one upstream MCP. */
+export type VirtualKeyMcpToolGrant = {
+  upstream_mcp_id: string
+  tools: string[]
+}
+
+/** Query-key root for a virtual key's authorized MCP tools. */
+export const virtualKeyMcpToolsQueryRoot = ["virtual-key-mcp-tools"] as const
+
+export function virtualKeyMcpToolsQueryKey(vkId: string) {
+  return [...virtualKeyMcpToolsQueryRoot, vkId] as const
+}
+
+/** List the MCP tools authorized to virtual key `vkId`. */
+export function getVirtualKeyMcpTools(vkId: string) {
+  return apiRequest<VirtualKeyMcpToolList>(`/virtual-keys/${vkId}/mcp-tools`)
+}
+
+/** Authorize tools; returns the full updated group list. */
+export function addVirtualKeyMcpTools(
+  vkId: string,
+  items: VirtualKeyMcpToolGrant[]
+) {
+  return apiRequest<VirtualKeyMcpToolList>(`/virtual-keys/${vkId}/mcp-tools`, {
+    method: "POST",
+    json: { items },
+  })
+}
+
+/** Revoke tools; returns HTTP 204 (no body). */
+export function deleteVirtualKeyMcpTools(
+  vkId: string,
+  items: VirtualKeyMcpToolGrant[]
+) {
+  return apiRequest<void>(`/virtual-keys/${vkId}/mcp-tools/batch-delete`, {
+    method: "POST",
+    json: { items },
+  })
+}

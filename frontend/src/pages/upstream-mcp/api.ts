@@ -4,9 +4,6 @@ import { ApiError, apiRequest } from "@/lib/api"
 
 /** One discovered MCP tool as stored by the backend. */
 export type McpTool = {
-  /** Whether the tool is blacklisted: hidden from the exposed list and
-   *  rejected on call. */
-  disable: boolean
   description?: string | null
   /** JSON schema of the tool input, supplied by the MCP server. */
   input_schema?: unknown
@@ -17,18 +14,13 @@ export type McpTool = {
 /** Discovered tools keyed by tool name. */
 export type McpTools = Record<string, McpTool>
 
-/** Tool entry of an upstream MCP list row. */
-export type UpstreamMcpToolSummary = {
-  name: string
-  disable: boolean
-}
-
 /** One upstream MCP list row; detail-only fields are fetched by id. */
 export type UpstreamMcpListItem = {
   id: string
   name: string
   url: string
-  tools: UpstreamMcpToolSummary[]
+  /** Tool names discovered from the server. */
+  tools: string[]
   enable: boolean
   /** Error of the most recent upstream request or tool discovery. */
   last_error: string | null
@@ -91,10 +83,7 @@ export function toUpstreamMcpListItem(
     id: mcp.id,
     name: mcp.name,
     url: mcp.url,
-    tools: Object.entries(mcp.tools).map(([name, tool]) => ({
-      name,
-      disable: tool.disable,
-    })),
+    tools: Object.keys(mcp.tools),
     enable: mcp.enable,
     last_error: mcp.last_error,
     created_at: mcp.created_at,
@@ -247,4 +236,22 @@ export function fetchUpstreamMcpTools(
     signal,
     silent: true,
   })
+}
+
+/** Query key for the complete upstream MCP list (pickers and status joins). */
+export const allUpstreamMcpsQueryKey = [
+  ...upstreamMcpsQueryRoot,
+  "all",
+] as const
+
+/** Every upstream MCP across all pages. */
+export async function getAllUpstreamMcps() {
+  const first = (await getUpstreamMcps(1, MAX_PAGE_SIZE)).data
+  const pages = Math.ceil(first.total / MAX_PAGE_SIZE)
+  const rest = await Promise.all(
+    Array.from({ length: Math.max(0, pages - 1) }, (_, index) =>
+      getUpstreamMcps(index + 2, MAX_PAGE_SIZE)
+    )
+  )
+  return [...first.data, ...rest.flatMap((page) => page.data.data)]
 }

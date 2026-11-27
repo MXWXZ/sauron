@@ -138,9 +138,7 @@ export async function getToolFilterOptions(q: string): Promise<ToolOptionPage> {
   const { data } = await getUpstreamMcps(1, TOOL_OPTION_PAGE_SIZE, q, null, [
     true,
   ])
-  const tools = new Set(
-    data.data.flatMap((mcp) => mcp.tools.map((tool) => tool.name))
-  )
+  const tools = new Set(data.data.flatMap((mcp) => mcp.tools))
   return {
     options: [...tools].sort(),
     hasMore: data.total > data.data.length,

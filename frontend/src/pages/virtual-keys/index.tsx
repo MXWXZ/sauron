@@ -16,6 +16,7 @@ import {
   Route,
   Search,
   Trash2,
+  Wrench,
 } from "lucide-react"
 import { useEffect, useState } from "react"
 
@@ -65,6 +66,7 @@ import { BatchDeleteVirtualKeysDialog } from "./batch-delete-dialog.tsx"
 import { CreateVirtualKeyDialog } from "./create-dialog.tsx"
 import { DeleteVirtualKeyDialog } from "./delete-dialog.tsx"
 import { EditVirtualKeyDialog } from "./edit-dialog.tsx"
+import { VirtualKeyMcpToolsDialog } from "./mcp-tools-dialog.tsx"
 import { VirtualKeyPoliciesDialog } from "./policies-dialog.tsx"
 import { ViewVirtualKeyDialog } from "./view-dialog.tsx"
 import { useBillingCurrency } from "../settings/api.ts"
@@ -99,6 +101,12 @@ export function VirtualKeysPage() {
   const [policiesOpen, setPoliciesOpen] = useState(false)
   // Bumped on every open so the dialog remounts with a fresh search/page.
   const [policiesVersion, setPoliciesVersion] = useState(0)
+  const [mcpToolsTarget, setMcpToolsTarget] = useState<VirtualKeyData | null>(
+    null
+  )
+  const [mcpToolsOpen, setMcpToolsOpen] = useState(false)
+  // Bumped on every open so the dialog starts from a clean state.
+  const [mcpToolsVersion, setMcpToolsVersion] = useState(0)
   const [editTarget, setEditTarget] = useState<VirtualKeyData | null>(null)
   const [editOpen, setEditOpen] = useState(false)
   // Bumped on every open so the edit dialog remounts with a fresh draft.
@@ -269,6 +277,12 @@ export function VirtualKeysPage() {
     setPoliciesOpen(true)
   }
 
+  function openMcpTools(vk: VirtualKeyData) {
+    setMcpToolsTarget(vk)
+    setMcpToolsVersion((v) => v + 1)
+    setMcpToolsOpen(true)
+  }
+
   function openEdit(vk: VirtualKeyData) {
     setEditTarget(vk)
     setEditVersion((v) => v + 1)
@@ -403,7 +417,7 @@ export function VirtualKeysPage() {
                 sort={sort}
                 onSort={() => cycleSort("created_at")}
               />
-              <TableHead className="w-36">
+              <TableHead className="w-44">
                 <Trans>Actions</Trans>
               </TableHead>
             </TableRow>
@@ -498,6 +512,11 @@ export function VirtualKeysPage() {
                         onClick={() => openPolicies(vk)}
                       />
                       <RowAction
+                        icon={Wrench}
+                        label={i18n._(msg`MCP tools`)}
+                        onClick={() => openMcpTools(vk)}
+                      />
+                      <RowAction
                         icon={RotateCcw}
                         label={i18n._(msg`Reset usage`)}
                         onClick={() => openResetUsage(vk)}
@@ -555,6 +574,15 @@ export function VirtualKeysPage() {
           open={policiesOpen}
           onOpenChange={setPoliciesOpen}
           vk={policiesTarget}
+        />
+      )}
+
+      {mcpToolsTarget && (
+        <VirtualKeyMcpToolsDialog
+          key={mcpToolsVersion}
+          open={mcpToolsOpen}
+          onOpenChange={setMcpToolsOpen}
+          vk={mcpToolsTarget}
         />
       )}
 

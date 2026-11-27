@@ -5,6 +5,7 @@ response:
   virtual_key:
     name_exists: "Virtual key name already exists"
     key_exists: "Virtual key already exists"
+    mcp_tool_not_found: "MCP tool not found"
   upstream_llm:
     name_exists: "Upstream LLM name already exists"
     test_failed: "Upstream LLM test failed"

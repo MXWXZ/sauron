@@ -30,7 +30,6 @@ const EMPTY_DRAFT: McpDraft = {
   timeout: String(DEFAULT_TIMEOUT),
   tools: {},
   toolsReady: false,
-  toolsDirty: false,
 }
 
 /**

@@ -10,26 +10,25 @@ import { InputGroup } from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import { apiErrorDetail } from "@/lib/api"
-import { useAbortableFetch } from "@/lib/use-abortable-fetch.ts"
 import { cn } from "@/lib/utils"
+import { useAbortableFetch } from "@/lib/use-abortable-fetch.ts"
 import {
   fetchUpstreamMcpTools,
   type McpTools,
   type UpstreamMcpToolsFetchInput,
 } from "./api.ts"
 import { ToolBadges } from "./tool-badges.tsx"
-import { ToolSelectDialog } from "./tool-select-dialog.tsx"
+import { ToolListDialog } from "./tool-list-dialog.tsx"
 
-/** Tool list update produced by a fetch or by enable/disable changes. */
-export type ToolsPatch = {
+/** Tool list update produced by a fetch. */
+type ToolsPatch = {
   tools: McpTools
   toolsReady: boolean
-  toolsDirty: boolean
 }
 
 /**
- * Tool field: tools can only come from the MCP server. Fetching opens a
- * picker with every tool enabled; unchecked tools are stored as disabled.
+ * Tool field: tools can only come from the MCP server. Fetching replaces the
+ * cached set; tool access is authorized per virtual key.
  */
 export function ToolsField({
   url,
@@ -52,10 +51,10 @@ export function ToolsField({
 }) {
   const { i18n, t } = useLingui()
   const labelId = useId()
+  const [viewOpen, setViewOpen] = useState(false)
   const { fetching, run } = useAbortableFetch()
-  // Tools waiting for the picker; null while the dialog is closed.
-  const [selection, setSelection] = useState<McpTools | null>(null)
-  const entries = Object.entries(tools)
+  const hasTools = Object.keys(tools).length > 0
+  const showView = ready && hasTools
   const canFetch = url.trim() !== "" && headersValid && !fetching
 
   async function handleFetch() {
@@ -70,14 +69,7 @@ export function ToolsField({
       if (response === null) {
         return
       }
-      // Keep the user's disable choices for tools that still exist; every new
-      // tool starts enabled.
-      const merged: McpTools = {}
-      for (const [name, tool] of Object.entries(response.data.tools)) {
-        const previous = tools[name]
-        merged[name] = previous ? { ...tool, disable: previous.disable } : tool
-      }
-      setSelection(merged)
+      onChange({ tools: response.data.tools, toolsReady: true })
     } catch (error) {
       toast.add({
         title:
@@ -90,83 +82,72 @@ export function ToolsField({
     }
   }
 
-  /** Persist the picked tool set into the draft. */
-  function handleApply(next: McpTools) {
-    onChange({ tools: next, toolsReady: true, toolsDirty: true })
-  }
-
   return (
-    <FormRow
-      labelId={labelId}
-      label={<Trans>Tools</Trans>}
-      required
-      hint={{
-        label: t`Tools`,
-        content: (
-          <Trans>
-            Fetched from the MCP server. Disabled tools stay hidden and cannot
-            be called.
-          </Trans>
-        ),
-      }}
-    >
-      <div className="flex min-w-0 items-center gap-2">
-        <InputGroup
-          aria-labelledby={labelId}
-          className={cn(
-            "h-auto min-h-8 min-w-0 flex-1 flex-wrap gap-1.5 py-1 pl-2 text-base md:text-sm",
-            ready && entries.length > 0 ? "pr-9" : "pr-2"
-          )}
-        >
-          {entries.length > 0 ? (
-            <ToolBadges tools={tools} />
-          ) : (
-            <span className="px-1 text-muted-foreground">
-              {ready ? (
-                <Trans>No tools</Trans>
-              ) : (
-                <Trans>Fetch tools to load the list.</Trans>
-              )}
-            </span>
-          )}
-          {ready && entries.length > 0 && (
-            <span className="absolute inset-y-0 right-1.5 flex items-center">
-              <IconButton
-                icon={ListChecks}
-                label={t`Edit selection`}
-                variant="ghost"
-                size="icon-xs"
-                onClick={() => setSelection(tools)}
-              />
-            </span>
-          )}
-        </InputGroup>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!canFetch}
-          onClick={handleFetch}
-        >
-          {fetching ? (
-            <Spinner data-icon="inline-start" />
-          ) : (
-            <RefreshCw data-icon="inline-start" />
-          )}
-          <Trans>Fetch tools</Trans>
-        </Button>
-      </div>
-      {selection !== null && (
-        <ToolSelectDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) {
-              setSelection(null)
-            }
-          }}
-          tools={selection}
-          onApply={handleApply}
-        />
-      )}
-    </FormRow>
+    <>
+      <FormRow
+        labelId={labelId}
+        label={<Trans>Tools</Trans>}
+        required
+        hint={{
+          label: t`Tools`,
+          content: (
+            <Trans>
+              Fetched from the MCP server. Tools are authorized per virtual key.
+            </Trans>
+          ),
+        }}
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <InputGroup
+            aria-labelledby={labelId}
+            className={cn(
+              "h-auto min-h-8 min-w-0 flex-1 flex-wrap gap-1.5 py-1 pl-2 text-base md:text-sm",
+              showView ? "pr-9" : "pr-2"
+            )}
+          >
+            {hasTools ? (
+              <ToolBadges tools={tools} />
+            ) : (
+              <span className="px-1 text-muted-foreground">
+                {ready ? (
+                  <Trans>No tools</Trans>
+                ) : (
+                  <Trans>Fetch tools to load the list.</Trans>
+                )}
+              </span>
+            )}
+            {showView && (
+              <span className="absolute inset-y-0 right-1.5 flex items-center">
+                <IconButton
+                  icon={ListChecks}
+                  label={t`View tools`}
+                  variant="ghost"
+                  size="icon-xs"
+                  onClick={() => setViewOpen(true)}
+                />
+              </span>
+            )}
+          </InputGroup>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!canFetch}
+            onClick={handleFetch}
+          >
+            {fetching ? (
+              <Spinner data-icon="inline-start" />
+            ) : (
+              <RefreshCw data-icon="inline-start" />
+            )}
+            <Trans>Fetch tools</Trans>
+          </Button>
+        </div>
+      </FormRow>
+      <ToolListDialog
+        open={viewOpen}
+        onOpenChange={setViewOpen}
+        tools={tools}
+      />
+    </>
   )
 }

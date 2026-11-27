@@ -6,6 +6,7 @@ use actix_cloud::{
 };
 use actix_cloud_extra::HyUuid;
 use anyhow::Result;
+use sea_orm::ConnectionTrait;
 use serde::{Deserialize, Serialize};
 use validator::Validate;
 
@@ -13,6 +14,7 @@ use crate::core::{
     auth,
     entity::{
         billing::{QuotaUsage, VirtualKeyQuota, VirtualKeyQuotaRespData},
+        upstream_mcps::McpTools,
         virtual_keys,
     },
     route_cache,
@@ -21,6 +23,19 @@ use crate::core::{
 pub mod api;
 mod repo;
 pub mod service;
+
+/// Drop grants for tools that no longer exist on an upstream MCP.
+pub(crate) async fn prune_mcp_tool_grants<C>(
+    db: &C,
+    upstream_id: HyUuid,
+    tools: &McpTools,
+) -> anyhow::Result<()>
+where
+    C: ConnectionTrait,
+{
+    repo::VirtualKeyMcpToolRepo::prune_grants(db, upstream_id, tools).await?;
+    Ok(())
+}
 
 /// Drop both the cached token and the routing data of virtual key `vkey`;
 /// every virtual-key invalidation must go through this function.
@@ -133,6 +148,43 @@ pub struct VirtualKeyRouterPolicyIdsReqData {
     pub ids: Vec<HyUuid>,
 }
 
+/// One upstream MCP with the tools authorized to a virtual key.
+#[derive(Debug, Serialize)]
+pub struct VirtualKeyMcpToolGroupRespData {
+    pub upstream_mcp_id: HyUuid,
+    pub upstream_mcp_name: String,
+    pub tools: Vec<String>,
+}
+
+/// Response of the virtual key MCP tool authorization endpoints.
+#[derive(Debug, Serialize)]
+pub struct VirtualKeyMcpToolListRespData {
+    pub items: Vec<VirtualKeyMcpToolGroupRespData>,
+}
+
+/// Tools granted to a virtual key for one upstream MCP.
+#[derive(Debug, Validate, Serialize, Deserialize)]
+pub struct VirtualKeyMcpToolGrantReqData {
+    pub upstream_mcp_id: HyUuid,
+    #[validate(length(min = 1))]
+    pub tools: Vec<String>,
+}
+
+/// Payload accepted by the virtual key MCP tool authorization endpoints.
+#[derive(Debug, Validate, Deserialize)]
+pub struct VirtualKeyMcpToolGrantsReqData {
+    #[validate(length(min = 1))]
+    #[validate(nested)]
+    pub items: Vec<VirtualKeyMcpToolGrantReqData>,
+}
+
+impl VirtualKeyMcpToolGrantsReqData {
+    /// Upstream MCP ids referenced by this payload.
+    pub fn upstream_ids(&self) -> Vec<HyUuid> {
+        self.items.iter().map(|item| item.upstream_mcp_id).collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -150,6 +202,26 @@ mod tests {
                 "daily": {"limit": "1", "reset": "00:00"},
                 "over_limit": "reject"
             }
+        }))
+        .unwrap();
+        assert!(valid.validate().is_ok());
+    }
+
+    #[test]
+    fn mcp_tool_grant_validation_runs() {
+        let id = HyUuid::new().to_string();
+        let empty: VirtualKeyMcpToolGrantsReqData =
+            serde_json::from_value(serde_json::json!({"items": []})).unwrap();
+        assert!(empty.validate().is_err());
+
+        let empty_tools: VirtualKeyMcpToolGrantsReqData = serde_json::from_value(
+            serde_json::json!({"items": [{"upstream_mcp_id": id, "tools": []}]}),
+        )
+        .unwrap();
+        assert!(empty_tools.validate().is_err());
+
+        let valid: VirtualKeyMcpToolGrantsReqData = serde_json::from_value(serde_json::json!({
+            "items": [{"upstream_mcp_id": id, "tools": ["read_file"]}]
         }))
         .unwrap();
         assert!(valid.validate().is_ok());

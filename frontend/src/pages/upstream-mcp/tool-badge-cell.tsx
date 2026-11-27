@@ -1,4 +1,4 @@
-import { Trans, useLingui } from "@lingui/react/macro"
+import { Trans } from "@lingui/react/macro"
 import { memo } from "react"
 
 import { Badge } from "@/components/ui/badge"
@@ -7,41 +7,27 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { cn } from "@/lib/utils"
-import type { UpstreamMcpToolSummary } from "./api.ts"
 
 /** Number of tool badges shown before collapsing into a `+N` badge. */
 const MAX_VISIBLE = 3
 
-/** Full tool names, marking disabled ones, for the overflow tooltip. */
-function HiddenTools({ tools }: { tools: UpstreamMcpToolSummary[] }) {
+/** Full tool names for the overflow tooltip. */
+function HiddenTools({ tools }: { tools: string[] }) {
   return (
-    <span className="flex flex-col items-start gap-0.5">
+    <span className="flex flex-col items-start gap-0.5 font-mono text-xs">
       {tools.map((tool) => (
-        <span
-          key={tool.name}
-          className={cn(
-            "font-mono text-xs",
-            tool.disable && "text-muted-foreground line-through"
-          )}
-        >
-          {tool.name}
-        </span>
+        <span key={tool}>{tool}</span>
       ))}
     </span>
   )
 }
 
-/**
- * Single-line tool badges for the list: disabled tools are muted and struck
- * through, and overflow collapses into `+N`.
- */
+/** Single-line tool badges for the list; overflow collapses into `+N`. */
 export const ToolBadgeCell = memo(function ToolBadgeCell({
   tools,
 }: {
-  tools: UpstreamMcpToolSummary[]
+  tools: string[]
 }) {
-  const { t } = useLingui()
   if (tools.length === 0) {
     return (
       <span className="flex justify-center text-muted-foreground">
@@ -55,23 +41,16 @@ export const ToolBadgeCell = memo(function ToolBadgeCell({
   return (
     <span className="flex w-full items-center justify-center gap-1 overflow-hidden">
       {visible.map((tool) => (
-        <Tooltip key={tool.name}>
+        <Tooltip key={tool}>
           <TooltipTrigger
             render={
-              <Badge
-                variant={tool.disable ? "gray" : "secondary"}
-                className={cn(
-                  "max-w-28 font-mono",
-                  tool.disable && "line-through"
-                )}
-              />
+              <Badge variant="secondary" className="max-w-28 font-mono" />
             }
           >
-            <span className="min-w-0 truncate">{tool.name}</span>
+            <span className="min-w-0 truncate">{tool}</span>
           </TooltipTrigger>
           <TooltipContent className="max-w-md">
-            <span className="font-mono">{tool.name}</span>
-            {tool.disable && <span> · {t`Disabled`}</span>}
+            <span className="font-mono">{tool}</span>
           </TooltipContent>
         </Tooltip>
       ))}

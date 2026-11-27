@@ -137,6 +137,17 @@ enum VirtualKeyRouterPolicies {
 }
 
 #[derive(DeriveIden)]
+enum VirtualKeyMcpTools {
+    Table,
+    ID,
+    VirtualKeyId,
+    UpstreamMcpId,
+    ToolName,
+    CreatedAt,
+    UpdatedAt,
+}
+
+#[derive(DeriveIden)]
 enum RequestLogs {
     Table,
     ID,
@@ -472,6 +483,57 @@ impl MigrationTrait for Migration {
         manager
             .create_table(
                 Table::create()
+                    .table(VirtualKeyMcpTools::Table)
+                    .if_not_exists()
+                    .col(pk_uuid(VirtualKeyMcpTools::ID))
+                    .col(uuid(VirtualKeyMcpTools::VirtualKeyId))
+                    .col(uuid(VirtualKeyMcpTools::UpstreamMcpId))
+                    .col(string_len(VirtualKeyMcpTools::ToolName, 256))
+                    .col(timestamp_with_time_zone(VirtualKeyMcpTools::CreatedAt))
+                    .col(timestamp_with_time_zone(VirtualKeyMcpTools::UpdatedAt))
+                    .foreign_key(
+                        ForeignKey::create()
+                            .name("fk_virtual_key_mcp_tools_virtual_key")
+                            .from(VirtualKeyMcpTools::Table, VirtualKeyMcpTools::VirtualKeyId)
+                            .to(VirtualKeys::Table, VirtualKeys::ID)
+                            .on_delete(ForeignKeyAction::Cascade),
+                    )
+                    .foreign_key(
+                        ForeignKey::create()
+                            .name("fk_virtual_key_mcp_tools_upstream_mcp")
+                            .from(VirtualKeyMcpTools::Table, VirtualKeyMcpTools::UpstreamMcpId)
+                            .to(UpstreamMcps::Table, UpstreamMcps::ID)
+                            .on_delete(ForeignKeyAction::Cascade),
+                    )
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_index(
+                Index::create()
+                    .name("uk_virtual_key_mcp_tools_pair")
+                    .table(VirtualKeyMcpTools::Table)
+                    .col(VirtualKeyMcpTools::VirtualKeyId)
+                    .col(VirtualKeyMcpTools::UpstreamMcpId)
+                    .col(VirtualKeyMcpTools::ToolName)
+                    .unique()
+                    .if_not_exists()
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_index(
+                Index::create()
+                    .name("idx_virtual_key_mcp_tools_upstream")
+                    .table(VirtualKeyMcpTools::Table)
+                    .col(VirtualKeyMcpTools::UpstreamMcpId)
+                    .if_not_exists()
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_table(
+                Table::create()
                     .table(RequestLogs::Table)
                     .if_not_exists()
                     .col(pk_uuid(RequestLogs::ID))
@@ -758,6 +820,9 @@ impl MigrationTrait for Migration {
     }
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .drop_table(Table::drop().table(VirtualKeyMcpTools::Table).to_owned())
+            .await?;
         manager
             .drop_table(Table::drop().table(McpLogs::Table).to_owned())
             .await?;

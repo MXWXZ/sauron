@@ -20,8 +20,8 @@ use crate::{
         router_policy::{RouterPolicyListQuery, RouterPolicyListRespData},
         virtual_key::{
             VirtualKeyBatchDeleteReqData, VirtualKeyCreateReqData, VirtualKeyListQuery,
-            VirtualKeyRespData, VirtualKeyRouterPolicyIdsReqData, VirtualKeyUpdateReqData,
-            invalidate_caches,
+            VirtualKeyMcpToolGrantsReqData, VirtualKeyRespData, VirtualKeyRouterPolicyIdsReqData,
+            VirtualKeyUpdateReqData, invalidate_caches,
             service::{VirtualKeyService, VirtualKeyServiceError},
         },
     },
@@ -34,12 +34,16 @@ fn error_response(err: VirtualKeyServiceError) -> RspResult<JsonResponse> {
     match err {
         VirtualKeyServiceError::NotFound
         | VirtualKeyServiceError::RouterPolicyNotFound
-        | VirtualKeyServiceError::AuthorizationNotFound => Ok(JsonResponse::not_found()),
+        | VirtualKeyServiceError::AuthorizationNotFound
+        | VirtualKeyServiceError::UpstreamMcpNotFound => Ok(JsonResponse::not_found()),
         VirtualKeyServiceError::NameExists => {
             Ok(JsonResponse::new(SauronResponse::VirtualKeyNameExists))
         }
         VirtualKeyServiceError::KeyExists => {
             Ok(JsonResponse::new(SauronResponse::VirtualKeyKeyExists))
+        }
+        VirtualKeyServiceError::McpToolNotFound(tool) => {
+            Ok(JsonResponse::new(SauronResponse::VirtualKeyMcpToolNotFound).json(tool))
         }
         VirtualKeyServiceError::Other(err) => Err(err.into()),
     }
@@ -265,6 +269,67 @@ pub async fn batch_delete_virtual_key_router_policies(
         count,
         "batch delete virtual key router policies"
     );
+    finish!(JsonResponse::no_content())
+}
+
+pub async fn get_virtual_key_mcp_tools(
+    path: Path<HyUuid>,
+    sauron: Data<Sauron>,
+) -> RspResult<JsonResponse> {
+    let data = match VirtualKeyService::new(&sauron.db.conn)
+        .list_mcp_tools(*path)
+        .await
+    {
+        Ok(data) => data,
+        Err(e) => return error_response(e),
+    };
+    finish_data!(data)
+}
+
+pub async fn add_virtual_key_mcp_tools(
+    path: Path<HyUuid>,
+    data: Json<VirtualKeyMcpToolGrantsReqData>,
+    sauron: Data<Sauron>,
+    global: Data<GlobalState>,
+) -> RspResult<JsonResponse> {
+    let id = *path;
+    let data = data.into_inner();
+    let upstream_ids = data.upstream_ids();
+    let data = match VirtualKeyService::new(&sauron.db.conn)
+        .authorize_mcp_tools(id, data)
+        .await
+    {
+        Ok(data) => data,
+        Err(e) => return error_response(e),
+    };
+    route_cache::invalidate_mcp_tools_for(&global.memorydb, id, &upstream_ids).await?;
+    info!(
+        vkid = %id,
+        groups = data.items.len(),
+        "authorize virtual key MCP tools"
+    );
+    let location = format!("/api/virtual-keys/{id}/mcp-tools");
+    finish_created!(location, data);
+}
+
+pub async fn batch_delete_virtual_key_mcp_tools(
+    path: Path<HyUuid>,
+    data: Json<VirtualKeyMcpToolGrantsReqData>,
+    sauron: Data<Sauron>,
+    global: Data<GlobalState>,
+) -> RspResult<JsonResponse> {
+    let id = *path;
+    let data = data.into_inner();
+    let upstream_ids = data.upstream_ids();
+    let count = match VirtualKeyService::new(&sauron.db.conn)
+        .delete_mcp_tools(id, data)
+        .await
+    {
+        Ok(count) => count,
+        Err(e) => return error_response(e),
+    };
+    route_cache::invalidate_mcp_tools_for(&global.memorydb, id, &upstream_ids).await?;
+    info!(vkid = %id, count, "revoke virtual key MCP tools");
     finish!(JsonResponse::no_content())
 }
 

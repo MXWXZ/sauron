@@ -35,8 +35,6 @@ export type McpDraft = {
   tools: McpTools
   /** Tools may be saved: loaded with the entry or fetched in this dialog. */
   toolsReady: boolean
-  /** Tools were fetched or toggled since the form was seeded. */
-  toolsDirty: boolean
 }
 
 /** Create-form defaults for the two timeouts, in seconds. */
@@ -78,8 +76,8 @@ export function cloneDraft(mcp: UpstreamMcpData): McpDraft {
     timeout: String(mcp.timeout),
     tools: mcp.tools,
     toolsReady: true,
-    // A create payload always carries the tools; the flag only gates PATCH.
-    toolsDirty: false,
+    // A create payload always carries the tools; PATCH sends them only when
+    // the draft's tool object changed.
   }
 }
 
@@ -106,8 +104,7 @@ export function draftToCreateInput(
 
 /**
  * Build the PATCH payload with only the changed fields, or `null` when the
- * form is invalid or nothing changed. `tools` is sent when it was refetched or
- * toggled.
+ * form is invalid or nothing changed. `tools` is sent when it was refetched.
  */
 export function draftToUpdateInput(
   draft: McpDraft,
@@ -134,7 +131,7 @@ export function draftToUpdateInput(
   if (parsed.timeout !== mcp.timeout) {
     input.timeout = parsed.timeout
   }
-  if (draft.toolsDirty) {
+  if (draft.tools !== mcp.tools) {
     input.tools = draft.tools
   }
   return Object.keys(input).length === 0 ? null : input
@@ -167,7 +164,6 @@ export function McpFields({
         ...patch,
         tools: {},
         toolsReady: false,
-        toolsDirty: false,
       })
       return
     }
@@ -218,7 +214,7 @@ export function McpFields({
         headersValid={headersValid}
         tools={draft.tools}
         ready={draft.toolsReady}
-        onChange={(patch) => onChange(patch)}
+        onChange={onChange}
       />
       <div className="grid grid-cols-2 gap-x-6 gap-y-4">
         <NumberField

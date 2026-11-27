@@ -13,22 +13,14 @@ mod repo;
 mod schema;
 pub mod service;
 
-/// Tool entry of an upstream MCP list item.
-#[derive(Debug, Serialize)]
-pub struct UpstreamMcpToolListRespData {
-    pub name: String,
-    /// Whether the tool is blacklisted.
-    pub disable: bool,
-}
-
 /// Upstream MCP list item: omits headers and timeouts, and reduces `tools` to
-/// names and blacklist flags.
+/// names.
 #[derive(Debug, Serialize)]
 pub struct UpstreamMcpListRespData {
     pub id: HyUuid,
     pub name: String,
     pub url: String,
-    pub tools: Vec<UpstreamMcpToolListRespData>,
+    pub tools: Vec<String>,
     pub enable: bool,
     pub last_error: Option<String>,
     pub created_at: DateTime<Utc>,
@@ -41,15 +33,7 @@ impl From<upstream_mcps::Model> for UpstreamMcpListRespData {
             id: mcp.id,
             name: mcp.name,
             url: mcp.url,
-            tools: mcp
-                .tools
-                .0
-                .into_iter()
-                .map(|(name, tool)| UpstreamMcpToolListRespData {
-                    name,
-                    disable: tool.disable,
-                })
-                .collect(),
+            tools: mcp.tools.0.into_keys().collect(),
             enable: mcp.enable,
             last_error: mcp.last_error,
             created_at: mcp.created_at,
@@ -195,9 +179,6 @@ mod tests {
         assert!(value.get("headers").is_none());
         assert!(value.get("idle_timeout").is_none());
         assert!(value.get("timeout").is_none());
-        assert_eq!(
-            value["tools"],
-            serde_json::json!([{"name": "read_file", "disable": false}])
-        );
+        assert_eq!(value["tools"], serde_json::json!(["read_file"]));
     }
 }

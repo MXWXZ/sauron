@@ -159,6 +159,5 @@ mod tests {
             Some(serde_json::json!({"type": "object"}))
         );
         assert_eq!(tool.extra["title"], serde_json::json!("Read file"));
-        assert!(!tool.disable);
     }
 }
