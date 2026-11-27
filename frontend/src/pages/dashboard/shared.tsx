@@ -278,7 +278,7 @@ export function StatisticsRangeControls({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Tabs
-        className="min-w-0 overflow-x-auto"
+        className="min-w-0 overflow-x-auto overflow-y-hidden"
         value={custom ? "" : preset}
         onValueChange={(value) => onPresetChange(value as StatisticsRange)}
       >

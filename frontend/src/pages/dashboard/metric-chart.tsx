@@ -69,7 +69,7 @@ function MetricTabs<T extends string>({
   const { t } = useLingui()
   return (
     <Tabs
-      className={cn("min-w-0 overflow-x-auto", className)}
+      className={cn("min-w-0 overflow-x-auto overflow-y-hidden", className)}
       value={value}
       onValueChange={(next) => onChange(next as T)}
     >
