@@ -43,7 +43,7 @@ msgstr "{0, plural, one {# unlimited upstream} other {# unlimited upstreams}}"
 msgid "{0, plural, one {of # slot} other {of # slots}}"
 msgstr "{0, plural, one {of # slot} other {of # slots}}"
 
-#: src/pages/router-policy/quick-add.tsx:311
+#: src/pages/router-policy/quick-add.tsx:321
 msgid "{selectedCount} selected"
 msgstr "{selectedCount} selected"
 
@@ -63,7 +63,7 @@ msgstr "Actions"
 msgid "Add"
 msgstr "Add"
 
-#: src/pages/router-policy/quick-add.tsx:337
+#: src/pages/router-policy/quick-add.tsx:347
 msgid "Add \"{option}\""
 msgstr "Add \"{option}\""
 
@@ -784,8 +784,8 @@ msgstr "Fetch tools to load the list."
 msgid "Fetched from the MCP server. Tools are authorized per virtual key."
 msgstr "Fetched from the MCP server. Tools are authorized per virtual key."
 
-#: src/pages/router-policy/quick-add.tsx:638
-#: src/pages/router-policy/quick-add.tsx:799
+#: src/pages/router-policy/quick-add.tsx:648
+#: src/pages/router-policy/quick-add.tsx:822
 msgid "Field"
 msgstr "Field"
 
@@ -801,7 +801,7 @@ msgstr "Format JSON"
 msgid "GiB"
 msgstr "GiB"
 
-#: src/pages/router-policy/quick-add.tsx:654
+#: src/pages/router-policy/quick-add.tsx:664
 msgid "Header key"
 msgstr "Header key"
 
@@ -910,7 +910,7 @@ msgstr "Input"
 msgid "Input Tokens"
 msgstr "Input Tokens"
 
-#: src/pages/router-policy/quick-add.tsx:562
+#: src/pages/router-policy/quick-add.tsx:572
 msgid "Insert"
 msgstr "Insert"
 
@@ -935,7 +935,7 @@ msgstr "items"
 msgid "Keep the raw request content in the request logs."
 msgstr "Keep the raw request content in the request logs."
 
-#: src/pages/router-policy/quick-add.tsx:653
+#: src/pages/router-policy/quick-add.tsx:663
 msgid "key"
 msgstr "key"
 
@@ -1121,8 +1121,8 @@ msgstr "minutes"
 msgid "Model"
 msgstr "Model"
 
-#: src/pages/router-policy/quick-add.tsx:206
-#: src/pages/router-policy/quick-add.tsx:299
+#: src/pages/router-policy/quick-add.tsx:208
+#: src/pages/router-policy/quick-add.tsx:309
 msgid "Model name"
 msgstr "Model name"
 
@@ -1141,7 +1141,7 @@ msgid "Monthly"
 msgstr "Monthly"
 
 #: src/pages/request-logs/filters.tsx:142
-#: src/pages/router-policy/quick-add.tsx:166
+#: src/pages/router-policy/quick-add.tsx:168
 msgid "More not shown"
 msgstr "More not shown"
 
@@ -1350,9 +1350,13 @@ msgstr "OpenAI Base"
 msgid "OpenAI-compatible"
 msgstr "OpenAI-compatible"
 
-#: src/pages/router-policy/quick-add.tsx:526
+#: src/pages/router-policy/quick-add.tsx:536
 msgid "Operator"
 msgstr "Operator"
+
+#: src/pages/router-policy/policy-label.tsx:37
+msgid "optimize: orders targets by current upstream load, lowest first."
+msgstr "optimize: orders targets by current upstream load, lowest first."
 
 #: src/pages/dashboard/index.tsx:250
 #: src/pages/dashboard/index.tsx:623
@@ -1526,11 +1530,11 @@ msgstr "Reason"
 msgid "Refresh"
 msgstr "Refresh"
 
-#: src/pages/router-policy/quick-add.tsx:413
+#: src/pages/router-policy/quick-add.tsx:423
 msgid "Regex expression"
 msgstr "Regex expression"
 
-#: src/pages/router-policy/quick-add.tsx:414
+#: src/pages/router-policy/quick-add.tsx:424
 msgid "Regular expression"
 msgstr "Regular expression"
 
@@ -1815,8 +1819,8 @@ msgid "Search by name, ID or tool"
 msgstr "Search by name, ID or tool"
 
 #: src/pages/request-logs/filters.tsx:287
-#: src/pages/router-policy/quick-add.tsx:205
-#: src/pages/router-policy/quick-add.tsx:298
+#: src/pages/router-policy/quick-add.tsx:207
+#: src/pages/router-policy/quick-add.tsx:308
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:71
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:72
 msgid "Search models"
@@ -2037,7 +2041,7 @@ msgstr "Test"
 msgid "Test upstream LLM"
 msgstr "Test upstream LLM"
 
-#: src/pages/router-policy/quick-add.tsx:387
+#: src/pages/router-policy/quick-add.tsx:397
 msgid "Text"
 msgstr "Text"
 
@@ -2365,7 +2369,7 @@ msgstr "Username"
 msgid "Validate"
 msgstr "Validate"
 
-#: src/pages/router-policy/quick-add.tsx:388
+#: src/pages/router-policy/quick-add.tsx:398
 msgid "Value"
 msgstr "Value"
 

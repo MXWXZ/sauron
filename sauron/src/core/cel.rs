@@ -90,27 +90,37 @@ pub fn random(choices: Value) -> Result<Value, ExecutionError> {
 /// Parse the `weighted` argument into `(target, weight)` pairs.
 fn parse_weighted(choices: Value) -> Result<Vec<(Arc<String>, i64)>, ExecutionError> {
     let Value::List(choices) = choices else {
-        return Err(random_error("expected a list of [target, weight] pairs"));
+        return Err(function_error(
+            "random",
+            "expected a list of [target, weight] pairs",
+        ));
     };
     if choices.is_empty() {
-        return Err(random_error("expected at least one [target, weight] pair"));
+        return Err(function_error(
+            "random",
+            "expected at least one [target, weight] pair",
+        ));
     }
     choices
         .iter()
         .map(|choice| {
             let Value::List(pair) = choice else {
-                return Err(random_error("expected a [target, weight] pair"));
+                return Err(function_error("random", "expected a [target, weight] pair"));
             };
             let [Value::String(target), Value::Int(weight)] = pair.as_slice() else {
-                return Err(random_error(
+                return Err(function_error(
+                    "random",
                     "expected a [target, weight] pair of a string and an integer",
                 ));
             };
             if target.is_empty() {
-                return Err(random_error("target must not be empty"));
+                return Err(function_error("random", "target must not be empty"));
             }
             if *weight <= 0 {
-                return Err(random_error("weight must be a positive integer"));
+                return Err(function_error(
+                    "random",
+                    "weight must be a positive integer",
+                ));
             }
             Ok((target.clone(), *weight))
         })
@@ -137,10 +147,10 @@ fn pick_weighted(choices: &[(Arc<String>, i64)], roll: f64) -> Arc<String> {
         .clone()
 }
 
-/// Build an execution error of the `random` function.
-fn random_error(message: &str) -> ExecutionError {
+/// Build an execution error of a router-policy CEL function.
+pub(crate) fn function_error(function: &str, message: &str) -> ExecutionError {
     ExecutionError::FunctionError {
-        function: "random".to_owned(),
+        function: function.to_owned(),
         message: message.to_owned(),
     }
 }

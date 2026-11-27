@@ -102,7 +102,8 @@ const VARIABLE_LABELS = Object.fromEntries(
 
 const DEFAULT_VARIABLE_ID: VariableId = "model"
 
-type PolicyVariableId = "reject" | "continue" | "upstream" | "random"
+type PolicyVariableId =
+  "reject" | "continue" | "upstream" | "random" | "optimize"
 
 /** Policy values are CEL keywords; not translated. */
 const POLICY_VARIABLES: Record<PolicyVariableId, string> = {
@@ -110,6 +111,7 @@ const POLICY_VARIABLES: Record<PolicyVariableId, string> = {
   continue: "continue",
   upstream: "upstream",
   random: "random",
+  optimize: "optimize",
 }
 
 /** Operations offered after the `upstream` policy variable. */
@@ -286,7 +288,15 @@ function ModelNameMultiSelect({
         inputValue={query}
         onInputValueChange={setQuery}
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={(nextOpen, eventDetails) => {
+          // Keep the typed filter and popup open so several matches can be
+          // selected without reopening the combobox each time.
+          if (!nextOpen && eventDetails.reason === "item-press") {
+            eventDetails.cancel()
+            return
+          }
+          setOpen(nextOpen)
+        }}
         openOnInputClick
       >
         <InputGroup className="h-7 min-w-0 flex-1">
@@ -687,7 +697,7 @@ export function CelQuickAdd({
  * list of targets for `in`.
  */
 function buildPolicyExpression(
-  variable: Exclude<PolicyVariableId, "random">,
+  variable: Exclude<PolicyVariableId, "random" | "optimize">,
   operation: Operation | null,
   text: string,
   selected: string[]
@@ -726,7 +736,18 @@ function buildRandomExpression(
   return `random([${pairs.join(", ")}])`
 }
 
-/** Policy statement builder: decision keywords, targets and `random`. */
+/**
+ * Build the `optimize` policy call from the selected targets, or `null` while
+ * none are selected. The backend reorders the list by current upstream load.
+ */
+function buildOptimizeExpression(targets: string[]): string | null {
+  if (targets.length === 0) {
+    return null
+  }
+  return `optimize([${targets.map((target) => literal(target)).join(", ")}])`
+}
+
+/** Policy statement builder: decision keywords, targets, random and optimize. */
 export function PolicyQuickAdd({
   onInsert,
 }: {
@@ -748,7 +769,9 @@ export function PolicyQuickAdd({
   const expression =
     variableId === "random"
       ? buildRandomExpression(selected, randomWeights)
-      : buildPolicyExpression(variableId, operation, text, selected)
+      : variableId === "optimize"
+        ? buildOptimizeExpression(selected)
+        : buildPolicyExpression(variableId, operation, text, selected)
 
   /** Apply a new random selection; the picker passes its pruned weights. */
   function changeRandomTargets(
@@ -813,6 +836,13 @@ export function PolicyQuickAdd({
           onChange={changeRandomTargets}
           kind="target"
           weights={randomWeights}
+        />
+      )}
+      {variableId === "optimize" && (
+        <ModelNameMultiSelect
+          value={selected}
+          onChange={setValue}
+          kind="target"
         />
       )}
       {operation !== null && (

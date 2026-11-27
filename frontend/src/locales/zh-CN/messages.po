@@ -43,7 +43,7 @@ msgstr "{0, plural, other {# 个不限并发上游}}"
 msgid "{0, plural, one {of # slot} other {of # slots}}"
 msgstr "{0, plural, other {共 # 个槽位}}"
 
-#: src/pages/router-policy/quick-add.tsx:311
+#: src/pages/router-policy/quick-add.tsx:321
 msgid "{selectedCount} selected"
 msgstr "{selectedCount}项已选择"
 
@@ -63,7 +63,7 @@ msgstr "操作"
 msgid "Add"
 msgstr "添加"
 
-#: src/pages/router-policy/quick-add.tsx:337
+#: src/pages/router-policy/quick-add.tsx:347
 msgid "Add \"{option}\""
 msgstr "添加「{option}」"
 
@@ -784,8 +784,8 @@ msgstr "请先获取工具列表。"
 msgid "Fetched from the MCP server. Tools are authorized per virtual key."
 msgstr "从 MCP 服务器获取。工具按虚拟密钥分别授权。"
 
-#: src/pages/router-policy/quick-add.tsx:638
-#: src/pages/router-policy/quick-add.tsx:799
+#: src/pages/router-policy/quick-add.tsx:648
+#: src/pages/router-policy/quick-add.tsx:822
 msgid "Field"
 msgstr "字段"
 
@@ -801,7 +801,7 @@ msgstr "格式化 JSON"
 msgid "GiB"
 msgstr "GiB"
 
-#: src/pages/router-policy/quick-add.tsx:654
+#: src/pages/router-policy/quick-add.tsx:664
 msgid "Header key"
 msgstr "请求头名称"
 
@@ -910,7 +910,7 @@ msgstr "输入"
 msgid "Input Tokens"
 msgstr "输入 Token"
 
-#: src/pages/router-policy/quick-add.tsx:562
+#: src/pages/router-policy/quick-add.tsx:572
 msgid "Insert"
 msgstr "插入"
 
@@ -935,7 +935,7 @@ msgstr "条"
 msgid "Keep the raw request content in the request logs."
 msgstr "在请求日志中保留请求的原始内容。"
 
-#: src/pages/router-policy/quick-add.tsx:653
+#: src/pages/router-policy/quick-add.tsx:663
 msgid "key"
 msgstr "键"
 
@@ -1121,8 +1121,8 @@ msgstr "分钟"
 msgid "Model"
 msgstr "模型"
 
-#: src/pages/router-policy/quick-add.tsx:206
-#: src/pages/router-policy/quick-add.tsx:299
+#: src/pages/router-policy/quick-add.tsx:208
+#: src/pages/router-policy/quick-add.tsx:309
 msgid "Model name"
 msgstr "模型名称"
 
@@ -1141,7 +1141,7 @@ msgid "Monthly"
 msgstr "每月"
 
 #: src/pages/request-logs/filters.tsx:142
-#: src/pages/router-policy/quick-add.tsx:166
+#: src/pages/router-policy/quick-add.tsx:168
 msgid "More not shown"
 msgstr "更多未显示"
 
@@ -1350,9 +1350,13 @@ msgstr "OpenAI Base"
 msgid "OpenAI-compatible"
 msgstr "OpenAI 兼容"
 
-#: src/pages/router-policy/quick-add.tsx:526
+#: src/pages/router-policy/quick-add.tsx:536
 msgid "Operator"
 msgstr "操作符"
+
+#: src/pages/router-policy/policy-label.tsx:37
+msgid "optimize: orders targets by current upstream load, lowest first."
+msgstr "optimize：按当前上游负载升序排列目标。"
 
 #: src/pages/dashboard/index.tsx:250
 #: src/pages/dashboard/index.tsx:623
@@ -1526,11 +1530,11 @@ msgstr "原因"
 msgid "Refresh"
 msgstr "刷新"
 
-#: src/pages/router-policy/quick-add.tsx:413
+#: src/pages/router-policy/quick-add.tsx:423
 msgid "Regex expression"
 msgstr "regex表达式"
 
-#: src/pages/router-policy/quick-add.tsx:414
+#: src/pages/router-policy/quick-add.tsx:424
 msgid "Regular expression"
 msgstr "正则表达式"
 
@@ -1815,8 +1819,8 @@ msgid "Search by name, ID or tool"
 msgstr "按名称、ID 或工具搜索"
 
 #: src/pages/request-logs/filters.tsx:287
-#: src/pages/router-policy/quick-add.tsx:205
-#: src/pages/router-policy/quick-add.tsx:298
+#: src/pages/router-policy/quick-add.tsx:207
+#: src/pages/router-policy/quick-add.tsx:308
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:71
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:72
 msgid "Search models"
@@ -2037,7 +2041,7 @@ msgstr "测试"
 msgid "Test upstream LLM"
 msgstr "测试上游 LLM"
 
-#: src/pages/router-policy/quick-add.tsx:387
+#: src/pages/router-policy/quick-add.tsx:397
 msgid "Text"
 msgstr "文本"
 
@@ -2365,7 +2369,7 @@ msgstr "用户名"
 msgid "Validate"
 msgstr "校验"
 
-#: src/pages/router-policy/quick-add.tsx:388
+#: src/pages/router-policy/quick-add.tsx:398
 msgid "Value"
 msgstr "值"
 

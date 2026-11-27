@@ -55,7 +55,7 @@ Response helpers (`finish!`, `finish_ok!`, `finish_created!`, `finish_data!`, `f
 
 List endpoints use `PaginationParam`, `Condition::new_all().add_option(...).parse_sort_option(...).add_page(...)` and `PageData`; only whitelisted sort columns are honored. `q` search is case-insensitive: whitespace separates OR groups, `+` joins terms with AND, and `%`/`_`/`\` are escaped (`ilike_query`/`ilike_term`/`json_key_term_expr` in `src/core/mod.rs`).
 
-Router-policy CEL expressions bind `model` and `headers`, plus `random([[target, weight], ...])` (`src/core/cel.rs::random`).
+Router-policy CEL expressions bind `model` and `headers`, plus `random([[target, weight], ...])` and `optimize([target, ...])` (`src/core/cel.rs`). `optimize` reorders targets by the scheduler's `queued + in_flight` load per upstream, ascending and random among ties; upstreams without scheduler state (idle or unlimited) count as zero, and it is only evaluated when the session route cache misses.
 
 ### LLM gateway
 

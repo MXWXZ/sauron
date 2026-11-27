@@ -33,6 +33,11 @@ export function PolicyLabel() {
               weight.
             </Trans>
           </span>
+          <span>
+            <Trans>
+              optimize: orders targets by current upstream load, lowest first.
+            </Trans>
+          </span>
         </span>
       </HintIcon>
     </span>

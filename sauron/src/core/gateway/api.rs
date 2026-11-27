@@ -13,6 +13,7 @@ use actix_cloud::{
     tracing::warn,
 };
 use actix_cloud_extra::HyUuid;
+use futures_util::future::join_all;
 use serde_json::Value;
 
 use crate::{
@@ -31,6 +32,7 @@ use crate::{
             models::{ModelList, collect_models},
             policy::{
                 CelVariables, PolicyDecision, condition_matches, evaluate_policy, parse_target,
+                references_optimize,
             },
             scheduler::ScheduleRequest,
             session::{self, SessionRoute},
@@ -758,7 +760,22 @@ async fn resolve_route(
     }
 
     let mut policies = cache.snapshot(vkid).await?.unwrap_or_default();
-    let context = CelVariables { model, headers }.context(&sauron.cel)?;
+    // Scheduler loads are only needed when a policy asks for `optimize`, and
+    // reading them scans the shared scheduler state.
+    let loads = if policies
+        .iter()
+        .any(|policy| references_optimize(&sauron.cel, policy))
+    {
+        scheduler_loads(sauron, &cache).await
+    } else {
+        HashMap::new()
+    };
+    let context = CelVariables {
+        model,
+        headers,
+        loads,
+    }
+    .context(&sauron.cel)?;
     for policy in &mut policies {
         match condition_matches(&sauron.cel, policy, &context) {
             Ok(true) => {}
@@ -879,6 +896,54 @@ async fn resolve_route(
         return Ok(RouteOutcome::TemporarilyUnavailable(message));
     }
     Ok(RouteOutcome::NotFound)
+}
+
+/// Current `queued + in_flight` scheduler load per upstream name, for the
+/// `optimize` CEL function; a failed read degrades to an idle map instead of
+/// failing routing.
+async fn scheduler_loads<C: sea_orm::ConnectionTrait>(
+    sauron: &Sauron,
+    cache: &RouteCacheService<'_, C>,
+) -> HashMap<String, i64> {
+    let stats = match sauron.scheduler.stats().await {
+        Ok(stats) => stats,
+        Err(err) => {
+            warn!(
+                error = %err,
+                "failed to read scheduler load for optimize, treating upstreams as idle"
+            );
+            return HashMap::new();
+        }
+    };
+    // Idle upstreams are absent from the map and count as zero, so skip them
+    // instead of resolving their names.
+    let loads = join_all(
+        stats
+            .into_iter()
+            .filter(|(_, load)| load.in_flight > 0 || load.queued > 0)
+            .map(move |(id, load)| async move { (id, load, cache.upstream_by_id(id).await) }),
+    )
+    .await;
+    let mut by_name = HashMap::with_capacity(loads.len());
+    for (id, load, upstream) in loads {
+        match upstream {
+            Ok(Some(upstream)) => {
+                by_name.insert(
+                    upstream.name,
+                    i64::from(load.in_flight) + i64::from(load.queued),
+                );
+            }
+            Ok(None) => {}
+            Err(err) => {
+                warn!(
+                    upstream = %id,
+                    error = %err,
+                    "failed to resolve upstream name for scheduler load"
+                );
+            }
+        }
+    }
+    by_name
 }
 
 /// Check whether `upstream` has exhausted a spending limit, caching the
