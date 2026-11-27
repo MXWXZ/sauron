@@ -279,6 +279,21 @@ pub fn new_api() -> Vec<Router> {
             checker: admin.clone(),
         },
         Router {
+            path: "/statistics/scheduler/summary".into(),
+            route: web::get().to(statistics::api::get_scheduler_summary),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/statistics/scheduler/upstreams".into(),
+            route: web::get().to(statistics::api::get_scheduler_upstreams),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/statistics/scheduler/series".into(),
+            route: web::get().to(statistics::api::get_scheduler_series),
+            checker: admin.clone(),
+        },
+        Router {
             path: "/router-policies".into(),
             route: web::get().to(router_policy::api::get_router_policies),
             checker: admin.clone(),

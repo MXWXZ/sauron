@@ -17,7 +17,7 @@ export type StatisticsGroupSort = "requests" | "cost" | "total_tokens"
 
 export type StatisticsGroupOrder = "asc" | "desc"
 
-/** Rows requested from the grouped endpoints (the top group list card). */
+/** Rows requested from the ranked statistics endpoints. */
 const GROUP_PAGE_SIZE = 5
 
 /** Latency statistics of one duration, in milliseconds. */
@@ -190,6 +190,40 @@ function statisticsQueryOptions<T>(
   })
 }
 
+/** Shared parameters of a ranked list; live lists omit `timeRange`. */
+function rankedListQueryOptions<T>(
+  queryKey: readonly unknown[],
+  path: string,
+  timeRange: StatisticsTimeRange | null,
+  q: string,
+  sort: string,
+  order: StatisticsGroupOrder
+) {
+  return statisticsQueryOptions<T>(queryKey, path, {
+    ...(timeRange ? windowParams(timeRange) : {}),
+    page: 1,
+    size: GROUP_PAGE_SIZE,
+    q: q || undefined,
+    sort: `${order === "asc" ? "+" : "-"}${sort}`,
+  })
+}
+
+/** Shared parameters of a series endpoint. */
+function seriesQueryOptions<T>(
+  queryKey: readonly unknown[],
+  path: string,
+  timeRange: StatisticsTimeRange,
+  groupBy: string,
+  filters: Record<string, string | undefined> = {}
+) {
+  return statisticsQueryOptions<T>(queryKey, path, {
+    ...windowParams(timeRange),
+    grain: grainFor(timeRange),
+    group_by: groupBy,
+    ...filters,
+  })
+}
+
 export function statisticsSummaryQuery(timeRange: StatisticsTimeRange) {
   return statisticsQueryOptions<StatisticsSummary>(
     [...statisticsQueryRoot, "summary", ...timeRangeKey(timeRange)],
@@ -207,7 +241,7 @@ export function statisticsSeriesQuery(
   groupBy: StatisticsSeriesGroupBy = "none",
   id?: string
 ) {
-  return statisticsQueryOptions<StatisticsSeriesData>(
+  return seriesQueryOptions<StatisticsSeriesData>(
     [
       ...statisticsQueryRoot,
       "series",
@@ -216,12 +250,9 @@ export function statisticsSeriesQuery(
       ...timeRangeKey(timeRange),
     ],
     "/statistics/requests/series",
-    {
-      ...windowParams(timeRange),
-      grain: grainFor(timeRange),
-      group_by: groupBy,
-      ...(id ? { id } : {}),
-    }
+    timeRange,
+    groupBy,
+    { id: id || undefined }
   )
 }
 
@@ -233,7 +264,7 @@ export function statisticsGroupsQuery(
   sort: StatisticsGroupSort,
   order: StatisticsGroupOrder
 ) {
-  return statisticsQueryOptions<StatisticsGroupList>(
+  return rankedListQueryOptions<StatisticsGroupList>(
     [
       ...statisticsQueryRoot,
       endpoint,
@@ -243,13 +274,10 @@ export function statisticsGroupsQuery(
       order,
     ],
     `/statistics/requests/${endpoint}`,
-    {
-      ...windowParams(timeRange),
-      page: 1,
-      size: GROUP_PAGE_SIZE,
-      q: q || undefined,
-      sort: `${order === "asc" ? "+" : "-"}${sort}`,
-    }
+    timeRange,
+    q,
+    sort,
+    order
   )
 }
 
@@ -305,9 +333,6 @@ export type McpStatisticsSeriesData = {
   series: McpStatisticsSeriesItem[]
 }
 
-/** Rows requested from the grouped MCP endpoints. */
-const MCP_GROUP_PAGE_SIZE = 5
-
 export function mcpStatisticsSummaryQuery(timeRange: StatisticsTimeRange) {
   return statisticsQueryOptions<McpStatisticsSummary>(
     [...statisticsQueryRoot, "mcps", "summary", ...timeRangeKey(timeRange)],
@@ -327,7 +352,7 @@ export function mcpStatisticsSeriesQuery(
   id?: string,
   tool?: string
 ) {
-  return statisticsQueryOptions<McpStatisticsSeriesData>(
+  return seriesQueryOptions<McpStatisticsSeriesData>(
     [
       ...statisticsQueryRoot,
       "mcps",
@@ -338,13 +363,9 @@ export function mcpStatisticsSeriesQuery(
       ...timeRangeKey(timeRange),
     ],
     "/statistics/mcps/series",
-    {
-      ...windowParams(timeRange),
-      grain: grainFor(timeRange),
-      group_by: groupBy,
-      ...(id ? { id } : {}),
-      ...(tool ? { tool } : {}),
-    }
+    timeRange,
+    groupBy,
+    { id: id || undefined, tool: tool || undefined }
   )
 }
 
@@ -356,7 +377,7 @@ export function mcpStatisticsGroupsQuery(
   sort: McpStatisticsGroupSort,
   order: StatisticsGroupOrder
 ) {
-  return statisticsQueryOptions<McpStatisticsGroupList>(
+  return rankedListQueryOptions<McpStatisticsGroupList>(
     [
       ...statisticsQueryRoot,
       "mcps",
@@ -367,12 +388,124 @@ export function mcpStatisticsGroupsQuery(
       order,
     ],
     `/statistics/mcps/${endpoint}`,
-    {
-      ...windowParams(timeRange),
-      page: 1,
-      size: MCP_GROUP_PAGE_SIZE,
-      q: q || undefined,
-      sort: `${order === "asc" ? "+" : "-"}${sort}`,
-    }
+    timeRange,
+    q,
+    sort,
+    order
+  )
+}
+
+/** Response of `GET /statistics/scheduler/summary`; a live snapshot. */
+export type SchedulerSummary = {
+  /** Occupied scheduler slots across all upstreams. */
+  in_flight: number
+  /** Attempts waiting for a scheduler slot. */
+  queued: number
+  /** Sum of `max_concurrency` over all upstream LLMs. */
+  total_concurrency: number
+  /** `in_flight / total_concurrency`; null when no upstream is limited. */
+  load: number | null
+  /** Number of configured upstream LLMs. */
+  upstreams: number
+  /** Number of upstreams with unlimited concurrency. */
+  unlimited_upstreams: number
+}
+
+/** One upstream row of the live scheduler view. */
+export type SchedulerUpstream = {
+  id: string
+  name: string
+  enable: boolean
+  /** `0` means unlimited. */
+  max_concurrency: number
+  in_flight: number
+  queued: number
+  /** `in_flight / max_concurrency`; null when the upstream is unlimited. */
+  load: number | null
+}
+
+/** Response of `GET /statistics/scheduler/upstreams`. */
+export type SchedulerUpstreamList = {
+  total: number
+  items: SchedulerUpstream[]
+}
+
+/** One bucket of a scheduler series. */
+export type SchedulerSeriesPoint = {
+  time: string
+  in_flight_avg: number
+  in_flight_max: number
+  queued_avg: number
+  queued_max: number
+  /** Average of `in_flight / concurrency`; 0 when no slot limit. */
+  load_avg: number
+  /** Peak of `in_flight / concurrency`; 0 when no slot limit. */
+  load_max: number
+}
+
+/** One line of the scheduler series response. */
+export type SchedulerSeriesItem = {
+  id: string | null
+  name: string | null
+  points: SchedulerSeriesPoint[]
+}
+
+/** Response of `GET /statistics/scheduler/series`. */
+export type SchedulerSeriesData = {
+  from: string
+  to: string
+  /** Effective aggregation window, such as `1m`, `2h` or `3d`. */
+  grain: string
+  series: SchedulerSeriesItem[]
+}
+
+export type SchedulerUpstreamSort = "name" | "load" | "in_flight" | "queued"
+
+/** Grouping dimension of the scheduler series endpoint. */
+export type SchedulerSeriesGroupBy = "none" | "upstream"
+
+export function schedulerSummaryQuery() {
+  return statisticsQueryOptions<SchedulerSummary>(
+    [...statisticsQueryRoot, "scheduler", "summary"],
+    "/statistics/scheduler/summary",
+    {}
+  )
+}
+
+/** Live upstream load; `q` and `sort` are applied by the backend. */
+export function schedulerUpstreamsQuery(
+  q: string,
+  sort: SchedulerUpstreamSort,
+  order: StatisticsGroupOrder
+) {
+  return rankedListQueryOptions<SchedulerUpstreamList>(
+    [...statisticsQueryRoot, "scheduler", "upstreams", q, sort, order],
+    "/statistics/scheduler/upstreams",
+    null,
+    q,
+    sort,
+    order
+  )
+}
+
+/** Overall scheduler series or one line for the given upstream id. */
+export function schedulerSeriesQuery(
+  timeRange: StatisticsTimeRange,
+  groupBy: SchedulerSeriesGroupBy = "none",
+  id?: string
+) {
+  return seriesQueryOptions<SchedulerSeriesData>(
+    [
+      ...statisticsQueryRoot,
+      "scheduler",
+      "series",
+      groupBy,
+      id ?? "",
+      ...timeRangeKey(timeRange),
+    ],
+    "/statistics/scheduler/series",
+    timeRange,
+    groupBy,
+    { id: id || undefined }
   )
 }

@@ -213,6 +213,17 @@ enum UsageCounters {
     UpdatedAt,
 }
 
+#[derive(DeriveIden)]
+enum SchedulerSamples {
+    Table,
+    ID,
+    UpstreamLlmId,
+    InFlight,
+    Queued,
+    Concurrency,
+    CreatedAt,
+}
+
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
@@ -816,6 +827,61 @@ impl MigrationTrait for Migration {
                     .to_owned(),
             )
             .await?;
+        manager
+            .create_table(
+                Table::create()
+                    .table(SchedulerSamples::Table)
+                    .if_not_exists()
+                    .col(pk_uuid(SchedulerSamples::ID))
+                    .col(uuid(SchedulerSamples::UpstreamLlmId))
+                    .col(integer(SchedulerSamples::InFlight))
+                    .col(integer(SchedulerSamples::Queued))
+                    .col(integer(SchedulerSamples::Concurrency))
+                    .col(timestamp_with_time_zone(SchedulerSamples::CreatedAt))
+                    .foreign_key(
+                        ForeignKey::create()
+                            .name("fk_scheduler_samples_upstream_llm")
+                            .from(SchedulerSamples::Table, SchedulerSamples::UpstreamLlmId)
+                            .to(UpstreamLlms::Table, UpstreamLlms::ID)
+                            .on_delete(ForeignKeyAction::Cascade),
+                    )
+                    .check(Check::named(
+                        "ck_scheduler_samples_in_flight_nonnegative",
+                        Expr::cust("in_flight >= 0"),
+                    ))
+                    .check(Check::named(
+                        "ck_scheduler_samples_queued_nonnegative",
+                        Expr::cust("queued >= 0"),
+                    ))
+                    .check(Check::named(
+                        "ck_scheduler_samples_concurrency_nonnegative",
+                        Expr::cust("concurrency >= 0"),
+                    ))
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_index(
+                Index::create()
+                    .name("uk_scheduler_samples_upstream_time")
+                    .table(SchedulerSamples::Table)
+                    .col(SchedulerSamples::UpstreamLlmId)
+                    .col(SchedulerSamples::CreatedAt)
+                    .unique()
+                    .if_not_exists()
+                    .to_owned(),
+            )
+            .await?;
+        manager
+            .create_index(
+                Index::create()
+                    .name("idx_scheduler_samples_created_at")
+                    .table(SchedulerSamples::Table)
+                    .col(SchedulerSamples::CreatedAt)
+                    .if_not_exists()
+                    .to_owned(),
+            )
+            .await?;
         Ok(())
     }
 
@@ -831,6 +897,9 @@ impl MigrationTrait for Migration {
             .await?;
         manager
             .drop_table(Table::drop().table(UsageCounters::Table).to_owned())
+            .await?;
+        manager
+            .drop_table(Table::drop().table(SchedulerSamples::Table).to_owned())
             .await?;
         manager
             .drop_table(Table::drop().table(RequestLogBodies::Table).to_owned())

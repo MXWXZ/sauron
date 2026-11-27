@@ -19,6 +19,8 @@ use actix_cloud::{
 };
 use actix_cloud_extra::HyUuid;
 
+use super::SchedulerLoad;
+
 /// A waiting attempt discovered by a snapshot scan.
 #[derive(Clone, Debug)]
 pub(super) struct Waiter {
@@ -406,8 +408,8 @@ pub(super) async fn repair_slots(
     let mut lease_keys = Vec::new();
     for key in keys {
         match parse_key(&key) {
-            Some(ParsedKey::Slot { index }) => slot_keys.push((key, index)),
-            Some(ParsedKey::Lease { index, .. }) => lease_keys.push((key, index)),
+            Some((_, ParsedKey::Slot { index })) => slot_keys.push((key, index)),
+            Some((_, ParsedKey::Lease { index, .. })) => lease_keys.push((key, index)),
             _ => {}
         }
     }
@@ -444,6 +446,30 @@ pub(super) async fn repair_slots(
     Ok(repaired)
 }
 
+/// Count occupied slots and waiting attempts per upstream.
+pub(super) async fn scan_stats(
+    memorydb: &Arc<dyn MemoryDB>,
+) -> Result<HashMap<HyUuid, SchedulerLoad>, MemoryDBError> {
+    let keys = memorydb.keys(ALL_KEYS_PATTERN).await?;
+    let mut loads: HashMap<HyUuid, SchedulerLoad> = HashMap::new();
+    for key in keys {
+        let Some((upstream_id, parsed)) = parse_key(&key) else {
+            continue;
+        };
+        let load = loads.entry(upstream_id).or_insert(SchedulerLoad {
+            upstream_id,
+            in_flight: 0,
+            queued: 0,
+        });
+        match parsed {
+            ParsedKey::Slot { .. } => load.in_flight = load.in_flight.saturating_add(1),
+            ParsedKey::Wait { .. } => load.queued = load.queued.saturating_add(1),
+            _ => {}
+        }
+    }
+    Ok(loads)
+}
+
 /// Scan the scheduler state of `upstream_id`.
 pub(super) async fn scan(
     memorydb: &Arc<dyn MemoryDB>,
@@ -458,10 +484,10 @@ pub(super) async fn scan(
     let mut lease_priorities: HashMap<usize, i32> = HashMap::new();
     for key in keys {
         match parse_key(&key) {
-            Some(ParsedKey::Wait { seq, priority }) => {
+            Some((_, ParsedKey::Wait { seq, priority })) => {
                 waiting.push(Waiter { key, seq, priority });
             }
-            Some(ParsedKey::Slot { index }) => {
+            Some((_, ParsedKey::Slot { index })) => {
                 if seen.insert(index) {
                     active.push(ActiveSlot {
                         index,
@@ -469,13 +495,13 @@ pub(super) async fn scan(
                     });
                 }
             }
-            Some(ParsedKey::Lease { index, priority }) => {
+            Some((_, ParsedKey::Lease { index, priority })) => {
                 lease_priorities
                     .entry(index)
                     .and_modify(|known| *known = (*known).max(priority))
                     .or_insert(priority);
             }
-            Some(ParsedKey::State) | Some(ParsedKey::Other) => {}
+            Some((_, ParsedKey::State)) | Some((_, ParsedKey::Other)) => {}
             None => warn!(key = %key, "malformed scheduler key"),
         }
     }
@@ -510,6 +536,9 @@ fn scan_pattern(upstream_id: HyUuid) -> String {
     format!("scheduler:{upstream_id}:*")
 }
 
+/// Pattern matching every scheduler key, for cross-upstream reporting.
+const ALL_KEYS_PATTERN: &str = "scheduler:*";
+
 /// TTL of the lease marker: slightly shorter than the slot TTL so it can never
 /// outlive the slot it protects.
 fn lease_key_ttl(lease: Duration) -> Duration {
@@ -535,32 +564,33 @@ enum ParsedKey {
     Other,
 }
 
-fn parse_key(key: &str) -> Option<ParsedKey> {
+fn parse_key(key: &str) -> Option<(HyUuid, ParsedKey)> {
     let mut parts = key.split(':');
     if parts.next()? != "scheduler" {
         return None;
     }
-    parts.next()?;
-    match parts.next()? {
-        "state" => Some(ParsedKey::State),
+    let upstream_id = HyUuid::parse(parts.next()?).ok()?;
+    let parsed = match parts.next()? {
+        "state" => ParsedKey::State,
         "q" => {
             let seq = parts.next()?.parse().ok()?;
             let priority = parts.next()?.parse().ok()?;
             parts.next()?;
-            Some(ParsedKey::Wait { seq, priority })
+            ParsedKey::Wait { seq, priority }
         }
         "slot" => {
             let index = parts.next()?.parse().ok()?;
-            Some(ParsedKey::Slot { index })
+            ParsedKey::Slot { index }
         }
         "lease" => {
             let index = parts.next()?.parse().ok()?;
             let priority = parts.next()?.parse().ok()?;
             parts.next()?;
-            Some(ParsedKey::Lease { index, priority })
+            ParsedKey::Lease { index, priority }
         }
-        _ => Some(ParsedKey::Other),
-    }
+        _ => ParsedKey::Other,
+    };
+    Some((upstream_id, parsed))
 }
 
 #[cfg(test)]
@@ -746,28 +776,33 @@ mod tests {
 
         assert!(matches!(
             parse_key(&state_key(upstream)),
-            Some(ParsedKey::State)
+            Some((id, ParsedKey::State)) if id == upstream
         ));
 
         match parse_key(&wait_key(upstream, 42, -3, &id)) {
-            Some(ParsedKey::Wait { seq, priority }) => {
+            Some((key_upstream, ParsedKey::Wait { seq, priority })) => {
+                assert_eq!(key_upstream, upstream);
                 assert_eq!((seq, priority), (42, -3));
             }
             _ => panic!("wait key did not parse"),
         }
         match parse_key(&slot_key(upstream, 7)) {
-            Some(ParsedKey::Slot { index }) => assert_eq!(index, 7),
+            Some((key_upstream, ParsedKey::Slot { index })) => {
+                assert_eq!(key_upstream, upstream);
+                assert_eq!(index, 7);
+            }
             _ => panic!("slot key did not parse"),
         }
         match parse_key(&lease_key(upstream, 7, -2, &id)) {
-            Some(ParsedKey::Lease { index, priority }) => {
+            Some((key_upstream, ParsedKey::Lease { index, priority })) => {
+                assert_eq!(key_upstream, upstream);
                 assert_eq!((index, priority), (7, -2));
             }
             _ => panic!("lease key did not parse"),
         }
         assert!(matches!(
             parse_key(&format!("scheduler:{upstream}:unknown")),
-            Some(ParsedKey::Other)
+            Some((_, ParsedKey::Other))
         ));
         assert!(parse_key(&format!("scheduler:{upstream}:q:bad:1:{id}")).is_none());
         assert!(parse_key(&format!("scheduler:{upstream}:slot:bad")).is_none());

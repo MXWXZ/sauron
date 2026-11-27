@@ -6,7 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
+  type ComponentType,
 } from "react"
 
 import {
@@ -57,7 +57,9 @@ import {
 import { IntegrationGuideButton } from "./integration-guide.tsx"
 import { McpDashboard } from "./mcp-dashboard.tsx"
 import { MetricTrendPanel, type MetricConfig } from "./metric-chart.tsx"
+import { SchedulerDashboard } from "./scheduler-dashboard.tsx"
 import {
+  DialogMeta,
   DialogStat,
   MetricCard,
   RankedTableCard,
@@ -66,7 +68,11 @@ import {
   useStatisticsTimeRange,
   type RankedColumn,
 } from "./shared.tsx"
-import { ViewSwitch, type DashboardView } from "./view-switch.tsx"
+import {
+  DEFAULT_DASHBOARD_VIEW,
+  ViewSwitch,
+  type DashboardView,
+} from "./view-switch.tsx"
 
 /** Metric order shown by the trend chart tabs. */
 const TREND_METRICS = [
@@ -451,16 +457,6 @@ const TrendChart = memo(function TrendChart({
   )
 })
 
-/** One inline label/value pair in the dialog summary details. */
-function DialogMeta({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <span className="inline-flex items-baseline gap-1">
-      <span>{label}</span>
-      <span className="font-medium text-foreground tabular-nums">{value}</span>
-    </span>
-  )
-}
-
 /** Aggregate one series' zero-filled buckets into the dialog summary. */
 function summarizeSeries(item: StatisticsSeriesItem | undefined) {
   const points = item?.points ?? []
@@ -769,8 +765,21 @@ function StatisticsAutoRefresh({
   )
 }
 
+/** Props shared by the dashboard views. */
+type DashboardViewProps = {
+  timeRange: StatisticsTimeRange
+  refetchInterval: number | false
+}
+
+/** One component per view; the record makes the mapping exhaustive. */
+const VIEW_CONTENT: Record<DashboardView, ComponentType<DashboardViewProps>> = {
+  scheduler: SchedulerDashboard,
+  llm: LlmDashboard,
+  mcp: McpDashboard,
+}
+
 export function DashboardPage() {
-  const [view, setView] = useState<DashboardView>("llm")
+  const [view, setView] = useState<DashboardView>(DEFAULT_DASHBOARD_VIEW)
   const [contentLeaving, setContentLeaving] = useState(false)
   const swapTimer = useRef<number | undefined>(undefined)
   const [autoRefresh, setAutoRefresh] = useState(false)
@@ -808,6 +817,8 @@ export function DashboardPage() {
     }, 90)
   }
 
+  const ViewContent = VIEW_CONTENT[view]
+
   return (
     <div className="flex flex-1 flex-col gap-4 p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -833,17 +844,10 @@ export function DashboardPage() {
           key={view}
           className="flex flex-1 animate-in flex-col gap-4 duration-[240ms] ease-out fade-in-0 slide-in-from-bottom-2 motion-reduce:animate-none"
         >
-          {view === "llm" ? (
-            <LlmDashboard
-              timeRange={timeRange}
-              refetchInterval={refetchInterval}
-            />
-          ) : (
-            <McpDashboard
-              timeRange={timeRange}
-              refetchInterval={refetchInterval}
-            />
-          )}
+          <ViewContent
+            timeRange={timeRange}
+            refetchInterval={refetchInterval}
+          />
         </div>
       </div>
     </div>

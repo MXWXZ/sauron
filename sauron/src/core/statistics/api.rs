@@ -1,17 +1,23 @@
+use std::collections::HashMap;
+
 use actix_cloud::{
     actix_web::web::Data,
     response::{JsonResponse, RspResult},
 };
-use actix_cloud_extra::api::PaginationParam;
+use actix_cloud_extra::{HyUuid, api::PaginationParam};
 use actix_web_validator::Query;
 use serde::Serialize;
 
 use crate::{
     SauronResponse,
     api::Sauron,
-    core::statistics::{
-        McpStatisticsSeriesQuery, StatisticsGroupQuery, StatisticsQuery, StatisticsSeriesQuery,
-        service::{StatisticsService, StatisticsServiceError},
+    core::{
+        gateway::SchedulerLoad,
+        statistics::{
+            McpStatisticsSeriesQuery, SchedulerStatisticsSeriesQuery, SchedulerUpstreamListQuery,
+            StatisticsGroupQuery, StatisticsQuery, StatisticsSeriesQuery,
+            service::{StatisticsService, StatisticsServiceError},
+        },
     },
 };
 
@@ -139,6 +145,55 @@ pub async fn get_mcp_series(
     respond(
         StatisticsService::new(&sauron.db.conn)
             .mcps_series(query.into_inner())
+            .await,
+    )
+}
+
+/// Loads the current scheduler state, mapping scheduler storage failures into
+/// the statistics error type.
+async fn scheduler_loads(
+    sauron: &Sauron,
+) -> Result<HashMap<HyUuid, SchedulerLoad>, StatisticsServiceError> {
+    sauron
+        .scheduler
+        .stats()
+        .await
+        .map_err(|err| StatisticsServiceError::Other(anyhow::Error::new(err)))
+}
+
+pub async fn get_scheduler_summary(sauron: Data<Sauron>) -> RspResult<JsonResponse> {
+    let result = async {
+        let loads = scheduler_loads(&sauron).await?;
+        StatisticsService::new(&sauron.db.conn)
+            .scheduler_summary(&loads)
+            .await
+    }
+    .await;
+    respond(result)
+}
+
+pub async fn get_scheduler_upstreams(
+    pagination: Query<PaginationParam>,
+    query: Query<SchedulerUpstreamListQuery>,
+    sauron: Data<Sauron>,
+) -> RspResult<JsonResponse> {
+    let result = async {
+        let loads = scheduler_loads(&sauron).await?;
+        StatisticsService::new(&sauron.db.conn)
+            .scheduler_upstreams(&loads, query.into_inner(), pagination.into_inner())
+            .await
+    }
+    .await;
+    respond(result)
+}
+
+pub async fn get_scheduler_series(
+    query: Query<SchedulerStatisticsSeriesQuery>,
+    sauron: Data<Sauron>,
+) -> RspResult<JsonResponse> {
+    respond(
+        StatisticsService::new(&sauron.db.conn)
+            .scheduler_series(query.into_inner())
             .await,
     )
 }

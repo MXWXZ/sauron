@@ -29,9 +29,19 @@ msgid "{0, plural, one {# model} other {# models}}"
 msgstr "{0, plural, one {# model} other {# models}}"
 
 #. placeholder {0}: group.tools.length
-#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:174
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:175
 msgid "{0, plural, one {# tool} other {# tools}}"
 msgstr "{0, plural, one {# tool} other {# tools}}"
+
+#. placeholder {0}: data.unlimited_upstreams
+#: src/pages/dashboard/scheduler-dashboard.tsx:164
+msgid "{0, plural, one {# unlimited upstream} other {# unlimited upstreams}}"
+msgstr "{0, plural, one {# unlimited upstream} other {# unlimited upstreams}}"
+
+#. placeholder {0}: data.total_concurrency
+#: src/pages/dashboard/scheduler-dashboard.tsx:140
+msgid "{0, plural, one {of # slot} other {of # slots}}"
+msgstr "{0, plural, one {of # slot} other {of # slots}}"
 
 #: src/pages/router-policy/quick-add.tsx:311
 msgid "{selectedCount} selected"
@@ -65,7 +75,7 @@ msgstr "Add \"{term}\""
 msgid "Add header"
 msgstr "Add header"
 
-#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:213
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:214
 msgid "Add MCP tools"
 msgstr "Add MCP tools"
 
@@ -86,7 +96,7 @@ msgid "Add router policies"
 msgstr "Add router policies"
 
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:124
-#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:297
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:298
 #: src/pages/virtual-keys/add-policies-dialog.tsx:239
 msgid "Add selected"
 msgstr "Add selected"
@@ -162,6 +172,11 @@ msgstr "Auto-fetch"
 msgid "Auto-generated when left empty"
 msgstr "Auto-generated when left empty"
 
+#: src/pages/dashboard/metric-chart.tsx:237
+#: src/pages/dashboard/metric-chart.tsx:301
+msgid "Average"
+msgstr "Average"
+
 #: src/pages/not-found/index.tsx:28
 msgid "Back to home"
 msgstr "Back to home"
@@ -184,9 +199,9 @@ msgstr "bytes"
 msgid "Cache cleared"
 msgstr "Cache cleared"
 
-#: src/pages/dashboard/index.tsx:241
-#: src/pages/dashboard/index.tsx:617
-#: src/pages/dashboard/index.tsx:712
+#: src/pages/dashboard/index.tsx:247
+#: src/pages/dashboard/index.tsx:613
+#: src/pages/dashboard/index.tsx:708
 #: src/pages/upstream-llm/pricing-editor.tsx:172
 #: src/pages/upstream-llm/pricing-editor.tsx:245
 #: src/pages/upstream-llm/view-dialog.tsx:110
@@ -210,7 +225,7 @@ msgstr "Cached Tokens"
 #: src/pages/upstream-llm/test-dialog.tsx:159
 #: src/pages/upstream-mcp/create-dialog.tsx:87
 #: src/pages/upstream-mcp/edit-dialog.tsx:123
-#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:283
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:284
 #: src/pages/virtual-keys/add-policies-dialog.tsx:232
 #: src/pages/virtual-keys/create-dialog.tsx:122
 #: src/pages/virtual-keys/edit-dialog.tsx:131
@@ -352,10 +367,10 @@ msgstr "Copy OpenAI base URL"
 msgid "Copy session ID"
 msgstr "Copy session ID"
 
-#: src/pages/dashboard/index.tsx:129
-#: src/pages/dashboard/index.tsx:362
-#: src/pages/dashboard/index.tsx:597
-#: src/pages/dashboard/index.tsx:722
+#: src/pages/dashboard/index.tsx:135
+#: src/pages/dashboard/index.tsx:368
+#: src/pages/dashboard/index.tsx:593
+#: src/pages/dashboard/index.tsx:718
 #: src/pages/request-logs/detail-dialog.tsx:402
 #: src/pages/request-logs/index.tsx:576
 msgid "Cost"
@@ -402,7 +417,7 @@ msgstr "Danger zone"
 msgid "Dashboard"
 msgstr "Dashboard"
 
-#: src/pages/dashboard/view-switch.tsx:30
+#: src/pages/dashboard/view-switch.tsx:36
 msgid "Dashboard view"
 msgstr "Dashboard view"
 
@@ -524,6 +539,8 @@ msgid "Disable virtual key"
 msgstr "Disable virtual key"
 
 #: src/components/enabled-filter.tsx:22
+#: src/pages/dashboard/scheduler-dashboard.tsx:298
+#: src/pages/dashboard/scheduler-dashboard.tsx:390
 #: src/pages/request-logs/filters.tsx:460
 #: src/pages/router-policy/view-dialog.tsx:112
 #: src/pages/upstream-llm/view-dialog.tsx:331
@@ -584,6 +601,7 @@ msgstr "Edit virtual key"
 
 #: src/components/enabled-filter.tsx:19
 #: src/components/enabled-filter.tsx:22
+#: src/pages/dashboard/scheduler-dashboard.tsx:298
 #: src/pages/request-logs/filters.tsx:436
 #: src/pages/request-logs/filters.tsx:460
 #: src/pages/router-policy/index.tsx:388
@@ -746,7 +764,7 @@ msgid "Failed to load upstream LLMs."
 msgstr "Failed to load upstream LLMs."
 
 #: src/pages/upstream-mcp/index.tsx:438
-#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:240
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:241
 msgid "Failed to load upstream MCPs."
 msgstr "Failed to load upstream MCPs."
 
@@ -868,9 +886,19 @@ msgstr "Import"
 msgid "Import model schema"
 msgstr "Import model schema"
 
-#: src/pages/dashboard/index.tsx:238
-#: src/pages/dashboard/index.tsx:607
-#: src/pages/dashboard/index.tsx:710
+#: src/pages/dashboard/scheduler-dashboard.tsx:67
+#: src/pages/dashboard/scheduler-dashboard.tsx:135
+#: src/pages/dashboard/scheduler-dashboard.tsx:398
+msgid "In flight"
+msgstr "In flight"
+
+#: src/pages/dashboard/scheduler-dashboard.tsx:263
+msgid "In flight (avg/peak)"
+msgstr "In flight (avg/peak)"
+
+#: src/pages/dashboard/index.tsx:244
+#: src/pages/dashboard/index.tsx:603
+#: src/pages/dashboard/index.tsx:706
 #: src/pages/upstream-llm/pricing-editor.tsx:158
 #: src/pages/upstream-llm/pricing-editor.tsx:229
 #: src/pages/upstream-llm/view-dialog.tsx:108
@@ -922,12 +950,12 @@ msgid "KiB"
 msgstr "KiB"
 
 #: src/components/time-range-picker.tsx:172
-#: src/pages/dashboard/shared.tsx:206
+#: src/pages/dashboard/shared.tsx:222
 msgid "Last 1 hour"
 msgstr "Last 1 hour"
 
 #: src/components/time-range-picker.tsx:173
-#: src/pages/dashboard/shared.tsx:207
+#: src/pages/dashboard/shared.tsx:223
 msgid "Last 12 hours"
 msgstr "Last 12 hours"
 
@@ -950,6 +978,20 @@ msgstr "Leave a limit empty to leave that period unlimited. Limits are in {curre
 msgid "Limit"
 msgstr "Limit"
 
+#: src/pages/dashboard/view-switch.tsx:26
+msgid "LLM"
+msgstr "LLM"
+
+#: src/pages/dashboard/scheduler-dashboard.tsx:91
+#: src/pages/dashboard/scheduler-dashboard.tsx:155
+#: src/pages/dashboard/scheduler-dashboard.tsx:412
+msgid "Load"
+msgstr "Load"
+
+#: src/pages/dashboard/scheduler-dashboard.tsx:279
+msgid "Load (avg/peak)"
+msgstr "Load (avg/peak)"
+
 #: src/pages/mcp-logs/index.tsx:340
 #: src/pages/request-logs/filters.tsx:122
 #: src/pages/request-logs/filters.tsx:413
@@ -958,7 +1000,7 @@ msgstr "Limit"
 #: src/pages/router-policy/index.tsx:406
 #: src/pages/upstream-llm/index.tsx:479
 #: src/pages/upstream-mcp/index.tsx:434
-#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:236
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:237
 #: src/pages/virtual-keys/add-policies-dialog.tsx:154
 #: src/pages/virtual-keys/index.tsx:428
 #: src/pages/virtual-keys/mcp-tools-dialog.tsx:293
@@ -986,6 +1028,8 @@ msgstr "Losses"
 msgid "Lower values have a higher priority."
 msgstr "Lower values have a higher priority."
 
+#: src/pages/dashboard/scheduler-dashboard.tsx:289
+#: src/pages/dashboard/scheduler-dashboard.tsx:420
 #: src/pages/upstream-llm/fields.tsx:507
 #: src/pages/upstream-llm/fields.tsx:508
 #: src/pages/upstream-llm/view-dialog.tsx:306
@@ -1018,6 +1062,7 @@ msgid "Maximum time to wait for new data before closing the request."
 msgstr "Maximum time to wait for new data before closing the request."
 
 #: src/pages/dashboard/integration-guide.tsx:81
+#: src/pages/dashboard/view-switch.tsx:27
 msgid "MCP"
 msgstr "MCP"
 
@@ -1033,7 +1078,7 @@ msgstr "MCP Logs"
 msgid "MCP tools"
 msgstr "MCP tools"
 
-#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:192
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:193
 msgid "MCP tools added"
 msgstr "MCP tools added"
 
@@ -1046,7 +1091,7 @@ msgstr "MCP tools of \"{0}\""
 msgid "MCP tools removed from this virtual key"
 msgstr "MCP tools removed from this virtual key"
 
-#: src/pages/dashboard/metric-chart.tsx:49
+#: src/pages/dashboard/metric-chart.tsx:76
 msgid "Metric"
 msgstr "Metric"
 
@@ -1109,8 +1154,9 @@ msgid "Move period up"
 msgstr "Move period up"
 
 #: src/components/model-schema/model-schema-dialog.tsx:339
-#: src/pages/dashboard/index.tsx:308
+#: src/pages/dashboard/index.tsx:314
 #: src/pages/dashboard/mcp-dashboard.tsx:337
+#: src/pages/dashboard/scheduler-dashboard.tsx:370
 #: src/pages/router-policy/fields.tsx:314
 #: src/pages/router-policy/index.tsx:368
 #: src/pages/router-policy/view-dialog.tsx:79
@@ -1181,7 +1227,12 @@ msgstr "New virtual key"
 msgid "Next"
 msgstr "Next"
 
-#: src/pages/dashboard/metric-chart.tsx:218
+#: src/pages/dashboard/scheduler-dashboard.tsx:146
+msgid "No concurrency limit"
+msgstr "No concurrency limit"
+
+#: src/pages/dashboard/metric-chart.tsx:336
+#: src/pages/dashboard/metric-chart.tsx:419
 #: src/pages/dashboard/shared.tsx:116
 #: src/pages/mcp-logs/index.tsx:355
 #: src/pages/request-logs/detail-dialog.tsx:449
@@ -1208,7 +1259,7 @@ msgid "No limit"
 msgstr "No limit"
 
 #: src/pages/request-logs/filters.tsx:159
-#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:254
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:255
 #: src/pages/virtual-keys/mcp-tools-dialog.tsx:309
 msgid "No matches"
 msgstr "No matches"
@@ -1258,7 +1309,7 @@ msgstr "No time periods; the base prices apply all day."
 msgid "No tools"
 msgstr "No tools"
 
-#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:256
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:257
 msgid "No tools available"
 msgstr "No tools available"
 
@@ -1266,7 +1317,7 @@ msgstr "No tools available"
 msgid "No upstream LLMs found"
 msgstr "No upstream LLMs found"
 
-#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:252
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:253
 msgid "No upstream MCPs found"
 msgstr "No upstream MCPs found"
 
@@ -1303,9 +1354,9 @@ msgstr "OpenAI-compatible"
 msgid "Operator"
 msgstr "Operator"
 
-#: src/pages/dashboard/index.tsx:244
-#: src/pages/dashboard/index.tsx:627
-#: src/pages/dashboard/index.tsx:714
+#: src/pages/dashboard/index.tsx:250
+#: src/pages/dashboard/index.tsx:623
+#: src/pages/dashboard/index.tsx:710
 #: src/pages/request-logs/detail-dialog.tsx:173
 #: src/pages/upstream-llm/pricing-editor.tsx:165
 #: src/pages/upstream-llm/pricing-editor.tsx:237
@@ -1355,6 +1406,11 @@ msgstr "Passed"
 #: src/pages/login/login-form.tsx:98
 msgid "Password"
 msgstr "Password"
+
+#: src/pages/dashboard/metric-chart.tsx:238
+#: src/pages/dashboard/metric-chart.tsx:301
+msgid "Peak"
+msgstr "Peak"
 
 #: src/components/pagination-control.tsx:151
 msgid "Per page"
@@ -1423,11 +1479,21 @@ msgstr "Provider"
 msgid "Queue"
 msgstr "Queue"
 
-#: src/pages/dashboard/index.tsx:111
-#: src/pages/dashboard/index.tsx:193
-#: src/pages/dashboard/index.tsx:639
+#: src/pages/dashboard/index.tsx:117
+#: src/pages/dashboard/index.tsx:199
+#: src/pages/dashboard/index.tsx:635
 msgid "Queue time"
 msgstr "Queue time"
+
+#: src/pages/dashboard/scheduler-dashboard.tsx:79
+#: src/pages/dashboard/scheduler-dashboard.tsx:151
+#: src/pages/dashboard/scheduler-dashboard.tsx:405
+msgid "Queued"
+msgstr "Queued"
+
+#: src/pages/dashboard/scheduler-dashboard.tsx:271
+msgid "Queued (avg/peak)"
+msgstr "Queued (avg/peak)"
 
 #: src/pages/upstream-llm/fields.tsx:375
 #: src/pages/upstream-llm/view-dialog.tsx:212
@@ -1581,10 +1647,10 @@ msgstr "Request Logs"
 msgid "requests"
 msgstr "requests"
 
-#: src/pages/dashboard/index.tsx:93
-#: src/pages/dashboard/index.tsx:332
-#: src/pages/dashboard/index.tsx:575
-#: src/pages/dashboard/index.tsx:687
+#: src/pages/dashboard/index.tsx:99
+#: src/pages/dashboard/index.tsx:338
+#: src/pages/dashboard/index.tsx:571
+#: src/pages/dashboard/index.tsx:683
 #: src/pages/dashboard/mcp-dashboard.tsx:67
 #: src/pages/dashboard/mcp-dashboard.tsx:243
 #: src/pages/dashboard/mcp-dashboard.tsx:364
@@ -1643,7 +1709,7 @@ msgstr "Response body"
 #: src/pages/settings/index.tsx:27
 #: src/pages/upstream-llm/index.tsx:489
 #: src/pages/upstream-mcp/index.tsx:444
-#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:246
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:247
 #: src/pages/virtual-keys/add-policies-dialog.tsx:164
 #: src/pages/virtual-keys/index.tsx:438
 #: src/pages/virtual-keys/mcp-tools-dialog.tsx:303
@@ -1709,6 +1775,10 @@ msgstr "Routing"
 msgid "Save"
 msgstr "Save"
 
+#: src/pages/dashboard/view-switch.tsx:25
+msgid "Scheduler"
+msgstr "Scheduler"
+
 #: src/components/model-schema/model-schema-dialog.tsx:398
 #: src/components/model-schema/model-schema-dialog.tsx:417
 msgid "Schema"
@@ -1769,8 +1839,8 @@ msgid "Search upstream LLMs"
 msgstr "Search upstream LLMs"
 
 #: src/pages/mcp-logs/index.tsx:386
-#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:222
 #: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:223
+#: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:224
 msgid "Search upstream MCPs"
 msgstr "Search upstream MCPs"
 
@@ -1912,6 +1982,7 @@ msgstr "Start"
 msgid "Start and end must differ."
 msgstr "Start and end must differ."
 
+#: src/pages/dashboard/scheduler-dashboard.tsx:297
 #: src/pages/request-logs/index.tsx:435
 #: src/pages/request-logs/index.tsx:553
 #: src/pages/router-policy/index.tsx:385
@@ -1942,9 +2013,9 @@ msgstr "Streaming"
 msgid "Success"
 msgstr "Success"
 
-#: src/pages/dashboard/index.tsx:99
-#: src/pages/dashboard/index.tsx:579
-#: src/pages/dashboard/index.tsx:691
+#: src/pages/dashboard/index.tsx:105
+#: src/pages/dashboard/index.tsx:575
+#: src/pages/dashboard/index.tsx:687
 #: src/pages/dashboard/mcp-dashboard.tsx:73
 #: src/pages/dashboard/mcp-dashboard.tsx:247
 #: src/pages/dashboard/mcp-dashboard.tsx:379
@@ -1991,7 +2062,7 @@ msgid "This clears every cached value, including login tokens. All users, includ
 msgstr "This clears every cached value, including login tokens. All users, including you, will be signed out immediately."
 
 #: src/components/time-range-picker.tsx:176
-#: src/pages/dashboard/shared.tsx:210
+#: src/pages/dashboard/shared.tsx:226
 msgid "This month"
 msgstr "This month"
 
@@ -2021,7 +2092,7 @@ msgid "This virtual key will no longer be authorized to use the tools of {0} ups
 msgstr "This virtual key will no longer be authorized to use the tools of {0} upstream MCPs."
 
 #: src/components/time-range-picker.tsx:175
-#: src/pages/dashboard/shared.tsx:209
+#: src/pages/dashboard/shared.tsx:225
 msgid "This week"
 msgstr "This week"
 
@@ -2037,7 +2108,7 @@ msgstr "Time periods"
 
 #: src/components/time-range-picker.tsx:144
 #: src/components/time-range-picker.tsx:165
-#: src/pages/dashboard/shared.tsx:269
+#: src/pages/dashboard/shared.tsx:285
 msgid "Time range"
 msgstr "Time range"
 
@@ -2050,14 +2121,14 @@ msgid "Timing"
 msgstr "Timing"
 
 #: src/components/time-range-picker.tsx:174
-#: src/pages/dashboard/shared.tsx:208
+#: src/pages/dashboard/shared.tsx:224
 msgid "Today"
 msgstr "Today"
 
-#: src/pages/dashboard/index.tsx:105
-#: src/pages/dashboard/index.tsx:347
-#: src/pages/dashboard/index.tsx:587
-#: src/pages/dashboard/index.tsx:699
+#: src/pages/dashboard/index.tsx:111
+#: src/pages/dashboard/index.tsx:353
+#: src/pages/dashboard/index.tsx:583
+#: src/pages/dashboard/index.tsx:695
 #: src/pages/request-logs/index.tsx:573
 msgid "Tokens"
 msgstr "Tokens"
@@ -2084,7 +2155,7 @@ msgstr "Tool schema"
 msgid "Tools"
 msgstr "Tools"
 
-#: src/pages/dashboard/index.tsx:235
+#: src/pages/dashboard/index.tsx:241
 #: src/pages/request-logs/detail-dialog.tsx:155
 msgid "Total"
 msgstr "Total"
@@ -2094,9 +2165,9 @@ msgstr "Total"
 msgid "Total {0}"
 msgstr "Total {0}"
 
-#: src/pages/dashboard/index.tsx:123
-#: src/pages/dashboard/index.tsx:195
-#: src/pages/dashboard/index.tsx:644
+#: src/pages/dashboard/index.tsx:129
+#: src/pages/dashboard/index.tsx:201
+#: src/pages/dashboard/index.tsx:640
 msgid "Total duration"
 msgstr "Total duration"
 
@@ -2114,10 +2185,11 @@ msgstr "Total time limit for one request to the upstream."
 msgid "Total timeout"
 msgstr "Total timeout"
 
-#: src/pages/dashboard/index.tsx:441
-#: src/pages/dashboard/index.tsx:651
+#: src/pages/dashboard/index.tsx:447
+#: src/pages/dashboard/index.tsx:647
 #: src/pages/dashboard/mcp-dashboard.tsx:145
 #: src/pages/dashboard/mcp-dashboard.tsx:261
+#: src/pages/dashboard/scheduler-dashboard.tsx:106
 msgid "Trend"
 msgstr "Trend"
 
@@ -2131,9 +2203,9 @@ msgstr "Trigger condition"
 msgid "Triggered when the value is true."
 msgstr "Triggered when the value is true."
 
-#: src/pages/dashboard/index.tsx:117
-#: src/pages/dashboard/index.tsx:194
-#: src/pages/dashboard/index.tsx:642
+#: src/pages/dashboard/index.tsx:123
+#: src/pages/dashboard/index.tsx:200
+#: src/pages/dashboard/index.tsx:638
 #: src/pages/request-logs/detail-dialog.tsx:170
 msgid "TTFT"
 msgstr "TTFT"
@@ -2154,11 +2226,13 @@ msgstr "Unit label for prices and quotas; existing amounts are not converted."
 msgid "Unknown"
 msgstr "Unknown"
 
+#: src/pages/dashboard/scheduler-dashboard.tsx:292
+#: src/pages/dashboard/scheduler-dashboard.tsx:425
 #: src/pages/upstream-llm/view-dialog.tsx:309
 msgid "Unlimited"
 msgstr "Unlimited"
 
-#: src/pages/dashboard/index.tsx:737
+#: src/pages/dashboard/index.tsx:733
 msgid "Unrouted"
 msgstr "Unrouted"
 
@@ -2183,7 +2257,8 @@ msgid "Upstream health"
 msgstr "Upstream health"
 
 #: src/layouts/nav.ts:46
-#: src/pages/dashboard/index.tsx:566
+#: src/pages/dashboard/index.tsx:562
+#: src/pages/dashboard/scheduler-dashboard.tsx:254
 #: src/pages/request-logs/detail-dialog.tsx:380
 #: src/pages/request-logs/index.tsx:486
 msgid "Upstream LLM"
@@ -2246,7 +2321,9 @@ msgstr "Upstream Model"
 msgid "upstream: a single target matches exactly; multiple targets are tried in order and fall back on failure."
 msgstr "upstream: a single target matches exactly; multiple targets are tried in order and fall back on failure."
 
-#: src/pages/dashboard/index.tsx:733
+#: src/pages/dashboard/index.tsx:729
+#: src/pages/dashboard/scheduler-dashboard.tsx:159
+#: src/pages/dashboard/scheduler-dashboard.tsx:432
 msgid "Upstreams"
 msgstr "Upstreams"
 
@@ -2309,7 +2386,7 @@ msgid "View tools"
 msgstr "View tools"
 
 #: src/layouts/nav.ts:41
-#: src/pages/dashboard/index.tsx:566
+#: src/pages/dashboard/index.tsx:562
 #: src/pages/dashboard/mcp-dashboard.tsx:234
 #: src/pages/mcp-logs/detail-dialog.tsx:103
 #: src/pages/mcp-logs/index.tsx:258
@@ -2331,7 +2408,7 @@ msgstr "Virtual key disabled"
 msgid "Virtual key enabled"
 msgstr "Virtual key enabled"
 
-#: src/pages/dashboard/index.tsx:740
+#: src/pages/dashboard/index.tsx:736
 #: src/pages/dashboard/mcp-dashboard.tsx:491
 msgid "Virtual Keys"
 msgstr "Virtual Keys"

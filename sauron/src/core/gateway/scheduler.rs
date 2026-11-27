@@ -229,6 +229,16 @@ impl Drop for WaitGuard {
     }
 }
 
+/// Current scheduler load of one upstream.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SchedulerLoad {
+    pub upstream_id: HyUuid,
+    /// Occupied scheduler slots.
+    pub in_flight: i32,
+    /// Attempts waiting for a scheduler slot.
+    pub queued: i32,
+}
+
 /// An acquired slot, released when dropped.
 pub(crate) struct SlotLease {
     inner: Option<SlotLeaseInner>,
@@ -317,6 +327,11 @@ impl Scheduler {
             locals: Arc::new(Locals::default()),
             timings: Timings::default(),
         }
+    }
+
+    /// Current occupied slots and waiting attempts per upstream.
+    pub(crate) async fn stats(&self) -> Result<HashMap<HyUuid, SchedulerLoad>, SchedulerError> {
+        Ok(store::scan_stats(&self.memorydb).await?)
     }
 
     /// Start the background repair task. It only visits upstreams with local
@@ -915,6 +930,40 @@ mod tests {
             .await
             .expect("next waiter timed out");
         drop(lease_of(next));
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn stats_counts_slots_and_waiters() {
+        let memorydb = memory();
+        let upstream_id = HyUuid::new();
+        let other_id = HyUuid::new();
+        memorydb
+            .set(&store::slot_key(upstream_id, 0), "1")
+            .await
+            .unwrap();
+        memorydb
+            .set(&store::slot_key(upstream_id, 1), "1")
+            .await
+            .unwrap();
+        memorydb
+            .set(&store::wait_key(upstream_id, 1, 0, "a"), "1")
+            .await
+            .unwrap();
+        memorydb
+            .set(&store::wait_key(other_id, 2, 0, "b"), "1")
+            .await
+            .unwrap();
+        memorydb
+            .set(&store::state_key(upstream_id), "0")
+            .await
+            .unwrap();
+
+        let loads = scheduler(memorydb).stats().await.unwrap();
+        assert_eq!(loads.len(), 2);
+        let load = loads.get(&upstream_id).expect("upstream load");
+        assert_eq!((load.in_flight, load.queued), (2, 1));
+        let load = loads.get(&other_id).expect("other upstream load");
+        assert_eq!((load.in_flight, load.queued), (0, 1));
     }
 
     #[actix_cloud::tokio::test]

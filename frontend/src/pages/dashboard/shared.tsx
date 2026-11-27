@@ -199,6 +199,22 @@ export function DialogStat({
   )
 }
 
+/** One inline label/value pair in a trend dialog summary. */
+export function DialogMeta({
+  label,
+  value,
+}: {
+  label: string
+  value: ReactNode
+}) {
+  return (
+    <span className="inline-flex items-baseline gap-1">
+      <span>{label}</span>
+      <span className="font-medium text-foreground tabular-nums">{value}</span>
+    </span>
+  )
+}
+
 /** Localized labels for the shared time-range presets. */
 function useRangeLabels() {
   const { t } = useLingui()

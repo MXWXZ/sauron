@@ -1,6 +1,8 @@
 pub mod api;
 mod mcp_repo;
 mod repo;
+pub(crate) mod sampler;
+mod scheduler_repo;
 pub mod service;
 
 use actix_cloud::chrono::{DateTime, Utc};
@@ -336,6 +338,121 @@ pub struct McpStatisticsSeriesRespData {
     /// Effective aggregation window, such as `1m`, `2h` or `3d`.
     pub grain: String,
     pub series: Vec<McpStatisticsSeriesRespItem>,
+}
+
+/// Dimension of the scheduler series endpoint.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+pub enum SchedulerSeriesGroupBy {
+    #[default]
+    #[serde(rename = "none")]
+    None,
+    #[serde(rename = "upstream")]
+    Upstream,
+}
+
+/// Query accepted by the scheduler upstream list endpoint.
+#[derive(Debug, Deserialize, Validate)]
+pub struct SchedulerUpstreamListQuery {
+    /// Case-insensitive upstream name and id search; whitespace separates OR
+    /// terms and `+` joins adjacent terms with AND.
+    pub q: Option<String>,
+    /// Sort field (`name`/`load`/`in_flight`/`queued`), with `-`/`+` prefixes
+    /// for descending/ascending. Unknown fields are ignored.
+    pub sort: Option<String>,
+}
+
+/// Query accepted by the scheduler series endpoint.
+#[derive(Debug, Deserialize, Validate)]
+pub struct SchedulerStatisticsSeriesQuery {
+    pub from: DateTime<Utc>,
+    pub to: DateTime<Utc>,
+    /// Requested aggregation unit; automatically enlarged when the window
+    /// produces more than the maximum number of points.
+    pub grain: StatisticsGrain,
+    #[serde(default)]
+    pub group_by: SchedulerSeriesGroupBy,
+    /// Upstream LLM id; required when `group_by` is `upstream`.
+    pub id: Option<HyUuid>,
+}
+
+/// Response of `GET /statistics/scheduler/summary`.
+#[derive(Debug, Serialize)]
+pub struct SchedulerSummaryRespData {
+    /// Occupied scheduler slots across all upstreams.
+    pub in_flight: i64,
+    /// Attempts waiting for a scheduler slot.
+    pub queued: i64,
+    /// Sum of `max_concurrency` over all upstream LLMs.
+    pub total_concurrency: i64,
+    /// `in_flight / total_concurrency`; 0 when no upstream is limited.
+    pub load: f64,
+    /// Number of configured upstream LLMs.
+    pub upstreams: u64,
+    /// Number of upstreams with unlimited concurrency.
+    pub unlimited_upstreams: u64,
+}
+
+/// One upstream row of `GET /statistics/scheduler/upstreams`.
+#[derive(Debug, Serialize)]
+pub struct SchedulerUpstreamRespData {
+    pub id: HyUuid,
+    pub name: String,
+    pub enable: bool,
+    /// `0` means unlimited.
+    pub max_concurrency: i32,
+    pub in_flight: i64,
+    pub queued: i64,
+    /// `in_flight / max_concurrency`; 0 when the upstream is unlimited.
+    pub load: f64,
+}
+
+/// Response of `GET /statistics/scheduler/upstreams`.
+#[derive(Debug, Serialize)]
+pub struct SchedulerUpstreamListRespData {
+    pub total: u64,
+    pub items: Vec<SchedulerUpstreamRespData>,
+}
+
+/// Scheduler load metrics of one series bucket.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct SchedulerPointMetrics {
+    pub in_flight_avg: f64,
+    pub in_flight_max: i64,
+    pub queued_avg: f64,
+    pub queued_max: i64,
+    /// Average of `in_flight / concurrency` over the bucket; 0 when the
+    /// upstream has no slot limit.
+    pub load_avg: f64,
+    /// Peak of `in_flight / concurrency`; 0 when the upstream has no slot
+    /// limit.
+    pub load_max: f64,
+}
+
+/// One bucket of one scheduler series.
+#[derive(Debug, Serialize)]
+pub struct SchedulerPointRespData {
+    pub time: DateTime<Utc>,
+    #[serde(flatten)]
+    pub metrics: SchedulerPointMetrics,
+}
+
+/// One line of the scheduler series response.
+#[derive(Debug, Serialize)]
+pub struct SchedulerSeriesRespItem {
+    /// Null for the overall series.
+    pub id: Option<HyUuid>,
+    pub name: Option<String>,
+    pub points: Vec<SchedulerPointRespData>,
+}
+
+/// Response of `GET /statistics/scheduler/series`.
+#[derive(Debug, Serialize)]
+pub struct SchedulerSeriesRespData {
+    pub from: DateTime<Utc>,
+    pub to: DateTime<Utc>,
+    /// Effective aggregation window, such as `1m`, `2h` or `3d`.
+    pub grain: String,
+    pub series: Vec<SchedulerSeriesRespItem>,
 }
 
 #[cfg(test)]

@@ -1,21 +1,28 @@
+use std::{cmp::Ordering, collections::HashMap};
+
 use actix_cloud::chrono::{DateTime, Duration, SubsecRound, Utc};
 use actix_cloud_extra::{HyUuid, api::PaginationParam};
-use sea_orm::ConnectionTrait;
+use sea_orm::{ConnectionTrait, Order};
 
 use super::{
     mcp_repo,
     repo::{self, GroupDimension, GroupFilter},
+    scheduler_repo,
 };
 use crate::core::{
+    gateway::SchedulerLoad,
     setting::{BILLING_CURRENCY, DEFAULT_BILLING_CURRENCY, service::SettingService},
     statistics::{
         EffectiveGrain, McpSeriesGroupBy, McpStatisticsGroupListRespData,
         McpStatisticsGroupRespData, McpStatisticsMetrics, McpStatisticsPointRespData,
         McpStatisticsSeriesQuery, McpStatisticsSeriesRespData, McpStatisticsSeriesRespItem,
-        McpStatisticsSummaryRespData, SeriesGroupBy, StatisticsGrain, StatisticsGroupListRespData,
-        StatisticsGroupQuery, StatisticsGroupRespData, StatisticsMetrics, StatisticsPointRespData,
-        StatisticsQuery, StatisticsSeriesQuery, StatisticsSeriesRespData, StatisticsSeriesRespItem,
-        StatisticsSummaryRespData,
+        McpStatisticsSummaryRespData, SchedulerPointMetrics, SchedulerPointRespData,
+        SchedulerSeriesGroupBy, SchedulerSeriesRespData, SchedulerSeriesRespItem,
+        SchedulerStatisticsSeriesQuery, SchedulerSummaryRespData, SchedulerUpstreamListQuery,
+        SchedulerUpstreamListRespData, SchedulerUpstreamRespData, SeriesGroupBy, StatisticsGrain,
+        StatisticsGroupListRespData, StatisticsGroupQuery, StatisticsGroupRespData,
+        StatisticsMetrics, StatisticsPointRespData, StatisticsQuery, StatisticsSeriesQuery,
+        StatisticsSeriesRespData, StatisticsSeriesRespItem, StatisticsSummaryRespData,
     },
 };
 
@@ -108,7 +115,7 @@ where
         &self,
         query: StatisticsSeriesQuery,
     ) -> ServiceResult<StatisticsSeriesRespData> {
-        let id = series_group_id(query.group_by, query.id)?;
+        let id = series_group_id(query.group_by != SeriesGroupBy::None, query.id)?;
         let window = StatisticsWindow::resolve(query.from, query.to, query.grain)?;
         let buckets = window.buckets()?;
         let rows = repo::series(
@@ -121,26 +128,16 @@ where
         )
         .await?;
 
-        let rows: Vec<_> = rows.into_iter().map(|row| row.into_parts()).collect();
-        let empty = rows.is_empty();
-        let (id, name) = if query.group_by == SeriesGroupBy::None {
-            (None, None)
-        } else {
-            rows.first()
-                .map(|(_, id, name, _)| (*id, name.clone()))
-                .unwrap_or((None, None))
-        };
-        let series = if query.group_by != SeriesGroupBy::None && empty {
-            Vec::new()
-        } else {
-            let mut rows = rows
-                .into_iter()
-                .map(|(bucket, _, _, metrics)| (bucket, metrics));
-            let points = fill_series_points(&buckets, &mut rows, zero_filled_metrics)
-                .into_iter()
-                .map(|(time, metrics)| StatisticsPointRespData { time, metrics })
-                .collect();
-            vec![StatisticsSeriesRespItem { id, name, points }]
+        let rows = rows.into_iter().map(|row| row.into_parts()).collect();
+        let series = match assemble_series(
+            &buckets,
+            query.group_by != SeriesGroupBy::None,
+            rows,
+            zero_filled_metrics,
+            |time, metrics| StatisticsPointRespData { time, metrics },
+        ) {
+            Some((id, name, points)) => vec![StatisticsSeriesRespItem { id, name, points }],
+            None => Vec::new(),
         };
 
         Ok(StatisticsSeriesRespData {
@@ -229,7 +226,7 @@ where
         &self,
         query: McpStatisticsSeriesQuery,
     ) -> ServiceResult<McpStatisticsSeriesRespData> {
-        let id = mcp_series_group_id(query.group_by, query.id)?;
+        let id = series_group_id(query.group_by != McpSeriesGroupBy::None, query.id)?;
         let tool = mcp_series_tool(query.group_by, query.tool)?;
         let window = StatisticsWindow::resolve(query.from, query.to, query.grain)?;
         let buckets = window.buckets()?;
@@ -244,29 +241,117 @@ where
         )
         .await?;
 
-        let rows: Vec<_> = rows.into_iter().map(|row| row.into_parts()).collect();
-        let empty = rows.is_empty();
-        let (id, name) = if query.group_by == McpSeriesGroupBy::None {
-            (None, None)
-        } else {
-            rows.first()
-                .map(|(_, id, name, _)| (*id, name.clone()))
-                .unwrap_or((None, None))
-        };
-        let series = if query.group_by != McpSeriesGroupBy::None && empty {
-            Vec::new()
-        } else {
-            let mut rows = rows
-                .into_iter()
-                .map(|(bucket, _, _, metrics)| (bucket, metrics));
-            let points = fill_series_points(&buckets, &mut rows, zero_filled_mcp_metrics)
-                .into_iter()
-                .map(|(time, metrics)| McpStatisticsPointRespData { time, metrics })
-                .collect();
-            vec![McpStatisticsSeriesRespItem { id, name, points }]
+        let rows = rows.into_iter().map(|row| row.into_parts()).collect();
+        let series = match assemble_series(
+            &buckets,
+            query.group_by != McpSeriesGroupBy::None,
+            rows,
+            zero_filled_mcp_metrics,
+            |time, metrics| McpStatisticsPointRespData { time, metrics },
+        ) {
+            Some((id, name, points)) => vec![McpStatisticsSeriesRespItem { id, name, points }],
+            None => Vec::new(),
         };
 
         Ok(McpStatisticsSeriesRespData {
+            from: window.from,
+            to: window.to,
+            grain: window.grain.label(),
+            series,
+        })
+    }
+
+    /// Summarize the live scheduler state; `loads` is the current
+    /// occupied-slot and waiting-attempt count per upstream.
+    pub async fn scheduler_summary(
+        &self,
+        loads: &HashMap<HyUuid, SchedulerLoad>,
+    ) -> ServiceResult<SchedulerSummaryRespData> {
+        let totals = scheduler_repo::totals(self.db).await?;
+        let in_flight = loads.values().map(|load| i64::from(load.in_flight)).sum();
+        let queued = loads.values().map(|load| i64::from(load.queued)).sum();
+        Ok(SchedulerSummaryRespData {
+            in_flight,
+            queued,
+            total_concurrency: totals.total_concurrency,
+            load: ratio(in_flight, totals.total_concurrency),
+            upstreams: totals.upstreams as u64,
+            unlimited_upstreams: totals.unlimited_upstreams as u64,
+        })
+    }
+
+    /// List every upstream with its live scheduler load, searching, sorting
+    /// and paginating in memory because the metrics are not stored in the
+    /// database.
+    pub async fn scheduler_upstreams(
+        &self,
+        loads: &HashMap<HyUuid, SchedulerLoad>,
+        query: SchedulerUpstreamListQuery,
+        page: PaginationParam,
+    ) -> ServiceResult<SchedulerUpstreamListRespData> {
+        let rows = scheduler_repo::upstreams(self.db, query.q.as_deref()).await?;
+        let mut items: Vec<SchedulerUpstreamRespData> = rows
+            .into_iter()
+            .map(|upstream| {
+                let load = loads.get(&upstream.id);
+                let in_flight = load.map_or(0, |load| i64::from(load.in_flight));
+                let queued = load.map_or(0, |load| i64::from(load.queued));
+                SchedulerUpstreamRespData {
+                    id: upstream.id,
+                    name: upstream.name,
+                    enable: upstream.enable,
+                    max_concurrency: upstream.max_concurrency,
+                    in_flight,
+                    queued,
+                    load: ratio(in_flight, i64::from(upstream.max_concurrency)),
+                }
+            })
+            .collect();
+        sort_scheduler_upstreams(&mut items, query.sort.as_deref());
+        let page = page.split(items);
+        Ok(SchedulerUpstreamListRespData {
+            total: page.total,
+            items: page.data,
+        })
+    }
+
+    /// Aggregate the per-minute scheduler samples into buckets.
+    pub async fn scheduler_series(
+        &self,
+        query: SchedulerStatisticsSeriesQuery,
+    ) -> ServiceResult<SchedulerSeriesRespData> {
+        let id = series_group_id(query.group_by != SchedulerSeriesGroupBy::None, query.id)?;
+        let window = StatisticsWindow::resolve(query.from, query.to, query.grain)?;
+        let buckets = window.buckets()?;
+        let rows =
+            scheduler_repo::series(self.db, window.from, window.to, window.grain, id).await?;
+
+        let rows = rows
+            .into_iter()
+            .map(|row| {
+                let metrics = SchedulerPointMetrics {
+                    in_flight_avg: row.in_flight_avg.unwrap_or(0.0),
+                    in_flight_max: i64::from(row.in_flight_max.unwrap_or(0)),
+                    queued_avg: row.queued_avg.unwrap_or(0.0),
+                    queued_max: i64::from(row.queued_max.unwrap_or(0)),
+                    load_avg: row.load_avg.unwrap_or(0.0),
+                    load_max: row.load_max.unwrap_or(0.0),
+                };
+                (row.bucket, row.id, row.name, metrics)
+            })
+            .collect();
+        let series = match assemble_series(
+            &buckets,
+            query.group_by != SchedulerSeriesGroupBy::None,
+            rows,
+            |metrics| metrics,
+            |time, metrics| SchedulerPointRespData { time, metrics },
+        ) {
+            Some((id, name, points)) => vec![SchedulerSeriesRespItem { id, name, points }],
+            None => Vec::new(),
+        };
+
+        Ok(SchedulerSeriesRespData {
             from: window.from,
             to: window.to,
             grain: window.grain.label(),
@@ -304,6 +389,41 @@ fn zero_filled_mcp_metrics(mut metrics: McpStatisticsMetrics) -> McpStatisticsMe
     metrics
 }
 
+/// Ordered aggregate row of a series: bucket, group id, group name, metrics.
+type SeriesRowParts<M> = (DateTime<Utc>, Option<HyUuid>, Option<String>, M);
+
+/// Assemble one series from ordered aggregate rows. Returns `None` for an
+/// empty grouped series, which is reported as no series at all.
+fn assemble_series<M, P>(
+    buckets: &[DateTime<Utc>],
+    grouped: bool,
+    rows: Vec<SeriesRowParts<M>>,
+    zero_fill: impl Fn(M) -> M,
+    point: impl Fn(DateTime<Utc>, M) -> P,
+) -> Option<(Option<HyUuid>, Option<String>, Vec<P>)>
+where
+    M: Default,
+{
+    let (id, name) = if grouped {
+        rows.first()
+            .map(|(_, id, name, _)| (*id, name.clone()))
+            .unwrap_or((None, None))
+    } else {
+        (None, None)
+    };
+    if grouped && rows.is_empty() {
+        return None;
+    }
+    let mut rows = rows
+        .into_iter()
+        .map(|(bucket, _, _, metrics)| (bucket, metrics));
+    let points = fill_series_points(buckets, &mut rows, zero_fill)
+        .into_iter()
+        .map(|(time, metrics)| point(time, metrics))
+        .collect();
+    Some((id, name, points))
+}
+
 /// Zero-fill the bucket timeline from the ordered aggregate rows.
 fn fill_series_points<M: Default>(
     buckets: &[DateTime<Utc>],
@@ -336,23 +456,11 @@ fn group_items(rows: Vec<repo::GroupRow>) -> Vec<StatisticsGroupRespData> {
 
 /// Resolve the series group id: required for grouped series and ignored for
 /// the overall series.
-fn series_group_id(group_by: SeriesGroupBy, id: Option<HyUuid>) -> ServiceResult<Option<HyUuid>> {
-    match (group_by, id) {
-        (SeriesGroupBy::None, _) => Ok(None),
-        (_, Some(id)) => Ok(Some(id)),
-        (_, None) => Err(StatisticsServiceError::SeriesIdRequired),
-    }
-}
-
-/// Resolve the MCP series group id.
-fn mcp_series_group_id(
-    group_by: McpSeriesGroupBy,
-    id: Option<HyUuid>,
-) -> ServiceResult<Option<HyUuid>> {
-    match (group_by, id) {
-        (McpSeriesGroupBy::None, _) => Ok(None),
-        (_, Some(id)) => Ok(Some(id)),
-        (_, None) => Err(StatisticsServiceError::SeriesIdRequired),
+fn series_group_id(grouped: bool, id: Option<HyUuid>) -> ServiceResult<Option<HyUuid>> {
+    match (grouped, id) {
+        (false, _) => Ok(None),
+        (true, Some(id)) => Ok(Some(id)),
+        (true, None) => Err(StatisticsServiceError::SeriesIdRequired),
     }
 }
 
@@ -368,6 +476,57 @@ fn mcp_series_tool(
             .ok_or(StatisticsServiceError::SeriesToolRequired),
         _ => Ok(None),
     }
+}
+
+/// `numerator / denominator`, or 0 when the denominator is zero.
+fn ratio(numerator: i64, denominator: i64) -> f64 {
+    if denominator > 0 {
+        numerator as f64 / denominator as f64
+    } else {
+        0.0
+    }
+}
+
+/// Sort field of the scheduler upstream list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SchedulerSort {
+    Name,
+    Load,
+    InFlight,
+    Queued,
+}
+
+fn sort_scheduler_upstreams(items: &mut [SchedulerUpstreamRespData], sort: Option<&str>) {
+    let mut sorts = repo::parse_sorts(sort, |name| match name {
+        "name" => Some(SchedulerSort::Name),
+        "load" => Some(SchedulerSort::Load),
+        "in_flight" => Some(SchedulerSort::InFlight),
+        "queued" => Some(SchedulerSort::Queued),
+        _ => None,
+    });
+    if sorts.is_empty() {
+        sorts.push((SchedulerSort::Name, Order::Asc));
+    }
+    items.sort_by(|a, b| {
+        for (field, order) in &sorts {
+            let ordering = match field {
+                SchedulerSort::Name => a.name.cmp(&b.name),
+                SchedulerSort::Load => a.load.total_cmp(&b.load),
+                SchedulerSort::InFlight => a.in_flight.cmp(&b.in_flight),
+                SchedulerSort::Queued => a.queued.cmp(&b.queued),
+            };
+            let ordering = if matches!(order, Order::Desc) {
+                ordering.reverse()
+            } else {
+                ordering
+            };
+            if ordering != Ordering::Equal {
+                return ordering;
+            }
+        }
+        // Names are unique; the id only guards against inconsistent data.
+        a.id.0.cmp(&b.id.0)
+    });
 }
 
 /// Resolved, validated window of a series request.
@@ -621,45 +780,17 @@ mod tests {
     #[test]
     fn normal_series_group_id_validation() {
         let id = HyUuid::new();
-        assert_eq!(series_group_id(SeriesGroupBy::None, None).unwrap(), None);
-        assert_eq!(
-            series_group_id(SeriesGroupBy::None, Some(id)).unwrap(),
-            None
-        );
-        assert_eq!(
-            series_group_id(SeriesGroupBy::Upstream, Some(id)).unwrap(),
-            Some(id)
-        );
-        for group_by in [SeriesGroupBy::Upstream, SeriesGroupBy::VirtualKey] {
-            assert!(matches!(
-                series_group_id(group_by, None),
-                Err(StatisticsServiceError::SeriesIdRequired)
-            ));
-        }
+        assert_eq!(series_group_id(false, None).unwrap(), None);
+        assert_eq!(series_group_id(false, Some(id)).unwrap(), None);
+        assert_eq!(series_group_id(true, Some(id)).unwrap(), Some(id));
+        assert!(matches!(
+            series_group_id(true, None),
+            Err(StatisticsServiceError::SeriesIdRequired)
+        ));
     }
 
     #[test]
     fn normal_mcp_series_validation() {
-        let id = HyUuid::new();
-        assert_eq!(
-            mcp_series_group_id(McpSeriesGroupBy::None, None).unwrap(),
-            None
-        );
-        assert_eq!(
-            mcp_series_group_id(McpSeriesGroupBy::Upstream, Some(id)).unwrap(),
-            Some(id)
-        );
-        for group_by in [
-            McpSeriesGroupBy::Upstream,
-            McpSeriesGroupBy::VirtualKey,
-            McpSeriesGroupBy::Tool,
-        ] {
-            assert!(matches!(
-                mcp_series_group_id(group_by, None),
-                Err(StatisticsServiceError::SeriesIdRequired)
-            ));
-        }
-
         let tool = "read_file".to_owned();
         assert_eq!(
             mcp_series_tool(McpSeriesGroupBy::Tool, Some(tool.clone())).unwrap(),
@@ -673,5 +804,53 @@ mod tests {
             mcp_series_tool(McpSeriesGroupBy::Upstream, Some("ignored".to_owned())).unwrap(),
             None
         );
+    }
+
+    #[test]
+    fn normal_scheduler_ratio() {
+        assert_eq!(ratio(3, 4), 0.75);
+        assert_eq!(ratio(0, 0), 0.0);
+        assert_eq!(ratio(1, 0), 0.0);
+    }
+
+    fn scheduler_item(
+        name: &str,
+        load: f64,
+        in_flight: i64,
+        queued: i64,
+    ) -> SchedulerUpstreamRespData {
+        SchedulerUpstreamRespData {
+            id: HyUuid::new(),
+            name: name.to_owned(),
+            enable: true,
+            max_concurrency: 10,
+            in_flight,
+            queued,
+            load,
+        }
+    }
+
+    fn names(items: &[SchedulerUpstreamRespData]) -> Vec<&str> {
+        items.iter().map(|item| item.name.as_str()).collect()
+    }
+
+    #[test]
+    fn normal_scheduler_upstreams_sort() {
+        let mut items = vec![
+            scheduler_item("b", 0.5, 5, 1),
+            scheduler_item("a", 0.0, 0, 3),
+            scheduler_item("c", 0.1, 1, 2),
+        ];
+        sort_scheduler_upstreams(&mut items, None);
+        assert_eq!(names(&items), ["a", "b", "c"]);
+
+        sort_scheduler_upstreams(&mut items, Some("load"));
+        assert_eq!(names(&items), ["a", "c", "b"]);
+
+        sort_scheduler_upstreams(&mut items, Some("-load"));
+        assert_eq!(names(&items), ["b", "c", "a"]);
+
+        sort_scheduler_upstreams(&mut items, Some("-queued,name"));
+        assert_eq!(names(&items), ["a", "c", "b"]);
     }
 }

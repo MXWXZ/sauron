@@ -64,6 +64,7 @@ pub async fn command(cli: &Cli, logger: Option<Logger>) {
         cel: CelEngine::new(max_cel_items),
         scheduler,
     });
+    crate::core::statistics::sampler::start(sauron.clone());
 
     let server = HttpServer::new({
         let state = state.clone();

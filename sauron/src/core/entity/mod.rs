@@ -8,6 +8,7 @@ pub mod mcp_logs;
 pub mod request_log_bodies;
 pub mod request_logs;
 pub mod router_policies;
+pub mod scheduler_samples;
 pub mod settings;
 pub mod upstream_llms;
 pub mod upstream_mcps;

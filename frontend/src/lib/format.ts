@@ -6,7 +6,7 @@ const dateTimeSecondsFormats = new Map<string, Intl.DateTimeFormat>()
 const relativeFormats = new Map<string, Intl.RelativeTimeFormat>()
 const secondFormats = new Map<string, Intl.NumberFormat>()
 const integerFormats = new Map<string, Intl.NumberFormat>()
-const tokenDecimalFormats = new Map<string, Intl.NumberFormat>()
+const decimalFormats = new Map<string, Intl.NumberFormat>()
 const latencySecondFormats = new Map<string, Intl.NumberFormat>()
 const percentFormats = new Map<string, Intl.NumberFormat>()
 const amountFormats = new Map<string, Intl.NumberFormat>()
@@ -133,6 +133,15 @@ export function formatInteger(locale: string, value: number) {
   ).format(value)
 }
 
+/** Locale-formatted number with at most one fraction digit, e.g. 1.25 → "1.3". */
+export function formatDecimal(locale: string, value: number) {
+  return cached(
+    decimalFormats,
+    locale,
+    () => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 })
+  ).format(value)
+}
+
 /** Ratio as a percentage, e.g. 0.982 → "98.2%". */
 export function formatPercent(locale: string, value: number) {
   return cached(
@@ -171,20 +180,15 @@ export function formatTokenCount(locale: string, value: number) {
   if (Math.abs(value) < 1000) {
     return formatInteger(locale, value)
   }
-  const format = cached(
-    tokenDecimalFormats,
-    locale,
-    () => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 })
-  )
   const kilo = Math.round((value / 1000) * 10) / 10
   if (Math.abs(kilo) < 1000) {
-    return `${format.format(kilo)} k`
+    return `${formatDecimal(locale, kilo)} k`
   }
   const mega = Math.round((value / 1_000_000) * 10) / 10
   if (Math.abs(mega) < 1000) {
-    return `${format.format(mega)} m`
+    return `${formatDecimal(locale, mega)} m`
   }
-  return `${format.format(value / 1_000_000_000)} b`
+  return `${formatDecimal(locale, value / 1_000_000_000)} b`
 }
 
 /** Latency in milliseconds; switches to the literal unit `s` from 1000 ms. */
@@ -229,9 +233,5 @@ export function formatTokensPerSecond(
   tokens: number,
   ms: number
 ) {
-  return `${cached(
-    tokenDecimalFormats,
-    locale,
-    () => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 })
-  ).format(tokens / (ms / 1000))} t/s`
+  return `${formatDecimal(locale, tokens / (ms / 1000))} t/s`
 }
