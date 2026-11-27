@@ -51,7 +51,7 @@ msgstr "添加"
 msgid "Add \"{option}\""
 msgstr "添加「{option}」"
 
-#: src/pages/request-logs/filters.tsx:174
+#: src/pages/request-logs/filters.tsx:153
 msgid "Add \"{term}\""
 msgstr "添加“{term}”"
 
@@ -111,7 +111,7 @@ msgstr "API 密钥"
 msgid "Applied when a daily or monthly limit is reached."
 msgstr "达到每日或每月额度时生效。"
 
-#: src/pages/request-logs/filters.tsx:509
+#: src/components/time-range-picker.tsx:221
 #: src/pages/upstream-mcp/tool-select-dialog.tsx:161
 msgid "Apply"
 msgstr "应用"
@@ -174,8 +174,9 @@ msgstr "字节"
 msgid "Cache cleared"
 msgstr "缓存已清理"
 
-#: src/pages/dashboard/index.tsx:173
-#: src/pages/dashboard/index.tsx:608
+#: src/pages/dashboard/index.tsx:241
+#: src/pages/dashboard/index.tsx:617
+#: src/pages/dashboard/index.tsx:712
 #: src/pages/upstream-llm/pricing-editor.tsx:172
 #: src/pages/upstream-llm/pricing-editor.tsx:245
 #: src/pages/upstream-llm/view-dialog.tsx:110
@@ -222,7 +223,7 @@ msgstr "CEL 表达式有效"
 msgid "Checking CEL expression"
 msgstr "正在检查 CEL 表达式"
 
-#: src/pages/request-logs/filters.tsx:501
+#: src/components/time-range-picker.tsx:213
 msgid "Clear"
 msgstr "清除"
 
@@ -241,8 +242,8 @@ msgid "Clear cache"
 msgstr "清理缓存"
 
 #: src/components/multi-select-filter.tsx:74
-#: src/pages/request-logs/filters.tsx:450
-#: src/pages/request-logs/filters.tsx:539
+#: src/components/time-range-picker.tsx:154
+#: src/pages/request-logs/filters.tsx:327
 msgid "Clear filters"
 msgstr "清除筛选"
 
@@ -270,6 +271,10 @@ msgstr "关闭"
 #: src/pages/router-policy/import-schema-button.tsx:273
 msgid "Collapse"
 msgstr "收起"
+
+#: src/pages/dashboard/mcp-dashboard.tsx:24
+#~ msgid "Coming soon"
+#~ msgstr "即将上线"
 
 #: src/pages/upstream-llm/fields.tsx:486
 msgid "Consecutive failures allowed before the upstream enters cooldown."
@@ -341,9 +346,10 @@ msgstr "复制 OpenAI Base URL"
 msgid "Copy session ID"
 msgstr "复制会话 ID"
 
-#: src/pages/dashboard/index.tsx:296
-#: src/pages/dashboard/index.tsx:399
-#: src/pages/dashboard/index.tsx:618
+#: src/pages/dashboard/index.tsx:129
+#: src/pages/dashboard/index.tsx:362
+#: src/pages/dashboard/index.tsx:597
+#: src/pages/dashboard/index.tsx:722
 #: src/pages/request-logs/detail-dialog.tsx:402
 #: src/pages/request-logs/index.tsx:576
 msgid "Cost"
@@ -389,6 +395,10 @@ msgstr "危险操作"
 #: src/layouts/nav.ts:26
 msgid "Dashboard"
 msgstr "仪表盘"
+
+#: src/pages/dashboard/view-switch.tsx:30
+msgid "Dashboard view"
+msgstr "仪表盘视图"
 
 #: src/pages/settings/settings-form.tsx:52
 msgid "days"
@@ -508,7 +518,7 @@ msgid "Disable virtual key"
 msgstr "禁用密钥"
 
 #: src/components/enabled-filter.tsx:22
-#: src/pages/request-logs/filters.tsx:672
+#: src/pages/request-logs/filters.tsx:460
 #: src/pages/router-policy/view-dialog.tsx:112
 #: src/pages/upstream-llm/view-dialog.tsx:331
 #: src/pages/upstream-mcp/tool-badge-cell.tsx:74
@@ -570,8 +580,8 @@ msgstr "编辑密钥"
 
 #: src/components/enabled-filter.tsx:19
 #: src/components/enabled-filter.tsx:22
-#: src/pages/request-logs/filters.tsx:648
-#: src/pages/request-logs/filters.tsx:672
+#: src/pages/request-logs/filters.tsx:436
+#: src/pages/request-logs/filters.tsx:460
 #: src/pages/router-policy/index.tsx:388
 #: src/pages/router-policy/index.tsx:472
 #: src/pages/router-policy/view-dialog.tsx:110
@@ -601,7 +611,7 @@ msgstr "启用"
 msgid "Enabled {enabledCount} · Disabled {disabledCount}"
 msgstr "已启用 {enabledCount} · 已禁用 {disabledCount}"
 
-#: src/pages/request-logs/filters.tsx:495
+#: src/components/time-range-picker.tsx:207
 #: src/pages/upstream-llm/pricing-editor.tsx:135
 msgid "End"
 msgstr "结束"
@@ -696,7 +706,7 @@ msgstr "获取模型失败"
 msgid "Failed to fetch tools"
 msgstr "获取工具失败"
 
-#: src/pages/request-logs/filters.tsx:629
+#: src/pages/request-logs/filters.tsx:417
 msgid "Failed to load"
 msgstr "加载失败"
 
@@ -756,7 +766,7 @@ msgstr "从 MCP 服务器获取。已禁用的工具不会暴露，也无法调�
 msgid "Field"
 msgstr "字段"
 
-#: src/pages/request-logs/filters.tsx:248
+#: src/pages/request-logs/filters.tsx:227
 msgid "Filter or add"
 msgstr "筛选或添加"
 
@@ -853,8 +863,9 @@ msgstr "导入"
 msgid "Import model schema"
 msgstr "导入模型 schema"
 
-#: src/pages/dashboard/index.tsx:170
-#: src/pages/dashboard/index.tsx:606
+#: src/pages/dashboard/index.tsx:238
+#: src/pages/dashboard/index.tsx:607
+#: src/pages/dashboard/index.tsx:710
 #: src/pages/upstream-llm/pricing-editor.tsx:158
 #: src/pages/upstream-llm/pricing-editor.tsx:229
 #: src/pages/upstream-llm/view-dialog.tsx:108
@@ -905,16 +916,20 @@ msgstr "密钥"
 msgid "KiB"
 msgstr "KiB"
 
-#: src/pages/dashboard/index.tsx:546
-#: src/pages/request-logs/filters.tsx:427
+#: src/components/time-range-picker.tsx:172
+#: src/pages/dashboard/shared.tsx:206
 msgid "Last 1 hour"
 msgstr "最近 1 小时"
 
-#: src/pages/dashboard/index.tsx:547
-#: src/pages/request-logs/filters.tsx:428
+#: src/components/time-range-picker.tsx:173
+#: src/pages/dashboard/shared.tsx:207
 msgid "Last 12 hours"
 msgstr "最近 12 小时"
 
+#: src/pages/dashboard/mcp-dashboard.tsx:79
+#: src/pages/dashboard/mcp-dashboard.tsx:104
+#: src/pages/dashboard/mcp-dashboard.tsx:255
+#: src/pages/dashboard/mcp-dashboard.tsx:397
 #: src/pages/mcp-logs/detail-dialog.tsx:143
 #: src/pages/mcp-logs/index.tsx:329
 #: src/pages/request-logs/index.tsx:566
@@ -931,8 +946,8 @@ msgid "Limit"
 msgstr "额度"
 
 #: src/pages/mcp-logs/index.tsx:340
-#: src/pages/request-logs/filters.tsx:143
-#: src/pages/request-logs/filters.tsx:625
+#: src/pages/request-logs/filters.tsx:122
+#: src/pages/request-logs/filters.tsx:413
 #: src/pages/request-logs/index.tsx:584
 #: src/pages/router-policy/import-schema-button.tsx:234
 #: src/pages/router-policy/index.tsx:406
@@ -963,6 +978,10 @@ msgstr "损失"
 #: src/components/priority-field.tsx:34
 msgid "Lower values have a higher priority."
 msgstr "值越小优先级越高。"
+
+#: src/pages/dashboard/mcp-dashboard.tsx:35
+#~ msgid "Manage upstream MCPs"
+#~ msgstr "管理上游 MCP"
 
 #: src/pages/upstream-llm/fields.tsx:507
 #: src/pages/upstream-llm/fields.tsx:508
@@ -999,6 +1018,14 @@ msgstr "单次请求无新数据时，等待关闭的最大时长。"
 msgid "MCP"
 msgstr "MCP"
 
+#: src/pages/dashboard/mcp-dashboard.tsx:21
+#~ msgid "MCP dashboard"
+#~ msgstr "MCP 仪表盘"
+
+#: src/pages/dashboard/mcp-dashboard.tsx:28
+#~ msgid "MCP gateway metrics will appear here once the upstream MCP statistics are available."
+#~ msgstr "MCP 网关指标将在上游 MCP 统计可用后在此展示。"
+
 #: src/pages/mcp-logs/detail-dialog.tsx:55
 msgid "MCP log"
 msgstr "MCP 日志"
@@ -1007,7 +1034,7 @@ msgstr "MCP 日志"
 msgid "MCP Logs"
 msgstr "MCP 日志"
 
-#: src/pages/dashboard/index.tsx:438
+#: src/pages/dashboard/metric-chart.tsx:49
 msgid "Metric"
 msgstr "指标"
 
@@ -1056,7 +1083,7 @@ msgstr "已导入模型 schema"
 msgid "Monthly"
 msgstr "每月"
 
-#: src/pages/request-logs/filters.tsx:163
+#: src/pages/request-logs/filters.tsx:142
 #: src/pages/router-policy/quick-add.tsx:166
 msgid "More not shown"
 msgstr "更多未显示"
@@ -1070,7 +1097,8 @@ msgid "Move period up"
 msgstr "上移时间段"
 
 #: src/components/model-schema/model-schema-dialog.tsx:339
-#: src/pages/dashboard/index.tsx:277
+#: src/pages/dashboard/index.tsx:308
+#: src/pages/dashboard/mcp-dashboard.tsx:337
 #: src/pages/router-policy/fields.tsx:314
 #: src/pages/router-policy/index.tsx:368
 #: src/pages/router-policy/view-dialog.tsx:79
@@ -1140,10 +1168,11 @@ msgstr "新建虚拟密钥"
 msgid "Next"
 msgstr "下一页"
 
-#: src/pages/dashboard/index.tsx:326
+#: src/pages/dashboard/metric-chart.tsx:218
+#: src/pages/dashboard/shared.tsx:116
 #: src/pages/mcp-logs/index.tsx:355
 #: src/pages/request-logs/detail-dialog.tsx:449
-#: src/pages/request-logs/filters.tsx:640
+#: src/pages/request-logs/filters.tsx:428
 #: src/pages/request-logs/index.tsx:599
 #: src/pages/router-policy/index.tsx:421
 #: src/pages/upstream-llm/index.tsx:494
@@ -1165,7 +1194,7 @@ msgstr "无请求头。"
 msgid "No limit"
 msgstr "未限制"
 
-#: src/pages/request-logs/filters.tsx:180
+#: src/pages/request-logs/filters.tsx:159
 msgid "No matches"
 msgstr "无匹配项"
 
@@ -1251,8 +1280,9 @@ msgstr "OpenAI 兼容"
 msgid "Operator"
 msgstr "操作符"
 
-#: src/pages/dashboard/index.tsx:176
-#: src/pages/dashboard/index.tsx:610
+#: src/pages/dashboard/index.tsx:244
+#: src/pages/dashboard/index.tsx:627
+#: src/pages/dashboard/index.tsx:714
 #: src/pages/request-logs/detail-dialog.tsx:173
 #: src/pages/upstream-llm/pricing-editor.tsx:165
 #: src/pages/upstream-llm/pricing-editor.tsx:237
@@ -1370,8 +1400,9 @@ msgstr "提供商"
 msgid "Queue"
 msgstr "排队"
 
-#: src/pages/dashboard/index.tsx:125
-#: src/pages/dashboard/index.tsx:381
+#: src/pages/dashboard/index.tsx:111
+#: src/pages/dashboard/index.tsx:193
+#: src/pages/dashboard/index.tsx:639
 msgid "Queue time"
 msgstr "排队时间"
 
@@ -1513,9 +1544,14 @@ msgstr "请求日志"
 msgid "requests"
 msgstr "请求"
 
-#: src/pages/dashboard/index.tsx:279
-#: src/pages/dashboard/index.tsx:363
-#: src/pages/dashboard/index.tsx:583
+#: src/pages/dashboard/index.tsx:93
+#: src/pages/dashboard/index.tsx:332
+#: src/pages/dashboard/index.tsx:575
+#: src/pages/dashboard/index.tsx:687
+#: src/pages/dashboard/mcp-dashboard.tsx:67
+#: src/pages/dashboard/mcp-dashboard.tsx:243
+#: src/pages/dashboard/mcp-dashboard.tsx:364
+#: src/pages/dashboard/mcp-dashboard.tsx:467
 msgid "Requests"
 msgstr "请求数"
 
@@ -1563,7 +1599,7 @@ msgstr "响应体"
 #: src/pages/mcp-logs/detail-dialog.tsx:66
 #: src/pages/mcp-logs/index.tsx:350
 #: src/pages/request-logs/detail-dialog.tsx:273
-#: src/pages/request-logs/filters.tsx:635
+#: src/pages/request-logs/filters.tsx:423
 #: src/pages/request-logs/index.tsx:594
 #: src/pages/router-policy/import-schema-button.tsx:244
 #: src/pages/router-policy/index.tsx:416
@@ -1651,8 +1687,8 @@ msgstr "Schema 必须是 JSON 对象。"
 msgid "search"
 msgstr "搜索"
 
-#: src/pages/dashboard/index.tsx:267
-#: src/pages/dashboard/index.tsx:268
+#: src/pages/dashboard/shared.tsx:67
+#: src/pages/dashboard/shared.tsx:68
 msgid "Search"
 msgstr "搜索"
 
@@ -1667,7 +1703,7 @@ msgstr "按名称搜索"
 msgid "Search by name, ID or tool"
 msgstr "按名称、ID 或工具搜索"
 
-#: src/pages/request-logs/filters.tsx:308
+#: src/pages/request-logs/filters.tsx:287
 #: src/pages/router-policy/quick-add.tsx:205
 #: src/pages/router-policy/quick-add.tsx:298
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:71
@@ -1830,7 +1866,7 @@ msgstr "按优先级排序"
 msgid "Sort by Time"
 msgstr "按时间排序"
 
-#: src/pages/request-logs/filters.tsx:487
+#: src/components/time-range-picker.tsx:199
 #: src/pages/upstream-llm/pricing-editor.tsx:127
 msgid "Start"
 msgstr "开始"
@@ -1868,8 +1904,13 @@ msgstr "流式"
 msgid "Success"
 msgstr "成功"
 
-#: src/pages/dashboard/index.tsx:369
-#: src/pages/dashboard/index.tsx:587
+#: src/pages/dashboard/index.tsx:99
+#: src/pages/dashboard/index.tsx:579
+#: src/pages/dashboard/index.tsx:691
+#: src/pages/dashboard/mcp-dashboard.tsx:73
+#: src/pages/dashboard/mcp-dashboard.tsx:247
+#: src/pages/dashboard/mcp-dashboard.tsx:379
+#: src/pages/dashboard/mcp-dashboard.tsx:471
 msgid "Success rate"
 msgstr "成功率"
 
@@ -1911,8 +1952,8 @@ msgstr "MCP 服务器的 Streamable HTTP 端点。"
 msgid "This clears every cached value, including login tokens. All users, including you, will be signed out immediately."
 msgstr "这会清理所有缓存（包括登录令牌），所有用户（包括你）将立即被登出。"
 
-#: src/pages/dashboard/index.tsx:550
-#: src/pages/request-logs/filters.tsx:431
+#: src/components/time-range-picker.tsx:176
+#: src/pages/dashboard/shared.tsx:210
 msgid "This month"
 msgstr "本月"
 
@@ -1934,8 +1975,8 @@ msgstr "该密钥将不再被授权使用「{0}」。"
 msgid "This virtual key will no longer be authorized to use {0} router policies."
 msgstr "该密钥将不再被授权使用 {0} 个路由策略。"
 
-#: src/pages/dashboard/index.tsx:549
-#: src/pages/request-logs/filters.tsx:430
+#: src/components/time-range-picker.tsx:175
+#: src/pages/dashboard/shared.tsx:209
 msgid "This week"
 msgstr "本周"
 
@@ -1949,8 +1990,9 @@ msgstr "时间"
 msgid "Time periods"
 msgstr "时间段"
 
-#: src/pages/request-logs/filters.tsx:440
-#: src/pages/request-logs/filters.tsx:461
+#: src/components/time-range-picker.tsx:144
+#: src/components/time-range-picker.tsx:165
+#: src/pages/dashboard/shared.tsx:269
 msgid "Time range"
 msgstr "时间范围"
 
@@ -1962,18 +2004,20 @@ msgstr "次"
 msgid "Timing"
 msgstr "耗时"
 
-#: src/pages/dashboard/index.tsx:548
-#: src/pages/request-logs/filters.tsx:429
+#: src/components/time-range-picker.tsx:174
+#: src/pages/dashboard/shared.tsx:208
 msgid "Today"
 msgstr "今天"
 
-#: src/pages/dashboard/index.tsx:287
-#: src/pages/dashboard/index.tsx:375
-#: src/pages/dashboard/index.tsx:595
+#: src/pages/dashboard/index.tsx:105
+#: src/pages/dashboard/index.tsx:347
+#: src/pages/dashboard/index.tsx:587
+#: src/pages/dashboard/index.tsx:699
 #: src/pages/request-logs/index.tsx:573
 msgid "Tokens"
 msgstr "Token 数"
 
+#: src/pages/dashboard/mcp-dashboard.tsx:235
 #: src/pages/mcp-logs/detail-dialog.tsx:133
 #: src/pages/mcp-logs/index.tsx:244
 #: src/pages/mcp-logs/index.tsx:322
@@ -1984,6 +2028,7 @@ msgstr "工具"
 msgid "Tool schema"
 msgstr "工具 Schema"
 
+#: src/pages/dashboard/mcp-dashboard.tsx:497
 #: src/pages/mcp-logs/index.tsx:388
 #: src/pages/upstream-mcp/index.tsx:410
 #: src/pages/upstream-mcp/tool-list-dialog.tsx:48
@@ -1993,7 +2038,7 @@ msgstr "工具 Schema"
 msgid "Tools"
 msgstr "工具"
 
-#: src/pages/dashboard/index.tsx:167
+#: src/pages/dashboard/index.tsx:235
 #: src/pages/request-logs/detail-dialog.tsx:155
 msgid "Total"
 msgstr "总计"
@@ -2003,8 +2048,9 @@ msgstr "总计"
 msgid "Total {0}"
 msgstr "共 {0} 条"
 
-#: src/pages/dashboard/index.tsx:127
-#: src/pages/dashboard/index.tsx:393
+#: src/pages/dashboard/index.tsx:123
+#: src/pages/dashboard/index.tsx:195
+#: src/pages/dashboard/index.tsx:644
 msgid "Total duration"
 msgstr "总时长"
 
@@ -2022,7 +2068,10 @@ msgstr "单次上游请求的总超时时长。"
 msgid "Total timeout"
 msgstr "总超时"
 
-#: src/pages/dashboard/index.tsx:432
+#: src/pages/dashboard/index.tsx:441
+#: src/pages/dashboard/index.tsx:651
+#: src/pages/dashboard/mcp-dashboard.tsx:145
+#: src/pages/dashboard/mcp-dashboard.tsx:261
 msgid "Trend"
 msgstr "趋势"
 
@@ -2036,8 +2085,9 @@ msgstr "触发条件"
 msgid "Triggered when the value is true."
 msgstr "当取值为true时触发"
 
-#: src/pages/dashboard/index.tsx:126
-#: src/pages/dashboard/index.tsx:387
+#: src/pages/dashboard/index.tsx:117
+#: src/pages/dashboard/index.tsx:194
+#: src/pages/dashboard/index.tsx:642
 #: src/pages/request-logs/detail-dialog.tsx:170
 msgid "TTFT"
 msgstr "TTFT"
@@ -2062,7 +2112,7 @@ msgstr "未知"
 msgid "Unlimited"
 msgstr "不限"
 
-#: src/pages/dashboard/index.tsx:633
+#: src/pages/dashboard/index.tsx:737
 msgid "Unrouted"
 msgstr "未路由"
 
@@ -2087,6 +2137,7 @@ msgid "Upstream health"
 msgstr "上游健康状态"
 
 #: src/layouts/nav.ts:46
+#: src/pages/dashboard/index.tsx:566
 #: src/pages/request-logs/detail-dialog.tsx:380
 #: src/pages/request-logs/index.tsx:486
 msgid "Upstream LLM"
@@ -2109,6 +2160,8 @@ msgid "Upstream LLMs deleted"
 msgstr "上游 LLM 已删除"
 
 #: src/layouts/nav.ts:56
+#: src/pages/dashboard/mcp-dashboard.tsx:232
+#: src/pages/dashboard/mcp-dashboard.tsx:485
 #: src/pages/mcp-logs/detail-dialog.tsx:138
 #: src/pages/mcp-logs/index.tsx:252
 #: src/pages/mcp-logs/index.tsx:316
@@ -2147,7 +2200,7 @@ msgstr "上游模型"
 msgid "upstream: a single target matches exactly; multiple targets are tried in order and fall back on failure."
 msgstr "upstream：只有一项时精确匹配；多项时按顺序尝试，失败时回退。"
 
-#: src/pages/dashboard/index.tsx:629
+#: src/pages/dashboard/index.tsx:733
 msgid "Upstreams"
 msgstr "上游"
 
@@ -2210,6 +2263,8 @@ msgid "View tools"
 msgstr "查看工具"
 
 #: src/layouts/nav.ts:41
+#: src/pages/dashboard/index.tsx:566
+#: src/pages/dashboard/mcp-dashboard.tsx:234
 #: src/pages/mcp-logs/detail-dialog.tsx:103
 #: src/pages/mcp-logs/index.tsx:258
 #: src/pages/mcp-logs/index.tsx:319
@@ -2230,7 +2285,8 @@ msgstr "密钥已禁用"
 msgid "Virtual key enabled"
 msgstr "密钥已启用"
 
-#: src/pages/dashboard/index.tsx:636
+#: src/pages/dashboard/index.tsx:740
+#: src/pages/dashboard/mcp-dashboard.tsx:491
 msgid "Virtual Keys"
 msgstr "虚拟密钥"
 

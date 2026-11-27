@@ -1,6 +1,5 @@
 use actix_cloud::{
     actix_web::web::Data,
-    chrono::Utc,
     response::{JsonResponse, RspResult},
 };
 use actix_cloud_extra::api::PaginationParam;
@@ -11,7 +10,7 @@ use crate::{
     SauronResponse,
     api::Sauron,
     core::statistics::{
-        StatisticsGroupQuery, StatisticsQuery, StatisticsSeriesQuery,
+        McpStatisticsSeriesQuery, StatisticsGroupQuery, StatisticsQuery, StatisticsSeriesQuery,
         service::{StatisticsService, StatisticsServiceError},
     },
 };
@@ -23,9 +22,12 @@ fn error_response(err: StatisticsServiceError) -> RspResult<JsonResponse> {
         StatisticsServiceError::InvalidRange => {
             Ok(JsonResponse::new(SauronResponse::StatisticsRangeInvalid))
         }
-        StatisticsServiceError::TooManyPoints => {
-            Ok(JsonResponse::new(SauronResponse::StatisticsTooManyPoints))
-        }
+        StatisticsServiceError::SeriesIdRequired => Ok(JsonResponse::new(
+            SauronResponse::StatisticsSeriesIdRequired,
+        )),
+        StatisticsServiceError::SeriesToolRequired => Ok(JsonResponse::new(
+            SauronResponse::StatisticsSeriesToolRequired,
+        )),
         StatisticsServiceError::Other(err) => Err(err.into()),
     }
 }
@@ -43,7 +45,7 @@ pub async fn get_summary(
 ) -> RspResult<JsonResponse> {
     respond(
         StatisticsService::new(&sauron.db.conn)
-            .summary(query.into_inner(), Utc::now())
+            .summary(query.into_inner())
             .await,
     )
 }
@@ -55,7 +57,7 @@ pub async fn get_upstreams(
 ) -> RspResult<JsonResponse> {
     respond(
         StatisticsService::new(&sauron.db.conn)
-            .upstreams(query.into_inner(), pagination.into_inner(), Utc::now())
+            .upstreams(query.into_inner(), pagination.into_inner())
             .await,
     )
 }
@@ -67,7 +69,7 @@ pub async fn get_virtual_keys(
 ) -> RspResult<JsonResponse> {
     respond(
         StatisticsService::new(&sauron.db.conn)
-            .virtual_keys(query.into_inner(), pagination.into_inner(), Utc::now())
+            .virtual_keys(query.into_inner(), pagination.into_inner())
             .await,
     )
 }
@@ -78,7 +80,65 @@ pub async fn get_series(
 ) -> RspResult<JsonResponse> {
     respond(
         StatisticsService::new(&sauron.db.conn)
-            .series(query.into_inner(), Utc::now())
+            .series(query.into_inner())
+            .await,
+    )
+}
+
+pub async fn get_mcp_summary(
+    query: Query<StatisticsQuery>,
+    sauron: Data<Sauron>,
+) -> RspResult<JsonResponse> {
+    respond(
+        StatisticsService::new(&sauron.db.conn)
+            .mcps_summary(query.into_inner())
+            .await,
+    )
+}
+
+pub async fn get_mcp_upstreams(
+    pagination: Query<PaginationParam>,
+    query: Query<StatisticsGroupQuery>,
+    sauron: Data<Sauron>,
+) -> RspResult<JsonResponse> {
+    respond(
+        StatisticsService::new(&sauron.db.conn)
+            .mcps_upstreams(query.into_inner(), pagination.into_inner())
+            .await,
+    )
+}
+
+pub async fn get_mcp_virtual_keys(
+    pagination: Query<PaginationParam>,
+    query: Query<StatisticsGroupQuery>,
+    sauron: Data<Sauron>,
+) -> RspResult<JsonResponse> {
+    respond(
+        StatisticsService::new(&sauron.db.conn)
+            .mcps_virtual_keys(query.into_inner(), pagination.into_inner())
+            .await,
+    )
+}
+
+pub async fn get_mcp_tools(
+    pagination: Query<PaginationParam>,
+    query: Query<StatisticsGroupQuery>,
+    sauron: Data<Sauron>,
+) -> RspResult<JsonResponse> {
+    respond(
+        StatisticsService::new(&sauron.db.conn)
+            .mcps_tools(query.into_inner(), pagination.into_inner())
+            .await,
+    )
+}
+
+pub async fn get_mcp_series(
+    query: Query<McpStatisticsSeriesQuery>,
+    sauron: Data<Sauron>,
+) -> RspResult<JsonResponse> {
+    respond(
+        StatisticsService::new(&sauron.db.conn)
+            .mcps_series(query.into_inner())
             .await,
     )
 }

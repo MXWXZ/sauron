@@ -199,6 +199,27 @@ export function formatLatency(locale: string, ms: number) {
   ).format(ms / 1000)} s`
 }
 
+/** Locale latency, or an em dash when the value is missing. */
+export function formatLatencyOrDash(
+  locale: string,
+  ms: number | null | undefined
+) {
+  return ms == null ? "—" : formatLatency(locale, ms)
+}
+
+/** `P50 … · P95 … · P99 …` for one latency distribution. */
+export function formatLatencyPercentiles(
+  locale: string,
+  p50: number | null | undefined,
+  p95: number | null | undefined,
+  p99: number | null | undefined
+) {
+  return `P50 ${formatLatencyOrDash(locale, p50)} · P95 ${formatLatencyOrDash(
+    locale,
+    p95
+  )} · P99 ${formatLatencyOrDash(locale, p99)}`
+}
+
 /**
  * Output token rate, e.g. 123 tokens over 2000 ms → "61.5 t/s". The unit
  * stays literal `t/s` in every locale.

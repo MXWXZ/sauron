@@ -15,8 +15,7 @@ use crate::core::{
     },
     ilike_expr, ilike_id, ilike_query,
     statistics::{
-        SeriesGroupBy, StatisticsBucket, StatisticsLatency, StatisticsLatencyStats,
-        StatisticsMetrics,
+        EffectiveGrain, SeriesGroupBy, StatisticsLatency, StatisticsLatencyStats, StatisticsMetrics,
     },
 };
 
@@ -27,6 +26,7 @@ const SUCCESS_REQUESTS: &str = "COUNT(*) FILTER (WHERE request_logs.status_code 
      AND request_logs.status_code < 300 AND request_logs.error IS NULL)";
 const TOTAL_TOKENS: &str = "COALESCE(SUM(request_logs.total_tokens), 0)";
 const COST: &str = "COALESCE(SUM(request_logs.cost), 0::numeric)";
+const REQUESTS: &str = "COUNT(*)";
 
 fn completed_range(from: DateTime<Utc>, to: DateTime<Utc>) -> Condition {
     Condition::all()
@@ -54,23 +54,27 @@ fn select_metrics(mut query: Select<request_logs::Entity>) -> Select<request_log
         )
         .column_as(Expr::cust(TOTAL_TOKENS), "total_tokens")
         .column_as(Expr::cust(COST), "cost");
-    query = select_latency(query, "queue_ms", "queue");
-    query = select_latency(query, "ttft_ms", "ttft");
-    select_latency(query, "total_ms", "total")
+    query = select_latency(query, "request_logs", "queue_ms", "queue");
+    query = select_latency(query, "request_logs", "ttft_ms", "ttft");
+    select_latency(query, "request_logs", "total_ms", "total")
 }
 
-/// Append avg/p50/p95/p99 of `column` under `<prefix>_*` output aliases.
-fn select_latency(
-    mut query: Select<request_logs::Entity>,
-    column: &'static str,
-    prefix: &'static str,
-) -> Select<request_logs::Entity> {
-    let avg = format!("AVG(request_logs.{column})::float8");
+/// Append avg/p50/p95/p99 of `<table>.<column>` under `<prefix>_*` output
+/// aliases.
+pub(super) fn select_latency<E>(
+    mut query: Select<E>,
+    table: &str,
+    column: &str,
+    prefix: &str,
+) -> Select<E>
+where
+    E: EntityTrait,
+{
+    let avg = format!("AVG({table}.{column})::float8");
     query = query.column_as(Expr::cust(avg), format!("{prefix}_avg_ms"));
     for (fraction, stat) in [("0.5", "p50_ms"), ("0.95", "p95_ms"), ("0.99", "p99_ms")] {
-        let percentile = format!(
-            "percentile_cont({fraction}::float8) WITHIN GROUP (ORDER BY request_logs.{column})"
-        );
+        let percentile =
+            format!("percentile_cont({fraction}::float8) WITHIN GROUP (ORDER BY {table}.{column})");
         query = query.column_as(Expr::cust(percentile), format!("{prefix}_{stat}"));
     }
     query
@@ -213,9 +217,12 @@ fn name_having(dim: GroupDimension, q: Option<&str>) -> Option<SimpleExpr> {
     })
 }
 
-/// Parse the `sort` parameter into whitelisted aggregate orderings. Unknown
-/// fields are ignored; an empty result means no ordering at all.
-fn group_sorts(sort: Option<&str>) -> Vec<(&'static str, Order)> {
+/// Parse the `-`/`+`/comma sort grammar, accepting only names resolved by
+/// `resolve`. Unknown fields are ignored.
+pub(super) fn parse_sorts<T>(
+    sort: Option<&str>,
+    mut resolve: impl FnMut(&str) -> Option<T>,
+) -> Vec<(T, Order)> {
     let Some(sort) = sort else {
         return Vec::new();
     };
@@ -228,14 +235,20 @@ fn group_sorts(sort: Option<&str>) -> Vec<(&'static str, Order)> {
             } else {
                 (item, Order::Asc)
             };
-            let expr = match name {
-                "total_tokens" => TOTAL_TOKENS,
-                "cost" => COST,
-                _ => return None,
-            };
-            Some((expr, order))
+            Some((resolve(name)?, order))
         })
         .collect()
+}
+
+/// Parse the `sort` parameter into whitelisted aggregate orderings. Unknown
+/// fields are ignored; an empty result means no ordering at all.
+fn group_sorts(sort: Option<&str>) -> Vec<(&'static str, Order)> {
+    parse_sorts(sort, |name| match name {
+        "requests" => Some(REQUESTS),
+        "total_tokens" => Some(TOTAL_TOKENS),
+        "cost" => Some(COST),
+        _ => None,
+    })
 }
 
 fn apply_group_sort(
@@ -260,17 +273,21 @@ fn apply_group_sort(
 pub(super) struct GroupDimension {
     id: request_logs::Column,
     name_expr: &'static str,
+    /// Exclude rows without a group id (the unrouted upstream group).
+    exclude_null: bool,
 }
 
 impl GroupDimension {
     pub(super) const UPSTREAM: Self = Self {
         id: request_logs::Column::UpstreamLlmId,
         name_expr: "MAX(request_logs.upstream_llm_name)",
+        exclude_null: true,
     };
 
     pub(super) const VIRTUAL_KEY: Self = Self {
         id: request_logs::Column::VirtualKeyId,
         name_expr: "MAX(request_logs.virtual_key_name)",
+        exclude_null: false,
     };
 }
 
@@ -289,6 +306,9 @@ fn group_base(dim: GroupDimension, filter: &GroupFilter<'_>) -> Select<request_l
         .column_as(Expr::cust(dim.name_expr), "name")
         .filter(completed_range(filter.from, filter.to))
         .group_by(dim.id);
+    if dim.exclude_null {
+        query = query.filter(dim.id.is_not_null());
+    }
     if let Some(having) = name_having(dim, filter.q) {
         query = query.having(having);
     }
@@ -323,8 +343,9 @@ where
 fn series_query(
     from: DateTime<Utc>,
     to: DateTime<Utc>,
-    bucket: StatisticsBucket,
+    grain: EffectiveGrain,
     group_by: SeriesGroupBy,
+    id: Option<HyUuid>,
 ) -> Select<request_logs::Entity> {
     // The origin is bound once in the select list; `GROUP BY "bucket"` uses
     // the output alias so PostgreSQL does not see a second bind parameter and
@@ -332,14 +353,23 @@ fn series_query(
     let bucket_expr = Expr::cust_with_values(
         format!(
             "date_bin('{}', request_logs.created_at, $1)",
-            bucket.sql_interval()
+            grain.sql_interval()
         ),
         [from],
     );
-    let query = request_logs::Entity::find()
+    let mut query = request_logs::Entity::find()
         .select_only()
         .column_as(bucket_expr, "bucket")
         .filter(completed_range(from, to));
+    query = match (group_by, id) {
+        (SeriesGroupBy::Upstream, Some(id)) => {
+            query.filter(request_logs::Column::UpstreamLlmId.eq(id))
+        }
+        (SeriesGroupBy::VirtualKey, Some(id)) => {
+            query.filter(request_logs::Column::VirtualKeyId.eq(id))
+        }
+        _ => query,
+    };
     let query = match group_by {
         SeriesGroupBy::None => query
             .column_as(Expr::cust("NULL::uuid"), "id")
@@ -371,13 +401,14 @@ pub(super) async fn series<C>(
     db: &C,
     from: DateTime<Utc>,
     to: DateTime<Utc>,
-    bucket: StatisticsBucket,
+    grain: EffectiveGrain,
     group_by: SeriesGroupBy,
+    id: Option<HyUuid>,
 ) -> Result<Vec<SeriesRow>>
 where
     C: ConnectionTrait,
 {
-    Ok(series_query(from, to, bucket, group_by)
+    Ok(series_query(from, to, grain, group_by, id)
         .into_model::<SeriesRow>()
         .all(db)
         .await?)
@@ -459,6 +490,10 @@ mod tests {
         );
         assert_eq!(sql.matches("ILIKE").count(), 2, "{sql}");
         assert!(sql.contains("\"upstream_llm_id\""), "{sql}");
+        assert!(
+            sql.contains("\"request_logs\".\"upstream_llm_id\" IS NOT NULL"),
+            "{sql}"
+        );
         assert!(sql.contains("LIMIT $"), "{sql}");
         assert!(sql.contains("OFFSET $"), "{sql}");
         // No sort parameter means no aggregate ordering.
@@ -472,6 +507,18 @@ mod tests {
     #[test]
     fn normal_group_sort_sql() {
         let (from, to) = window();
+        let sql = group_page_query(
+            GroupDimension::UPSTREAM,
+            &filter(from, to, None, Some("-requests")),
+        )
+        .build(DbBackend::Postgres)
+        .sql;
+        assert!(sql.contains("ORDER BY COUNT(*) DESC"), "{sql}");
+        assert!(
+            sql.contains("\"request_logs\".\"upstream_llm_id\" ASC"),
+            "{sql}"
+        );
+
         let sql = group_page_query(
             GroupDimension::UPSTREAM,
             &filter(from, to, None, Some("-total_tokens")),
@@ -532,25 +579,57 @@ mod tests {
             sql.contains("MAX(request_logs.upstream_llm_name)) ILIKE"),
             "{sql}"
         );
+        assert!(
+            sql.contains("\"request_logs\".\"upstream_llm_id\" IS NOT NULL"),
+            "{sql}"
+        );
         assert!(!sql.contains("percentile_cont"), "{sql}");
     }
 
     #[test]
     fn normal_series_sql_groups_by_bucket_alias() {
         let (from, to) = window();
-        let sql = series_query(from, to, StatisticsBucket::M1, SeriesGroupBy::Upstream)
+        let id = HyUuid::new();
+        let grain = EffectiveGrain {
+            grain: crate::core::statistics::StatisticsGrain::Minute,
+            factor: 1,
+        };
+        let sql = series_query(from, to, grain, SeriesGroupBy::Upstream, Some(id))
             .build(DbBackend::Postgres)
             .sql;
         assert!(
             sql.contains("date_bin('1 minute', request_logs.created_at, $1) AS \"bucket\""),
             "{sql}"
         );
+        assert!(sql.contains("\"upstream_llm_id\" = $"), "{sql}");
         assert!(
             sql.contains("GROUP BY \"bucket\", \"request_logs\".\"upstream_llm_id\""),
             "{sql}"
         );
         assert!(
             sql.contains("ORDER BY \"bucket\" ASC, \"request_logs\".\"upstream_llm_id\" ASC"),
+            "{sql}"
+        );
+
+        let sql = series_query(from, to, grain, SeriesGroupBy::VirtualKey, Some(id))
+            .build(DbBackend::Postgres)
+            .sql;
+        assert!(sql.contains("\"virtual_key_id\" = $"), "{sql}");
+
+        let sql = series_query(
+            from,
+            to,
+            EffectiveGrain {
+                grain: crate::core::statistics::StatisticsGrain::Hour,
+                factor: 2,
+            },
+            SeriesGroupBy::None,
+            None,
+        )
+        .build(DbBackend::Postgres)
+        .sql;
+        assert!(
+            sql.contains("date_bin('2 hours', request_logs.created_at, $1)"),
             "{sql}"
         );
     }

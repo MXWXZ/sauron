@@ -27,4 +27,5 @@ response:
     max_request_body_buffer_too_large: "Max request body buffer size must be less than cache.max_size"
   statistics:
     range_invalid: "Invalid statistics time range"
-    too_many_points: "Statistics time range produces too many data points"
+    series_id_required: "A group id is required when grouping series"
+    series_tool_required: "A tool name is required when grouping MCP series by tool"

@@ -234,23 +234,48 @@ pub fn new_api() -> Vec<Router> {
             checker: admin.clone(),
         },
         Router {
-            path: "/statistics/summary".into(),
+            path: "/statistics/requests/summary".into(),
             route: web::get().to(statistics::api::get_summary),
             checker: admin.clone(),
         },
         Router {
-            path: "/statistics/upstreams".into(),
+            path: "/statistics/requests/upstreams".into(),
             route: web::get().to(statistics::api::get_upstreams),
             checker: admin.clone(),
         },
         Router {
-            path: "/statistics/virtual-keys".into(),
+            path: "/statistics/requests/virtual-keys".into(),
             route: web::get().to(statistics::api::get_virtual_keys),
             checker: admin.clone(),
         },
         Router {
-            path: "/statistics/series".into(),
+            path: "/statistics/requests/series".into(),
             route: web::get().to(statistics::api::get_series),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/statistics/mcps/summary".into(),
+            route: web::get().to(statistics::api::get_mcp_summary),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/statistics/mcps/upstreams".into(),
+            route: web::get().to(statistics::api::get_mcp_upstreams),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/statistics/mcps/virtual-keys".into(),
+            route: web::get().to(statistics::api::get_mcp_virtual_keys),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/statistics/mcps/tools".into(),
+            route: web::get().to(statistics::api::get_mcp_tools),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/statistics/mcps/series".into(),
+            route: web::get().to(statistics::api::get_mcp_series),
             checker: admin.clone(),
         },
         Router {

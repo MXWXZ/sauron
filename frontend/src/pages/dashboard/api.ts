@@ -13,7 +13,7 @@ export const STATISTICS_RANGES = [
 
 export type StatisticsRange = (typeof STATISTICS_RANGES)[number]
 
-export type StatisticsGroupSort = "cost" | "total_tokens"
+export type StatisticsGroupSort = "requests" | "cost" | "total_tokens"
 
 export type StatisticsGroupOrder = "asc" | "desc"
 
@@ -49,7 +49,7 @@ export type StatisticsMetrics = {
   latency: StatisticsLatency
 }
 
-/** Response of `GET /statistics/summary`. */
+/** Response of `GET /statistics/requests/summary`. */
 export type StatisticsSummary = StatisticsMetrics & {
   from: string
   to: string
@@ -63,7 +63,8 @@ export type StatisticsGroup = StatisticsMetrics & {
   name: string | null
 }
 
-/** Response of `GET /statistics/upstreams` and `/statistics/virtual-keys`. */
+/** Response of `GET /statistics/requests/upstreams` and
+ * `/statistics/requests/virtual-keys`. */
 export type StatisticsGroupList = {
   from: string
   to: string
@@ -73,8 +74,13 @@ export type StatisticsGroupList = {
   items: StatisticsGroup[]
 }
 
-/** Bucket size of the series endpoint. */
-export type StatisticsBucket = "1m" | "30m" | "1h" | "12h" | "1d"
+/** Aggregation unit of the series endpoint. */
+export type StatisticsGrain = "m" | "h" | "d"
+
+/** Time window: a relative preset or an explicit custom range. */
+export type StatisticsTimeRange =
+  | { kind: "preset"; range: StatisticsRange }
+  | { kind: "custom"; from: string; to: string }
 
 /** One zero-filled point of a series. */
 export type StatisticsSeriesPoint = StatisticsMetrics & { time: string }
@@ -86,12 +92,12 @@ export type StatisticsSeriesItem = {
   points: StatisticsSeriesPoint[]
 }
 
-/** Response of `GET /statistics/series`. */
+/** Response of `GET /statistics/requests/series`. */
 export type StatisticsSeriesData = {
   from: string
   to: string
-  range: StatisticsRange
-  bucket: StatisticsBucket
+  /** Effective aggregation window, such as `1m`, `2h` or `3d`. */
+  grain: string
   currency: string
   series: StatisticsSeriesItem[]
 }
@@ -120,9 +126,48 @@ function rangeWindow(range: StatisticsRange, now = new Date()) {
   }
 }
 
-function windowParams(range: StatisticsRange) {
-  const { from, to } = rangeWindow(range)
-  return { range, from: from.toISOString(), to: to.toISOString() }
+/** Grain requested for each preset; the backend enlarges it if needed. */
+const PRESET_GRAINS: Record<StatisticsRange, StatisticsGrain> = {
+  "1h": "m",
+  "12h": "h",
+  today: "h",
+  week: "d",
+  month: "d",
+}
+
+/** Grain matching a custom window's span. */
+function grainForWindow(from: string, to: string): StatisticsGrain {
+  const span = new Date(to).getTime() - new Date(from).getTime()
+  if (span <= 3_600_000) {
+    return "m"
+  }
+  if (span <= 86_400_000) {
+    return "h"
+  }
+  return "d"
+}
+
+/** Grain requested for a range selection. */
+function grainFor(timeRange: StatisticsTimeRange): StatisticsGrain {
+  return timeRange.kind === "preset"
+    ? PRESET_GRAINS[timeRange.range]
+    : grainForWindow(timeRange.from, timeRange.to)
+}
+
+/** Stable query-key fragment of a range selection. */
+function timeRangeKey(timeRange: StatisticsTimeRange) {
+  return timeRange.kind === "preset"
+    ? (["preset", timeRange.range] as const)
+    : (["custom", timeRange.from, timeRange.to] as const)
+}
+
+/** `from`/`to` request parameters; presets are resolved per request. */
+function windowParams(timeRange: StatisticsTimeRange) {
+  if (timeRange.kind === "custom") {
+    return { from: timeRange.from, to: timeRange.to }
+  }
+  const { from, to } = rangeWindow(timeRange.range)
+  return { from: from.toISOString(), to: to.toISOString() }
 }
 
 /** Invalidate this root to refresh every statistics query. */
@@ -131,65 +176,203 @@ export const statisticsQueryRoot = ["statistics"] as const
 /** Keep recently visited ranges cached; polling is configured separately. */
 const STATISTICS_STALE_TIME = 15_000
 
-export function statisticsSummaryQuery(range: StatisticsRange) {
+/** Shared query options for every statistics endpoint. */
+function statisticsQueryOptions<T>(
+  queryKey: readonly unknown[],
+  path: string,
+  params: Record<string, string | number | boolean | undefined>
+) {
   return queryOptions({
-    queryKey: [...statisticsQueryRoot, "summary", range] as const,
-    queryFn: async () =>
-      (
-        await apiRequest<StatisticsSummary>("/statistics/summary", {
-          params: windowParams(range),
-        })
-      ).data,
+    queryKey,
+    queryFn: async () => (await apiRequest<T>(path, { params })).data,
     staleTime: STATISTICS_STALE_TIME,
     placeholderData: keepPreviousData,
   })
 }
 
-/** Overall series (`group_by=none`) shown by the dashboard area chart. */
-export function statisticsSeriesQuery(range: StatisticsRange) {
-  return queryOptions({
-    queryKey: [...statisticsQueryRoot, "series", range] as const,
-    queryFn: async () =>
-      (
-        await apiRequest<StatisticsSeriesData>("/statistics/series", {
-          params: { ...windowParams(range), group_by: "none" },
-        })
-      ).data,
-    staleTime: STATISTICS_STALE_TIME,
-    placeholderData: keepPreviousData,
-  })
+export function statisticsSummaryQuery(timeRange: StatisticsTimeRange) {
+  return statisticsQueryOptions<StatisticsSummary>(
+    [...statisticsQueryRoot, "summary", ...timeRangeKey(timeRange)],
+    "/statistics/requests/summary",
+    windowParams(timeRange)
+  )
+}
+
+/** Grouping dimension of the series endpoint. */
+export type StatisticsSeriesGroupBy = "none" | "upstream" | "virtual_key"
+
+/** Overall series (`group_by=none`) or one line for the given group id. */
+export function statisticsSeriesQuery(
+  timeRange: StatisticsTimeRange,
+  groupBy: StatisticsSeriesGroupBy = "none",
+  id?: string
+) {
+  return statisticsQueryOptions<StatisticsSeriesData>(
+    [
+      ...statisticsQueryRoot,
+      "series",
+      groupBy,
+      id ?? "",
+      ...timeRangeKey(timeRange),
+    ],
+    "/statistics/requests/series",
+    {
+      ...windowParams(timeRange),
+      grain: grainFor(timeRange),
+      group_by: groupBy,
+      ...(id ? { id } : {}),
+    }
+  )
 }
 
 /** Grouped rankings; `q` and `sort` are applied by the backend. */
 export function statisticsGroupsQuery(
-  range: StatisticsRange,
+  timeRange: StatisticsTimeRange,
   endpoint: "upstreams" | "virtual-keys",
   q: string,
   sort: StatisticsGroupSort,
   order: StatisticsGroupOrder
 ) {
-  return queryOptions({
-    queryKey: [
+  return statisticsQueryOptions<StatisticsGroupList>(
+    [
       ...statisticsQueryRoot,
       endpoint,
-      range,
+      ...timeRangeKey(timeRange),
       q,
       sort,
       order,
-    ] as const,
-    queryFn: async () =>
-      (
-        await apiRequest<StatisticsGroupList>(`/statistics/${endpoint}`, {
-          params: {
-            ...windowParams(range),
-            page: 1,
-            size: GROUP_PAGE_SIZE,
-            q: q || undefined,
-            sort: `${order === "asc" ? "+" : "-"}${sort}`,
-          },
-        })
-      ).data,
-    staleTime: STATISTICS_STALE_TIME,
-    placeholderData: keepPreviousData,
-  })
+    ],
+    `/statistics/requests/${endpoint}`,
+    {
+      ...windowParams(timeRange),
+      page: 1,
+      size: GROUP_PAGE_SIZE,
+      q: q || undefined,
+      sort: `${order === "asc" ? "+" : "-"}${sort}`,
+    }
+  )
+}
+
+/** Metrics shared by every MCP statistics response. */
+export type McpStatisticsMetrics = {
+  requests: number
+  /** Successful tool calls divided by `requests`; null when there were none. */
+  success_rate: number | null
+  latency: StatisticsLatencyStats
+}
+
+/** Response of `GET /statistics/mcps/summary`. */
+export type McpStatisticsSummary = McpStatisticsMetrics & {
+  from: string
+  to: string
+}
+
+/** One group of the MCP upstreams / virtual-keys / tools endpoints. */
+export type McpStatisticsGroup = McpStatisticsMetrics & {
+  id: string | null
+  name: string | null
+  /** Tool name for tool groups; null for upstream and virtual-key groups. */
+  tool: string | null
+}
+
+/** Response of `GET /statistics/mcps/upstreams|virtual-keys|tools`. */
+export type McpStatisticsGroupList = {
+  from: string
+  to: string
+  /** Groups matching the filter, before pagination. */
+  total: number
+  items: McpStatisticsGroup[]
+}
+
+export type McpStatisticsGroupSort = "requests" | "success_rate" | "latency"
+
+/** One zero-filled point of an MCP series. */
+export type McpStatisticsSeriesPoint = McpStatisticsMetrics & { time: string }
+
+/** One line of the MCP series response. */
+export type McpStatisticsSeriesItem = {
+  id: string | null
+  name: string | null
+  points: McpStatisticsSeriesPoint[]
+}
+
+/** Response of `GET /statistics/mcps/series`. */
+export type McpStatisticsSeriesData = {
+  from: string
+  to: string
+  /** Effective aggregation window, such as `1m`, `2h` or `3d`. */
+  grain: string
+  series: McpStatisticsSeriesItem[]
+}
+
+/** Rows requested from the grouped MCP endpoints. */
+const MCP_GROUP_PAGE_SIZE = 5
+
+export function mcpStatisticsSummaryQuery(timeRange: StatisticsTimeRange) {
+  return statisticsQueryOptions<McpStatisticsSummary>(
+    [...statisticsQueryRoot, "mcps", "summary", ...timeRangeKey(timeRange)],
+    "/statistics/mcps/summary",
+    windowParams(timeRange)
+  )
+}
+
+/** Grouping dimension of the MCP series endpoint. */
+export type McpStatisticsSeriesGroupBy =
+  "none" | "upstream" | "virtual_key" | "tool"
+
+/** Overall MCP series or one line for the given group. */
+export function mcpStatisticsSeriesQuery(
+  timeRange: StatisticsTimeRange,
+  groupBy: McpStatisticsSeriesGroupBy = "none",
+  id?: string,
+  tool?: string
+) {
+  return statisticsQueryOptions<McpStatisticsSeriesData>(
+    [
+      ...statisticsQueryRoot,
+      "mcps",
+      "series",
+      groupBy,
+      id ?? "",
+      tool ?? "",
+      ...timeRangeKey(timeRange),
+    ],
+    "/statistics/mcps/series",
+    {
+      ...windowParams(timeRange),
+      grain: grainFor(timeRange),
+      group_by: groupBy,
+      ...(id ? { id } : {}),
+      ...(tool ? { tool } : {}),
+    }
+  )
+}
+
+/** Grouped MCP rankings; `q` and `sort` are applied by the backend. */
+export function mcpStatisticsGroupsQuery(
+  timeRange: StatisticsTimeRange,
+  endpoint: "upstreams" | "virtual-keys" | "tools",
+  q: string,
+  sort: McpStatisticsGroupSort,
+  order: StatisticsGroupOrder
+) {
+  return statisticsQueryOptions<McpStatisticsGroupList>(
+    [
+      ...statisticsQueryRoot,
+      "mcps",
+      endpoint,
+      ...timeRangeKey(timeRange),
+      q,
+      sort,
+      order,
+    ],
+    `/statistics/mcps/${endpoint}`,
+    {
+      ...windowParams(timeRange),
+      page: 1,
+      size: MCP_GROUP_PAGE_SIZE,
+      q: q || undefined,
+      sort: `${order === "asc" ? "+" : "-"}${sort}`,
+    }
+  )
 }

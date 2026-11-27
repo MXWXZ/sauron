@@ -1,4 +1,5 @@
 pub mod api;
+mod mcp_repo;
 mod repo;
 pub mod service;
 
@@ -9,75 +10,72 @@ use validator::Validate;
 
 use crate::core::entity::billing::Amount;
 
-/// Time range preset accepted by every statistics endpoint.
-///
-/// The frontend normally sends explicit `from`/`to` bounds computed in the
-/// browser timezone; `range` selects the series bucket size and provides a UTC
-/// fallback window when neither bound is given.
-#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
-pub enum StatisticsRange {
-    #[default]
-    #[serde(rename = "1h")]
-    H1,
-    #[serde(rename = "12h")]
-    H12,
-    #[serde(rename = "today")]
-    Today,
-    #[serde(rename = "week")]
-    Week,
-    #[serde(rename = "month")]
-    Month,
+/// Aggregation unit requested by the series endpoint.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+pub enum StatisticsGrain {
+    #[serde(rename = "m")]
+    Minute,
+    #[serde(rename = "h")]
+    Hour,
+    #[serde(rename = "d")]
+    Day,
 }
 
-impl StatisticsRange {
-    /// Bucket size used by the series endpoint for this range.
-    pub const fn bucket(self) -> StatisticsBucket {
-        match self {
-            Self::H1 => StatisticsBucket::M1,
-            Self::H12 => StatisticsBucket::M30,
-            Self::Today => StatisticsBucket::H1,
-            Self::Week => StatisticsBucket::H12,
-            Self::Month => StatisticsBucket::D1,
-        }
-    }
-}
-
-/// Series bucket size.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub enum StatisticsBucket {
-    #[serde(rename = "1m")]
-    M1,
-    #[serde(rename = "30m")]
-    M30,
-    #[serde(rename = "1h")]
-    H1,
-    #[serde(rename = "12h")]
-    H12,
-    #[serde(rename = "1d")]
-    D1,
-}
-
-impl StatisticsBucket {
-    /// PostgreSQL interval literal used by `date_bin`.
-    pub const fn sql_interval(self) -> &'static str {
-        match self {
-            Self::M1 => "1 minute",
-            Self::M30 => "30 minutes",
-            Self::H1 => "1 hour",
-            Self::H12 => "12 hours",
-            Self::D1 => "1 day",
-        }
-    }
-
-    /// Bucket length in microseconds.
+impl StatisticsGrain {
+    /// Length of one grain unit in microseconds.
     pub const fn micros(self) -> i64 {
         match self {
-            Self::M1 => 60 * 1_000_000,
-            Self::M30 => 30 * 60 * 1_000_000,
-            Self::H1 => 60 * 60 * 1_000_000,
-            Self::H12 => 12 * 60 * 60 * 1_000_000,
-            Self::D1 => 24 * 60 * 60 * 1_000_000,
+            Self::Minute => 60 * 1_000_000,
+            Self::Hour => 60 * 60 * 1_000_000,
+            Self::Day => 24 * 60 * 60 * 1_000_000,
         }
+    }
+
+    /// PostgreSQL interval unit.
+    const fn unit(self) -> &'static str {
+        match self {
+            Self::Minute => "minute",
+            Self::Hour => "hour",
+            Self::Day => "day",
+        }
+    }
+
+    /// Short label suffix used in responses.
+    const fn suffix(self) -> &'static str {
+        match self {
+            Self::Minute => "m",
+            Self::Hour => "h",
+            Self::Day => "d",
+        }
+    }
+}
+
+/// Effective series window after enforcing the point limit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct EffectiveGrain {
+    pub grain: StatisticsGrain,
+    /// Multiplier applied to the requested grain, at least 1.
+    pub factor: i64,
+}
+
+impl EffectiveGrain {
+    pub(crate) const fn micros(self) -> i64 {
+        self.grain.micros() * self.factor
+    }
+
+    /// PostgreSQL interval literal used by `date_bin`.
+    pub(crate) fn sql_interval(self) -> String {
+        let unit = self.grain.unit();
+        if self.factor == 1 {
+            format!("1 {unit}")
+        } else {
+            format!("{} {unit}s", self.factor)
+        }
+    }
+
+    /// Label returned to the client, such as `1m`, `2h` or `3d`.
+    pub(crate) fn label(self) -> String {
+        format!("{}{}", self.factor, self.grain.suffix())
     }
 }
 
@@ -93,41 +91,72 @@ pub enum SeriesGroupBy {
     VirtualKey,
 }
 
-/// Query accepted by the summary, upstreams and virtual-keys endpoints.
-#[derive(Debug, Default, Deserialize, Validate)]
-#[serde(default)]
+/// Dimension of the MCP series endpoint.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+pub enum McpSeriesGroupBy {
+    #[default]
+    #[serde(rename = "none")]
+    None,
+    #[serde(rename = "upstream")]
+    Upstream,
+    #[serde(rename = "virtual_key")]
+    VirtualKey,
+    #[serde(rename = "tool")]
+    Tool,
+}
+
+/// Query accepted by the summary endpoint.
+#[derive(Debug, Deserialize, Validate)]
 pub struct StatisticsQuery {
-    pub range: StatisticsRange,
-    /// Inclusive lower bound; must be sent together with `to`.
-    pub from: Option<DateTime<Utc>>,
-    /// Exclusive upper bound; must be sent together with `from`.
-    pub to: Option<DateTime<Utc>>,
+    /// Inclusive lower bound.
+    pub from: DateTime<Utc>,
+    /// Exclusive upper bound.
+    pub to: DateTime<Utc>,
 }
 
 /// Query accepted by the grouped endpoints.
-#[derive(Debug, Default, Deserialize, Validate)]
-#[serde(default)]
+#[derive(Debug, Deserialize, Validate)]
 pub struct StatisticsGroupQuery {
-    pub range: StatisticsRange,
-    pub from: Option<DateTime<Utc>>,
-    pub to: Option<DateTime<Utc>>,
+    pub from: DateTime<Utc>,
+    pub to: DateTime<Utc>,
     /// Case-insensitive group name and id search; whitespace separates OR
     /// terms and `+` joins adjacent terms with AND.
     pub q: Option<String>,
-    /// Sort by `total_tokens` or `cost`; `-`/`+` prefixes select
-    /// descending/ascending. Unknown fields are ignored and no ordering is
-    /// applied when no valid field is given.
+    /// Endpoint-specific sort field, such as `requests`/`total_tokens`/`cost`
+    /// for requests or `requests`/`success_rate`/`latency` for MCPs; `-`/`+`
+    /// prefixes select descending/ascending. Unknown fields are ignored and no
+    /// ordering is applied when no valid field is given.
     pub sort: Option<String>,
 }
 
 /// Query accepted by the series endpoint.
-#[derive(Debug, Default, Deserialize, Validate)]
-#[serde(default)]
+#[derive(Debug, Deserialize, Validate)]
 pub struct StatisticsSeriesQuery {
-    pub range: StatisticsRange,
-    pub from: Option<DateTime<Utc>>,
-    pub to: Option<DateTime<Utc>>,
+    pub from: DateTime<Utc>,
+    pub to: DateTime<Utc>,
+    /// Requested aggregation unit; automatically enlarged when the window
+    /// produces more than the maximum number of points.
+    pub grain: StatisticsGrain,
+    #[serde(default)]
     pub group_by: SeriesGroupBy,
+    /// Group id; required when `group_by` is not `none`, ignored otherwise.
+    pub id: Option<HyUuid>,
+}
+
+/// Query accepted by the MCP series endpoint.
+#[derive(Debug, Deserialize, Validate)]
+pub struct McpStatisticsSeriesQuery {
+    pub from: DateTime<Utc>,
+    pub to: DateTime<Utc>,
+    /// Requested aggregation unit; automatically enlarged when the window
+    /// produces more than the maximum number of points.
+    pub grain: StatisticsGrain,
+    #[serde(default)]
+    pub group_by: McpSeriesGroupBy,
+    /// Upstream MCP id; required when `group_by` is not `none`.
+    pub id: Option<HyUuid>,
+    /// Tool name; required when `group_by` is `tool`.
+    pub tool: Option<String>,
 }
 
 /// Latency statistics of one duration, in milliseconds.
@@ -137,6 +166,16 @@ pub struct StatisticsLatencyStats {
     pub p50_ms: Option<f64>,
     pub p95_ms: Option<f64>,
     pub p99_ms: Option<f64>,
+}
+
+impl StatisticsLatencyStats {
+    /// Replace missing values with zero for chart series.
+    fn zero_fill(&mut self) {
+        self.avg_ms = Some(self.avg_ms.unwrap_or(0.0));
+        self.p50_ms = Some(self.p50_ms.unwrap_or(0.0));
+        self.p95_ms = Some(self.p95_ms.unwrap_or(0.0));
+        self.p99_ms = Some(self.p99_ms.unwrap_or(0.0));
+    }
 }
 
 /// Queue, TTFT and total latency statistics.
@@ -169,7 +208,7 @@ pub struct StatisticsMetrics {
     pub latency: StatisticsLatency,
 }
 
-/// Response of `GET /statistics/summary`.
+/// Response of `GET /statistics/requests/summary`.
 #[derive(Debug, Serialize)]
 pub struct StatisticsSummaryRespData {
     pub from: DateTime<Utc>,
@@ -179,10 +218,11 @@ pub struct StatisticsSummaryRespData {
     pub metrics: StatisticsMetrics,
 }
 
-/// One group of `GET /statistics/upstreams` or `/statistics/virtual-keys`.
+/// One group of `GET /statistics/requests/upstreams` or
+/// `/statistics/requests/virtual-keys`.
 #[derive(Debug, Serialize)]
 pub struct StatisticsGroupRespData {
-    /// Null for requests that failed before an upstream was chosen.
+    /// Group id; the unrouted upstream group is excluded from results.
     pub id: Option<HyUuid>,
     pub name: Option<String>,
     #[serde(flatten)]
@@ -211,21 +251,91 @@ pub struct StatisticsPointRespData {
 /// One line of the series response.
 #[derive(Debug, Serialize)]
 pub struct StatisticsSeriesRespItem {
-    /// Null for the overall series and for the unrouted upstream series.
+    /// Null for the overall series.
     pub id: Option<HyUuid>,
     pub name: Option<String>,
     pub points: Vec<StatisticsPointRespData>,
 }
 
-/// Response of `GET /statistics/series`.
+/// Response of `GET /statistics/requests/series`.
 #[derive(Debug, Serialize)]
 pub struct StatisticsSeriesRespData {
     pub from: DateTime<Utc>,
     pub to: DateTime<Utc>,
-    pub range: StatisticsRange,
-    pub bucket: StatisticsBucket,
+    /// Effective aggregation window, such as `1m`, `2h` or `3d`.
+    pub grain: String,
     pub currency: String,
     pub series: Vec<StatisticsSeriesRespItem>,
+}
+
+/// Metrics shared by every MCP statistics response.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct McpStatisticsMetrics {
+    pub requests: i64,
+    /// Successful tool calls divided by `requests`; null when there were none.
+    pub success_rate: Option<f64>,
+    /// Latency statistics of `duration_ms`.
+    pub latency: StatisticsLatencyStats,
+}
+
+/// Response of `GET /statistics/mcps/summary`.
+#[derive(Debug, Serialize)]
+pub struct McpStatisticsSummaryRespData {
+    pub from: DateTime<Utc>,
+    pub to: DateTime<Utc>,
+    #[serde(flatten)]
+    pub metrics: McpStatisticsMetrics,
+}
+
+/// One group of `GET /statistics/mcps/upstreams`, `/virtual-keys` or `/tools`.
+///
+/// Tool groups use the upstream MCP id as `id`, `<mcp name>.<tool name>` as
+/// `name`, and the tool name as `tool`.
+#[derive(Debug, Serialize)]
+pub struct McpStatisticsGroupRespData {
+    pub id: Option<HyUuid>,
+    pub name: Option<String>,
+    /// Tool name for tool groups; null for upstream and virtual-key groups.
+    pub tool: Option<String>,
+    #[serde(flatten)]
+    pub metrics: McpStatisticsMetrics,
+}
+
+/// Response of the grouped MCP statistics endpoints.
+#[derive(Debug, Serialize)]
+pub struct McpStatisticsGroupListRespData {
+    pub from: DateTime<Utc>,
+    pub to: DateTime<Utc>,
+    /// Number of groups matching the filter, before pagination.
+    pub total: u64,
+    pub items: Vec<McpStatisticsGroupRespData>,
+}
+
+/// One bucket of one MCP series.
+#[derive(Debug, Serialize)]
+pub struct McpStatisticsPointRespData {
+    pub time: DateTime<Utc>,
+    #[serde(flatten)]
+    pub metrics: McpStatisticsMetrics,
+}
+
+/// One line of the MCP series response.
+#[derive(Debug, Serialize)]
+pub struct McpStatisticsSeriesRespItem {
+    /// Null for the overall series.
+    pub id: Option<HyUuid>,
+    pub name: Option<String>,
+    pub points: Vec<McpStatisticsPointRespData>,
+}
+
+/// Response of `GET /statistics/mcps/series`.
+#[derive(Debug, Serialize)]
+pub struct McpStatisticsSeriesRespData {
+    pub from: DateTime<Utc>,
+    pub to: DateTime<Utc>,
+    /// Effective aggregation window, such as `1m`, `2h` or `3d`.
+    pub grain: String,
+    pub series: Vec<McpStatisticsSeriesRespItem>,
 }
 
 #[cfg(test)]
@@ -233,60 +343,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn normal_range_bucket_mapping() {
-        assert_eq!(StatisticsRange::H1.bucket(), StatisticsBucket::M1);
-        assert_eq!(StatisticsRange::H12.bucket(), StatisticsBucket::M30);
-        assert_eq!(StatisticsRange::Today.bucket(), StatisticsBucket::H1);
-        assert_eq!(StatisticsRange::Week.bucket(), StatisticsBucket::H12);
-        assert_eq!(StatisticsRange::Month.bucket(), StatisticsBucket::D1);
-    }
+    fn normal_grain_serialization_and_labels() {
+        assert_eq!(
+            serde_json::from_str::<StatisticsGrain>("\"m\"").unwrap(),
+            StatisticsGrain::Minute
+        );
+        assert_eq!(
+            serde_json::from_str::<StatisticsGrain>("\"h\"").unwrap(),
+            StatisticsGrain::Hour
+        );
+        assert_eq!(
+            serde_json::from_str::<StatisticsGrain>("\"d\"").unwrap(),
+            StatisticsGrain::Day
+        );
 
-    #[test]
-    fn normal_bucket_labels() {
-        assert_eq!(
-            serde_json::to_string(&StatisticsBucket::M1).unwrap(),
-            "\"1m\""
-        );
-        assert_eq!(
-            serde_json::to_string(&StatisticsBucket::M30).unwrap(),
-            "\"30m\""
-        );
-        assert_eq!(
-            serde_json::to_string(&StatisticsBucket::H1).unwrap(),
-            "\"1h\""
-        );
-        assert_eq!(
-            serde_json::to_string(&StatisticsBucket::H12).unwrap(),
-            "\"12h\""
-        );
-        assert_eq!(
-            serde_json::to_string(&StatisticsBucket::D1).unwrap(),
-            "\"1d\""
-        );
-    }
+        let grain = EffectiveGrain {
+            grain: StatisticsGrain::Minute,
+            factor: 1,
+        };
+        assert_eq!(grain.label(), "1m");
+        assert_eq!(grain.sql_interval(), "1 minute");
 
-    #[test]
-    fn normal_range_labels() {
-        assert_eq!(
-            serde_json::to_string(&StatisticsRange::H1).unwrap(),
-            "\"1h\""
-        );
-        assert_eq!(
-            serde_json::to_string(&StatisticsRange::H12).unwrap(),
-            "\"12h\""
-        );
-        assert_eq!(
-            serde_json::to_string(&StatisticsRange::Today).unwrap(),
-            "\"today\""
-        );
-        assert_eq!(
-            serde_json::to_string(&StatisticsRange::Week).unwrap(),
-            "\"week\""
-        );
-        assert_eq!(
-            serde_json::to_string(&StatisticsRange::Month).unwrap(),
-            "\"month\""
-        );
+        let grain = EffectiveGrain {
+            grain: StatisticsGrain::Hour,
+            factor: 2,
+        };
+        assert_eq!(grain.label(), "2h");
+        assert_eq!(grain.sql_interval(), "2 hours");
+
+        let grain = EffectiveGrain {
+            grain: StatisticsGrain::Day,
+            factor: 3,
+        };
+        assert_eq!(grain.label(), "3d");
+        assert_eq!(grain.sql_interval(), "3 days");
     }
 
     #[test]

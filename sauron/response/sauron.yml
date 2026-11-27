@@ -61,6 +61,9 @@ SettingMaxRequestBodyBufferTooLarge:
 StatisticsRangeInvalid:
   code: 6001
   message: "response.statistics.range_invalid"
-StatisticsTooManyPoints:
+StatisticsSeriesIdRequired:
   code: 6002
-  message: "response.statistics.too_many_points"
+  message: "response.statistics.series_id_required"
+StatisticsSeriesToolRequired:
+  code: 6003
+  message: "response.statistics.series_tool_required"

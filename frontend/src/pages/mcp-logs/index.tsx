@@ -20,6 +20,7 @@ import {
 } from "@/components/pagination-control.tsx"
 import { SortableHead, nextSort } from "@/components/sortable-head.tsx"
 import { StatusRow } from "@/components/status-row.tsx"
+import { TimeRangeFilter } from "@/components/time-range-picker.tsx"
 import { TruncatedTooltip } from "@/components/truncated-tooltip.tsx"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -51,7 +52,6 @@ import {
   EntityFilter,
   EntitySelectDialog,
   SearchableMultiSelect,
-  TimeRangeFilter,
 } from "../request-logs/filters.tsx"
 import {
   getUpstreamMcps,

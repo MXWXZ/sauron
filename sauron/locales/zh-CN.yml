@@ -27,4 +27,5 @@ response:
     max_request_body_buffer_too_large: "最大请求体缓冲区大小必须小于 cache.max_size"
   statistics:
     range_invalid: "统计时间范围无效"
-    too_many_points: "统计时间范围生成的数据点过多"
+    series_id_required: "分组统计时间序列时必须提供分组 ID"
+    series_tool_required: "MCP 统计按工具分组时必须提供工具名称"

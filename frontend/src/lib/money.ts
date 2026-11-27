@@ -46,6 +46,19 @@ export function roundMoney(value: string, digits = 2) {
   return digits === 0 ? `${whole}` : `${whole}.${fraction}`
 }
 
+/** Exact sum of valid money strings, trailing zeros trimmed. */
+export function sumMoney(values: Iterable<string>) {
+  let total = 0n
+  for (const value of values) {
+    total += moneyToScaled(value)
+  }
+  const whole = total / MONEY_SCALE
+  const fraction = String(total % MONEY_SCALE)
+    .padStart(9, "0")
+    .replace(/0+$/, "")
+  return fraction ? `${whole}.${fraction}` : `${whole}`
+}
+
 /**
  * Bar percentage (clamped to `[0, 100]`) and whether `used` reached `limit`.
  * Uses exact scaled integers, never floating-point money.

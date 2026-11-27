@@ -107,16 +107,22 @@ fn list_condition(filter: McpLogListQuery) -> Condition {
     }
 }
 
-/// A call succeeds only with a 2xx HTTP status, no JSON-RPC error, a tool
-/// result that is not marked `isError`, and no recorded error text; everything
-/// else, including a missing HTTP status, is an error.
-fn error_condition(expected: bool) -> SimpleExpr {
-    let success = mcp_logs::Column::HttpCode
+/// Predicate of a successful tool call: a 2xx HTTP status, no JSON-RPC error,
+/// a tool result not marked `isError`, and no recorded error text.
+pub(crate) fn success_condition() -> SimpleExpr {
+    mcp_logs::Column::HttpCode
         .is_not_null()
         .and(mcp_logs::Column::HttpCode.between(200, 299))
         .and(mcp_logs::Column::JsonrpcCode.is_null())
         .and(mcp_logs::Column::ToolIsError.eq(false))
-        .and(mcp_logs::Column::Error.is_null());
+        .and(mcp_logs::Column::Error.is_null())
+}
+
+/// A call succeeds only with a 2xx HTTP status, no JSON-RPC error, a tool
+/// result that is not marked `isError`, and no recorded error text; everything
+/// else, including a missing HTTP status, is an error.
+fn error_condition(expected: bool) -> SimpleExpr {
+    let success = success_condition();
     if expected {
         // `IS NOT $n` is invalid PostgreSQL, so the literal must not be bound.
         success.is_not(Expr::Constant(Value::Bool(Some(true))))
