@@ -10,17 +10,49 @@ pub(crate) fn decode_chat(value: Option<&Value>, path: &str, ctx: &mut Ctx<'_>) 
     let Some(value) = value.filter(|value| !value.is_null()) else {
         return Vec::new();
     };
-    let Ok(items) = as_array(value, path, ctx) else {
-        return Vec::new();
+    let items = match as_array(value, path, ctx) {
+        Ok(items) => items,
+        Err(_) => {
+            ctx.losses.invalid(
+                path,
+                "annotations must be an array; the value was dropped",
+                Some(value),
+            );
+            return Vec::new();
+        }
     };
     let mut annotations = Vec::new();
     for (index, item) in items.iter().enumerate() {
         let item_path = join_path(path, &index.to_string());
-        let Ok(map) = as_object(item, &item_path, ctx) else {
-            continue;
+        let map = match as_object(item, &item_path, ctx) {
+            Ok(map) => map,
+            Err(_) => {
+                ctx.losses.invalid(
+                    &item_path,
+                    "annotation is not an object; it was dropped",
+                    Some(item),
+                );
+                continue;
+            }
         };
-        let Some(kind) = get_string(map, "type", &item_path, ctx).ok().flatten() else {
-            continue;
+        let kind = match get_string(map, "type", &item_path, ctx) {
+            Ok(Some(kind)) => kind,
+            Ok(None) => {
+                ctx.losses.invalid(
+                    &item_path,
+                    "annotation has no `type`; it was dropped",
+                    Some(item),
+                );
+                continue;
+            }
+            Err(_) => {
+                ctx.losses.invalid(
+                    join_path(&item_path, "type"),
+                    "annotation `type` is not a string; the annotation was dropped",
+                    map.get("type"),
+                );
+                continue;
+            }
         };
         if kind != "url_citation" {
             ctx.losses.dropped(
@@ -39,9 +71,18 @@ pub(crate) fn decode_chat(value: Option<&Value>, path: &str, ctx: &mut Ctx<'_>) 
             continue;
         };
         let nested_path = join_path(&item_path, "url_citation");
-        let Ok(nested) = as_object(nested, &nested_path, ctx) else {
-            continue;
+        let nested = match as_object(nested, &nested_path, ctx) {
+            Ok(nested) => nested,
+            Err(_) => {
+                ctx.losses.invalid(
+                    &nested_path,
+                    "url_citation is not an object; the annotation was dropped",
+                    Some(nested),
+                );
+                continue;
+            }
         };
+        ctx.unknown_fields(map, &["type", "url_citation"], &item_path);
         if let Some(annotation) = canonical(nested, &nested_path, ctx) {
             annotations.push(annotation);
         }
@@ -54,17 +95,49 @@ pub(crate) fn decode_responses(value: Option<&Value>, path: &str, ctx: &mut Ctx<
     let Some(value) = value.filter(|value| !value.is_null()) else {
         return Vec::new();
     };
-    let Ok(items) = as_array(value, path, ctx) else {
-        return Vec::new();
+    let items = match as_array(value, path, ctx) {
+        Ok(items) => items,
+        Err(_) => {
+            ctx.losses.invalid(
+                path,
+                "annotations must be an array; the value was dropped",
+                Some(value),
+            );
+            return Vec::new();
+        }
     };
     let mut annotations = Vec::new();
     for (index, item) in items.iter().enumerate() {
         let item_path = join_path(path, &index.to_string());
-        let Ok(map) = as_object(item, &item_path, ctx) else {
-            continue;
+        let map = match as_object(item, &item_path, ctx) {
+            Ok(map) => map,
+            Err(_) => {
+                ctx.losses.invalid(
+                    &item_path,
+                    "annotation is not an object; it was dropped",
+                    Some(item),
+                );
+                continue;
+            }
         };
-        let Some(kind) = get_string(map, "type", &item_path, ctx).ok().flatten() else {
-            continue;
+        let kind = match get_string(map, "type", &item_path, ctx) {
+            Ok(Some(kind)) => kind,
+            Ok(None) => {
+                ctx.losses.invalid(
+                    &item_path,
+                    "annotation has no `type`; it was dropped",
+                    Some(item),
+                );
+                continue;
+            }
+            Err(_) => {
+                ctx.losses.invalid(
+                    join_path(&item_path, "type"),
+                    "annotation `type` is not a string; the annotation was dropped",
+                    map.get("type"),
+                );
+                continue;
+            }
         };
         if kind != "url_citation" {
             ctx.losses.dropped(
@@ -87,9 +160,63 @@ fn canonical(map: &Map<String, Value>, path: &str, ctx: &mut Ctx<'_>) -> Option<
             .invalid(path, "url_citation annotation is missing `url`", None);
         return None;
     };
-    let title = get_string(map, "title", path, ctx).ok().flatten();
-    let start_index = get_u64(map, "start_index", path, ctx).ok().flatten();
-    let end_index = get_u64(map, "end_index", path, ctx).ok().flatten();
+    let title = match get_string(map, "title", path, ctx) {
+        Ok(Some(title)) => title,
+        Ok(None) => {
+            ctx.losses.synthesized(
+                join_path(path, "title"),
+                "url_citation annotation is missing `title`; an empty title was inserted",
+                None,
+            );
+            String::new()
+        }
+        Err(_) => {
+            ctx.losses.invalid(
+                join_path(path, "title"),
+                "url_citation annotation `title` is not a string; an empty title was inserted",
+                map.get("title"),
+            );
+            String::new()
+        }
+    };
+    let start_index = match get_u64(map, "start_index", path, ctx) {
+        Ok(Some(index)) => index,
+        Ok(None) => {
+            ctx.losses.synthesized(
+                join_path(path, "start_index"),
+                "url_citation annotation is missing `start_index`; 0 was inserted",
+                None,
+            );
+            0
+        }
+        Err(_) => {
+            ctx.losses.invalid(
+                join_path(path, "start_index"),
+                "url_citation annotation `start_index` is not a non-negative integer; 0 was inserted",
+                map.get("start_index"),
+            );
+            0
+        }
+    };
+    let end_index = match get_u64(map, "end_index", path, ctx) {
+        Ok(Some(index)) => index,
+        Ok(None) => {
+            ctx.losses.synthesized(
+                join_path(path, "end_index"),
+                "url_citation annotation is missing `end_index`; 0 was inserted",
+                None,
+            );
+            0
+        }
+        Err(_) => {
+            ctx.losses.invalid(
+                join_path(path, "end_index"),
+                "url_citation annotation `end_index` is not a non-negative integer; 0 was inserted",
+                map.get("end_index"),
+            );
+            0
+        }
+    };
     ctx.unknown_fields(
         map,
         &["type", "url", "title", "start_index", "end_index"],

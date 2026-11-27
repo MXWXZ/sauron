@@ -648,6 +648,24 @@ fn encode_max_tokens(request: &Request, ctx: &mut Ctx<'_>) -> Value {
         return Value::Number(0.into());
     }
     match request.max_tokens {
+        Some(0) => {
+            let path = if request.max_tokens_source_path.is_empty() {
+                crate::util::source_path(
+                    ctx.from,
+                    "max_tokens",
+                    "max_completion_tokens",
+                    "max_output_tokens",
+                )
+            } else {
+                request.max_tokens_source_path.clone()
+            };
+            ctx.losses.invalid(
+                path,
+                "Anthropic requires `max_tokens` to be at least 1 outside cache prewarm requests; 1 was used",
+                Some(&Value::Number(0.into())),
+            );
+            Value::Number(1.into())
+        }
         Some(max_tokens) => Value::Number(max_tokens.into()),
         None => {
             let configured = ctx.options.default_max_tokens;
@@ -789,31 +807,72 @@ fn encode_messages(
             report_message_name(&messages[index], index, ctx);
             index += 1;
         }
+        let is_last = index == messages.len();
         if content.is_empty() {
             let path = if first_path.is_empty() {
                 format!("/messages/{first_index}")
             } else {
                 first_path
             };
-            let (placeholder, description) = if prewarm {
-                (
-                    "cache",
-                    "cache prewarm request has no messages; a non-whitespace placeholder was inserted to keep the request valid",
-                )
+            if role == Role::Assistant && !prewarm && is_last {
+                if encoded_messages.is_empty() {
+                    ctx.losses.synthesized(
+                        &path,
+                        "the only message is an empty assistant turn; a non-whitespace prefill placeholder was inserted to keep the request valid",
+                        None,
+                    );
+                    content.push(json!({"type": "text", "text": "."}));
+                } else {
+                    ctx.losses.dropped(
+                        &path,
+                        "the trailing assistant turn has no content representable in Anthropic; the message was dropped instead of emitting an invalid prefill",
+                        None,
+                    );
+                    continue;
+                }
             } else {
-                (
-                    " ",
-                    "all message content was dropped; a single-space text block was inserted to keep the message valid",
-                )
-            };
-            ctx.losses.synthesized(&path, description, None);
-            // Anthropic requires `TextBlockParam.text` to be non-empty.
-            content.push(json!({"type": "text", "text": placeholder}));
+                let (placeholder, description) = if prewarm {
+                    (
+                        "cache",
+                        "cache prewarm request has no messages; a non-whitespace placeholder was inserted to keep the request valid",
+                    )
+                } else {
+                    (
+                        " ",
+                        "all message content was dropped; a single-space text block was inserted to keep the message valid",
+                    )
+                };
+                ctx.losses.synthesized(&path, description, None);
+                // Anthropic requires `TextBlockParam.text` to be non-empty.
+                content.push(json!({"type": "text", "text": placeholder}));
+            }
+        }
+        if encoded_messages.is_empty() && role == Role::Assistant {
+            ctx.losses.synthesized(
+                "/messages",
+                "Anthropic requires the first message to be a user message; a placeholder user turn was inserted before the assistant turn",
+                None,
+            );
+            encoded_messages.push(json!({
+                "role": "user",
+                "content": [{"type": "text", "text": " "}]
+            }));
         }
         let role_fallback = format!("/messages/{first_index}");
         let role_path = messages[first_index]
             .source_path_or(&role_fallback)
             .to_owned();
+        if role == Role::Assistant
+            && is_last
+            && ctx.from != crate::Format::AnthropicMessages
+            && !prewarm
+        {
+            ctx.losses.approximated(
+                &role_path,
+                "the source protocol treats a trailing assistant message as history; Anthropic interprets it as a response prefill",
+                None,
+            );
+        }
         let mut value = Map::new();
         value.insert(
             "role".into(),
@@ -1136,16 +1195,6 @@ pub(crate) fn encode(request: &Request, ctx: &mut Ctx<'_>) -> Result<Value, Erro
     normalize_mid_system_messages(&mut messages, ctx);
     normalize_prefill_whitespace(&mut messages, ctx);
     normalize_cache_ttl_order(&mut system_blocks, &mut messages, request, ctx);
-    if ctx.from != crate::Format::AnthropicMessages
-        && let Some(last) = messages.last()
-        && last.role == Role::Assistant
-    {
-        ctx.losses.approximated(
-            last.source_path_or("/messages"),
-            "the source protocol treats a trailing assistant message as history; Anthropic interprets it as a response prefill",
-            None,
-        );
-    }
     let mut map = Map::new();
     map.insert("model".into(), Value::String(request.model.clone()));
     map.insert("max_tokens".into(), encode_max_tokens(request, ctx));
@@ -1479,21 +1528,59 @@ fn normalize_mid_system_messages(messages: &mut [Message], ctx: &mut Ctx<'_>) {
 
 /// Anthropic rejects assistant prefills that end in whitespace.
 fn normalize_prefill_whitespace(messages: &mut Vec<Message>, ctx: &mut Ctx<'_>) {
+    let only_message = messages.len() == 1;
     let Some(last) = messages.last_mut() else {
         return;
     };
     if last.role != Role::Assistant {
         return;
     }
+    let message_path = last.source_path_or("/messages").to_owned();
+    if last.content.is_empty() {
+        if only_message {
+            last.content.push(Block::Text(TextBlock {
+                text: ".".into(),
+                source_path: message_path.clone(),
+                ..TextBlock::default()
+            }));
+            ctx.losses.synthesized(
+                message_path,
+                "the only message is an empty assistant turn; a non-whitespace prefill placeholder was inserted to keep the request valid",
+                None,
+            );
+        } else {
+            ctx.losses.dropped(
+                message_path,
+                "Anthropic prefills cannot be empty; the trailing assistant message was dropped",
+                None,
+            );
+            messages.pop();
+        }
+        return;
+    }
     let mut removed_whitespace_only = false;
     while let Some(Block::Text(text)) = last.content.last_mut() {
-        if !text.text.ends_with(char::is_whitespace) {
+        if !text.text.is_empty() && !text.text.ends_with(char::is_whitespace) {
             break;
         }
         let path = text.source_path_or("/messages").to_owned();
+        let empty = text.text.is_empty();
         let trimmed = text.text.trim_end().to_owned();
         if trimmed.is_empty() {
             last.content.pop();
+            if empty {
+                ctx.losses.invalid(
+                    &path,
+                    "empty text blocks are not valid Anthropic request content; the trailing empty block was removed",
+                    None,
+                );
+            } else {
+                ctx.losses.approximated(
+                    &path,
+                    "Anthropic prefills cannot end with whitespace; the whitespace-only block was removed",
+                    None,
+                );
+            }
             removed_whitespace_only = true;
             continue;
         }
@@ -1506,13 +1593,25 @@ fn normalize_prefill_whitespace(messages: &mut Vec<Message>, ctx: &mut Ctx<'_>) 
         return;
     }
     if last.content.is_empty() && removed_whitespace_only {
-        let message_path = last.source_path_or("/messages").to_owned();
-        ctx.losses.dropped(
-            message_path,
-            "Anthropic prefills cannot consist only of whitespace; the trailing assistant message was dropped",
-            None,
-        );
-        messages.pop();
+        if only_message {
+            last.content.push(Block::Text(TextBlock {
+                text: ".".into(),
+                source_path: message_path.clone(),
+                ..TextBlock::default()
+            }));
+            ctx.losses.synthesized(
+                message_path,
+                "the only message is a whitespace-only assistant turn; a non-whitespace prefill placeholder was inserted to keep the request valid",
+                None,
+            );
+        } else {
+            ctx.losses.dropped(
+                message_path,
+                "Anthropic prefills cannot consist only of whitespace; the trailing assistant message was dropped",
+                None,
+            );
+            messages.pop();
+        }
     }
 }
 
@@ -1695,6 +1794,7 @@ fn append_message_blocks(
 fn normalize_tool_pairing(messages: &[Message], ctx: &mut Ctx<'_>) -> Vec<Message> {
     let mut output = Vec::with_capacity(messages.len());
     let mut pending: Vec<(String, String)> = Vec::new();
+    let mut seen_tool_ids = std::collections::HashSet::new();
     let mut index = 0;
 
     while index < messages.len() {
@@ -1736,22 +1836,66 @@ fn normalize_tool_pairing(messages: &[Message], ctx: &mut Ctx<'_>) -> Vec<Messag
                 pending.iter().map(|(id, _)| id.as_str()).collect();
             let mut matched = std::collections::HashSet::new();
             let mut ordered_results = Vec::new();
+            let mut result_positions = std::collections::HashMap::new();
             for result in results {
-                if pending_ids.contains(result.tool_use_id.as_str()) {
-                    matched.insert(result.tool_use_id.clone());
-                    ordered_results.push(Block::ToolResult(result));
-                } else if ctx.dropped_tool_ids.contains(&result.tool_use_id) {
-                    // `encode_block` reports the drop with the tool-call context.
-                    ordered_results.push(Block::ToolResult(result));
-                } else {
+                let tool_use_id = result.tool_use_id.clone();
+                let result_is_error = result.is_error == Some(true);
+                if !pending_ids.contains(tool_use_id.as_str())
+                    && !ctx.dropped_tool_ids.contains(&tool_use_id)
+                {
                     ctx.losses.dropped(
                         &result.source_path,
                         format!(
-                            "tool_result `{}` does not answer a tool_use in the immediately preceding assistant message; the tool_result was dropped",
-                            result.tool_use_id
+                            "tool_result `{tool_use_id}` does not answer a tool_use in the immediately preceding assistant message; the tool_result was dropped"
                         ),
-                        Some(&Value::String(result.tool_use_id.clone())),
+                        Some(&Value::String(tool_use_id)),
                     );
+                    continue;
+                }
+                matched.insert(tool_use_id.clone());
+                if let Some(position) = result_positions.get(&tool_use_id).copied() {
+                    let source_path = result.source_path.clone();
+                    let existing_error = matches!(
+                        ordered_results.get(position),
+                        Some(Block::ToolResult(existing)) if existing.is_error == Some(true)
+                    );
+                    ctx.losses.approximated(
+                        &source_path,
+                        format!(
+                            "multiple tool_result blocks target `{tool_use_id}`; their content was merged because Anthropic requires exactly one result per tool_use"
+                        ),
+                        Some(&Value::String(tool_use_id.clone())),
+                    );
+                    if result_is_error && !existing_error {
+                        ctx.losses.approximated(
+                            &source_path,
+                            "the merged tool_result was marked as an error because at least one duplicate result reported an error",
+                            None,
+                        );
+                    }
+                    if result.cache_control.is_some() {
+                        ctx.losses.dropped(
+                            &source_path,
+                            "a duplicate tool_result cache breakpoint was dropped; the merged block keeps the first breakpoint",
+                            None,
+                        );
+                    }
+                    if result.toolset_name.is_some() {
+                        ctx.losses.dropped(
+                            &source_path,
+                            "a duplicate tool_result toolset name was dropped; the merged block keeps the first name",
+                            None,
+                        );
+                    }
+                    if let Some(Block::ToolResult(existing)) = ordered_results.get_mut(position) {
+                        existing.content.extend(result.content);
+                        if result_is_error {
+                            existing.is_error = Some(true);
+                        }
+                    }
+                } else {
+                    result_positions.insert(tool_use_id, ordered_results.len());
+                    ordered_results.push(Block::ToolResult(result));
                 }
             }
             for (id, source_path) in &pending {
@@ -1816,13 +1960,30 @@ fn normalize_tool_pairing(messages: &[Message], ctx: &mut Ctx<'_>) -> Vec<Messag
         }
 
         if messages[index].role == Role::Assistant {
-            for block in &messages[index].content {
-                if let Block::ToolUse(tool) = block {
+            let mut message = messages[index].clone();
+            let mut kept = Vec::with_capacity(message.content.len());
+            for block in std::mem::take(&mut message.content) {
+                if let Block::ToolUse(tool) = &block {
+                    if !seen_tool_ids.insert(tool.id.clone()) {
+                        ctx.losses.dropped(
+                            &tool.source_path,
+                            format!(
+                                "duplicate tool_use id `{}`; Anthropic requires unique tool_use ids, so this block was dropped",
+                                tool.id
+                            ),
+                            Some(&Value::String(tool.id.clone())),
+                        );
+                        continue;
+                    }
                     pending.push((tool.id.clone(), tool.source_path.clone()));
                 }
+                kept.push(block);
             }
+            message.content = kept;
+            output.push(message);
+        } else {
+            output.push(messages[index].clone());
         }
-        output.push(messages[index].clone());
         index += 1;
     }
 
@@ -2070,16 +2231,38 @@ fn encode_tool_choice(
                 Value::String(if prewarm { "auto" } else { "any" }.into()),
             );
         }
-        ToolChoice::AllowedTools { .. } => {
-            ctx.losses.dropped(
-                choice_path,
-                "OpenAI `allowed_tools` has no Anthropic equivalent; the model may choose any tool",
-                None,
-            );
+        ToolChoice::AllowedTools { mode, .. } => {
+            let forced = *mode == crate::ir::AllowedToolsMode::Required;
             if tool_names.is_empty() {
+                ctx.losses.dropped(
+                    choice_path,
+                    "Anthropic tool_choice is invalid when every tool definition was dropped",
+                    None,
+                );
                 return None;
             }
-            map.insert("type".into(), Value::String("auto".into()));
+            if forced && !prewarm {
+                ctx.losses.approximated(
+                    choice_path,
+                    "OpenAI `allowed_tools` subset has no Anthropic equivalent; `any` preserves the forced tool call, but the subset restriction was dropped",
+                    None,
+                );
+                map.insert("type".into(), Value::String("any".into()));
+            } else {
+                ctx.losses.dropped(
+                    choice_path,
+                    if forced {
+                        "OpenAI `allowed_tools` subset has no Anthropic equivalent; cache prewarm cannot force a tool choice, so `auto` was used"
+                    } else {
+                        "OpenAI `allowed_tools` subset has no Anthropic equivalent; the model may choose any tool"
+                    },
+                    None,
+                );
+                if forced {
+                    downgraded = true;
+                }
+                map.insert("type".into(), Value::String("auto".into()));
+            }
         }
         ToolChoice::Hosted { name } => {
             if prewarm {
@@ -2424,10 +2607,12 @@ fn encode_tools(request: &Request, map: &mut Map<String, Value>, ctx: &mut Ctx<'
         _ => None,
     });
     let mut tool_names = std::collections::HashMap::new();
+    let mut emitted_names = std::collections::HashSet::new();
     if !request.tools.is_empty() {
         let mut tools = Vec::new();
         for (index, tool) in request.tools.iter().enumerate() {
             let fallback = format!("/tools/{index}");
+            let tool_path = tool.source_path_or(&fallback).to_owned();
             let mut owned = tool.clone();
             if let Some(callers) = &tool.allowed_callers {
                 let mapped = anthropic_allowed_callers(
@@ -2439,6 +2624,21 @@ fn encode_tools(request: &Request, map: &mut Map<String, Value>, ctx: &mut Ctx<'
                 owned.allowed_callers = (!mapped.is_empty()).then_some(mapped);
             }
             if let Some(mut value) = encode_tool(&owned, &fallback, ctx) {
+                let emitted_name = value
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned();
+                if !emitted_name.is_empty() && !emitted_names.insert(emitted_name.clone()) {
+                    ctx.losses.dropped(
+                        &tool_path,
+                        format!(
+                            "duplicate tool name `{emitted_name}`; Anthropic requires unique tool names, so this definition was dropped"
+                        ),
+                        Some(&value),
+                    );
+                    continue;
+                }
                 if strict_limits_exceeded
                     && tool.strict == Some(true)
                     && let Some(map) = value.as_object_mut()
@@ -2471,7 +2671,7 @@ fn encode_tools(request: &Request, map: &mut Map<String, Value>, ctx: &mut Ctx<'
     }
 
     if let Some(web) = &request.web_search_tool {
-        let duplicate = tool_names.values().any(|(name, _)| name == "web_search");
+        let duplicate = emitted_names.contains("web_search");
         if duplicate {
             ctx.losses.dropped(
                 &web.source_path,
@@ -2480,6 +2680,7 @@ fn encode_tools(request: &Request, map: &mut Map<String, Value>, ctx: &mut Ctx<'
             );
         } else {
             let value = encode_web_search_tool(web, ctx);
+            emitted_names.insert("web_search".into());
             tool_names.insert(
                 "web_search".into(),
                 ("web_search".into(), ToolKind::Server(value.clone())),

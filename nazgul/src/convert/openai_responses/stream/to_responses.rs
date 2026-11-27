@@ -767,6 +767,14 @@ impl ResponsesEmission {
             .iter()
             .map(|item| item.render(self.incomplete))
             .collect::<Vec<_>>();
+        for index in 0..self.items.len() {
+            ctx.losses.synthesized(
+                format!("/output/{index}/id"),
+                "Responses output item id was synthesized",
+                None,
+            );
+        }
+        crate::convert::openai_responses::response::report_synthesized_response_defaults(ctx);
         let mut object = response_object(
             &self.id,
             &self.model,
@@ -927,41 +935,16 @@ impl OpenAiToResponses {
     }
 
     fn process_value(&mut self, value: &Value, ctx: &mut Ctx<'_>) -> Result<String, Error> {
-        if value.get("error").is_some_and(Value::is_object) {
-            let error = crate::convert::openai_chat::error::decode(value, ctx)?;
-            if error.request_id.is_some() {
-                ctx.losses.dropped(
-                    "/request_id",
-                    "OpenAI Responses stream error events have no `request_id` field",
-                    None,
-                );
-            }
-            if error.misalignment.is_some() {
-                ctx.losses.dropped(
-                    "/error/misalignment",
-                    "OpenAI Responses stream error events have no `misalignment` field",
-                    error.misalignment.as_ref(),
-                );
-            }
-            let code = match error.code {
-                Some(code) => {
-                    if code != error.kind {
-                        ctx.losses.dropped(
-                            "/error/type",
-                            "OpenAI Responses stream error events carry a single `code`; the error type was dropped",
-                            Some(&Value::String(error.kind.clone())),
-                        );
-                    }
-                    code
-                }
-                None => error.kind,
-            };
-            let mut data = json!({
-                "type": "error",
-                "code": code,
-                "message": error.message,
-                "param": error.param
-            });
+        if let Some((error, losses)) = crate::decode_error_any(
+            Direction::Output,
+            Format::OpenAiChatCompletions,
+            Format::OpenAiResponses,
+            value,
+            ctx.options,
+        )? {
+            ctx.losses.merge(losses);
+            let mut data =
+                crate::convert::openai_responses::error::encode_stream_event(&error, ctx);
             next_sequence(&mut self.emission.sequence, &mut data);
             self.stopped = true;
             return Ok(event_frame("error", &data.to_string()));
@@ -1161,6 +1144,11 @@ impl OpenAiToResponses {
                 }
                 self.stop = reason;
             }
+            ctx.unknown_fields(
+                choice,
+                &["index", "delta", "finish_reason", "logprobs"],
+                &choice_path,
+            );
         }
         Ok(output)
     }
@@ -1183,6 +1171,18 @@ impl OpenAiToResponses {
                 format!("unexpected streamed role `{role}`; emitted as assistant"),
                 None,
             );
+        }
+        let options = ctx.options;
+        if let Some((reasoning, _)) = crate::convert::read_reasoning(delta, options, path, ctx)
+            && !reasoning.is_empty()
+        {
+            if self.emission.current_message.is_some() {
+                ctx.losses.reordered(
+                    path,
+                    "reasoning content arrived after message content; Responses output items cannot preserve the source order",
+                );
+            }
+            output.push_str(&self.emission.reasoning(&reasoning));
         }
         if let Some(content) = get_string(delta, "content", path, ctx)?
             && !content.is_empty()
@@ -1245,12 +1245,6 @@ impl OpenAiToResponses {
                 &audio_path,
             );
         }
-        let options = ctx.options;
-        if let Some((reasoning, _)) = crate::convert::read_reasoning(delta, options, path, ctx)
-            && !reasoning.is_empty()
-        {
-            output.push_str(&self.emission.reasoning(&reasoning));
-        }
         if let Some(calls) = delta.get("tool_calls").filter(|value| !value.is_null()) {
             output.push_str(&self.tool_calls(calls, &join_path(path, "tool_calls"), false, ctx)?);
         }
@@ -1259,6 +1253,7 @@ impl OpenAiToResponses {
             let name = get_string(function_call, "name", &call_path, ctx)?.unwrap_or_default();
             let arguments =
                 get_string(function_call, "arguments", &call_path, ctx)?.unwrap_or_default();
+            ctx.unknown_fields(function_call, &["name", "arguments"], &call_path);
             if !name.is_empty() || !arguments.is_empty() {
                 ctx.losses.synthesized(
                     join_path(&call_path, "id"),
@@ -1356,10 +1351,10 @@ impl OpenAiToResponses {
             match get_object(call, "custom", call_path, ctx)? {
                 Some(custom) => {
                     let custom_path = join_path(call_path, "custom");
-                    (
-                        get_string(custom, "name", &custom_path, ctx)?.unwrap_or_default(),
-                        get_string(custom, "input", &custom_path, ctx)?.unwrap_or_default(),
-                    )
+                    let name = get_string(custom, "name", &custom_path, ctx)?.unwrap_or_default();
+                    let input = get_string(custom, "input", &custom_path, ctx)?.unwrap_or_default();
+                    ctx.unknown_fields(custom, &["name", "input"], &custom_path);
+                    (name, input)
                 }
                 None => (String::new(), String::new()),
             }
@@ -1367,10 +1362,12 @@ impl OpenAiToResponses {
             match get_object(call, "function", call_path, ctx)? {
                 Some(function) => {
                     let function_path = join_path(call_path, "function");
-                    (
-                        get_string(function, "name", &function_path, ctx)?.unwrap_or_default(),
-                        get_string(function, "arguments", &function_path, ctx)?.unwrap_or_default(),
-                    )
+                    let name =
+                        get_string(function, "name", &function_path, ctx)?.unwrap_or_default();
+                    let arguments =
+                        get_string(function, "arguments", &function_path, ctx)?.unwrap_or_default();
+                    ctx.unknown_fields(function, &["name", "arguments"], &function_path);
+                    (name, arguments)
                 }
                 None => (String::new(), String::new()),
             }
@@ -1390,6 +1387,11 @@ impl OpenAiToResponses {
             };
             name = crate::util::sanitize_openai_responses_function_name(&name, &name_path, ctx);
         }
+        ctx.unknown_fields(
+            call,
+            &["index", "id", "type", "function", "custom"],
+            call_path,
+        );
         Ok(Some(ToolChunk {
             tool_index,
             custom,
@@ -1728,6 +1730,20 @@ impl AnthropicToResponses {
         value: &Value,
         ctx: &mut Ctx<'_>,
     ) -> Result<String, Error> {
+        if let Some((error, losses)) = crate::decode_error_any(
+            Direction::Output,
+            Format::AnthropicMessages,
+            Format::OpenAiResponses,
+            value,
+            ctx.options,
+        )? {
+            ctx.losses.merge(losses);
+            let mut data =
+                crate::convert::openai_responses::error::encode_stream_event(&error, ctx);
+            next_sequence(&mut self.emission.sequence, &mut data);
+            self.stopped = true;
+            return Ok(event_frame("error", &data.to_string()));
+        }
         let map = as_object(value, "", ctx)?;
         let kind = match map.get("type") {
             Some(Value::String(kind)) => kind.as_str(),
@@ -1747,8 +1763,14 @@ impl AnthropicToResponses {
             "content_block_delta" => self.handle_block_delta(map, ctx),
             "content_block_stop" => self.handle_block_stop(map, ctx),
             "message_delta" => self.handle_message_delta(map, ctx),
-            "message_stop" => self.handle_message_stop(ctx),
-            "ping" => Ok(String::new()),
+            "message_stop" => {
+                ctx.unknown_fields(map, &["type"], "");
+                self.handle_message_stop(ctx)
+            }
+            "ping" => {
+                ctx.unknown_fields(map, &["type"], "");
+                Ok(String::new())
+            }
             "error" => {
                 let error = crate::convert::anthropic_messages::error::decode(value, ctx)?;
                 if error.request_id.is_some() {
@@ -1758,7 +1780,12 @@ impl AnthropicToResponses {
                         None,
                     );
                 }
-                let code = crate::convert::error_type_to_openai(&error.kind, "/error/type", ctx);
+                let type_path = if error.type_source_path.is_empty() {
+                    "/error/type"
+                } else {
+                    &error.type_source_path
+                };
+                let code = crate::convert::error_type_to_openai(&error.kind, type_path, ctx);
                 let mut data = json!({
                     "type": "error",
                     "code": code,
@@ -1834,6 +1861,25 @@ impl AnthropicToResponses {
             "tool_use" => BlockKind::Tool,
             _ => BlockKind::Other,
         };
+        ctx.unknown_fields(map, &["type", "index", "content_block"], "");
+        let block_known: &[&str] = match kind.as_str() {
+            "text" => &["type", "text", "cache_control", "citations"],
+            "thinking" => &["type", "thinking", "signature", "cache_control"],
+            "redacted_thinking" => &["type", "data"],
+            "tool_use" => &[
+                "type",
+                "id",
+                "name",
+                "input",
+                "cache_control",
+                "caller",
+                "toolset_name",
+            ],
+            _ => &[],
+        };
+        if !block_known.is_empty() {
+            ctx.unknown_fields(block, block_known, "/content_block");
+        }
         self.blocks.insert(index, block_kind);
         let mut output = String::new();
         if block
@@ -2032,6 +2078,18 @@ impl AnthropicToResponses {
         let delta = get_object(map, "delta", "", ctx)?
             .ok_or_else(|| ctx.invalid("/delta", "content_block_delta is missing `delta`"))?;
         let kind = required_string(delta, "type", "/delta", ctx)?;
+        ctx.unknown_fields(map, &["type", "index", "delta"], "");
+        let delta_known: &[&str] = match kind.as_str() {
+            "text_delta" => &["type", "text"],
+            "thinking_delta" => &["type", "thinking"],
+            "signature_delta" => &["type", "signature"],
+            "input_json_delta" => &["type", "partial_json"],
+            "citations_delta" => &["type", "citation"],
+            _ => &[],
+        };
+        if !delta_known.is_empty() {
+            ctx.unknown_fields(delta, delta_known, "/delta");
+        }
         let output = match kind.as_str() {
             "text_delta" => {
                 let text = required_string(delta, "text", "/delta", ctx)?;
@@ -2110,6 +2168,7 @@ impl AnthropicToResponses {
         self.require_started(ctx)?;
         let index = get_u64(map, "index", "", ctx)?
             .ok_or_else(|| ctx.invalid("/index", "content_block_stop is missing `index`"))?;
+        ctx.unknown_fields(map, &["type", "index"], "");
         let mut output = String::new();
         match self.blocks.remove(&index) {
             Some(BlockKind::Text) => output.push_str(&self.emission.close_message_part()),
@@ -2150,6 +2209,7 @@ impl AnthropicToResponses {
         self.require_started(ctx)?;
         let delta = get_object(map, "delta", "", ctx)?
             .ok_or_else(|| ctx.invalid("/delta", "message_delta is missing `delta`"))?;
+        ctx.unknown_fields(map, &["type", "delta", "usage"], "");
         crate::convert::anthropic_messages::stream::report_ignored_message_delta_fields(delta, ctx);
         if let Some(reason) = get_string(delta, "stop_reason", "/delta", ctx)? {
             self.emission.stop_source_path = Some("/delta/stop_reason".into());
@@ -2204,26 +2264,22 @@ impl AnthropicToResponses {
                 self.emission.usage.cache_write_tokens = Some(value);
             }
             if let Some(details) = get_object(usage, "output_tokens_details", "/usage", ctx)? {
-                self.emission.usage.reasoning_tokens = get_u64(
-                    details,
-                    "thinking_tokens",
-                    "/usage/output_tokens_details",
-                    ctx,
-                )?;
+                let details_path = "/usage/output_tokens_details";
+                self.emission.usage.reasoning_tokens =
+                    get_u64(details, "thinking_tokens", details_path, ctx)?;
+                ctx.unknown_fields(details, &["thinking_tokens"], details_path);
             }
             if let Some(tool_use) = get_object(usage, "server_tool_use", "/usage", ctx)? {
-                self.emission.usage.web_search_requests = get_u64(
+                let tool_path = "/usage/server_tool_use";
+                self.emission.usage.web_search_requests =
+                    get_u64(tool_use, "web_search_requests", tool_path, ctx)?;
+                self.emission.usage.web_fetch_requests =
+                    get_u64(tool_use, "web_fetch_requests", tool_path, ctx)?;
+                ctx.unknown_fields(
                     tool_use,
-                    "web_search_requests",
-                    "/usage/server_tool_use",
-                    ctx,
-                )?;
-                self.emission.usage.web_fetch_requests = get_u64(
-                    tool_use,
-                    "web_fetch_requests",
-                    "/usage/server_tool_use",
-                    ctx,
-                )?;
+                    &["web_search_requests", "web_fetch_requests"],
+                    tool_path,
+                );
             }
             crate::convert::anthropic_messages::stream::report_ignored_delta_usage_fields(
                 usage, "/usage", ctx,

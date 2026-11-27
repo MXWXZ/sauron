@@ -42,10 +42,11 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    /// Reports every field of `map` that is not in `known` as dropped.
+    /// Reports every field of `map` that is not in `known` as dropped. `null`
+    /// values carry no information and are treated as absent.
     pub(crate) fn unknown_fields(&mut self, map: &Map<String, Value>, known: &[&str], path: &str) {
         for (key, value) in map {
-            if known.contains(&key.as_str()) {
+            if known.contains(&key.as_str()) || value.is_null() {
                 continue;
             }
             let target = self.to;
@@ -248,6 +249,37 @@ pub(crate) fn get_string(
     }
 }
 
+/// Reads an optional string from a provider-extensible scalar field. Numbers
+/// and booleans are stringified so a single nonconforming field cannot abort the
+/// whole body conversion. The coercion is reported as an approximation.
+pub(crate) fn get_string_lossy(
+    map: &Map<String, Value>,
+    key: &str,
+    path: &str,
+    ctx: &mut Ctx<'_>,
+) -> Result<Option<String>, Error> {
+    match map.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(value)) => Ok(Some(value.clone())),
+        Some(value @ (Value::Number(_) | Value::Bool(_))) => {
+            let field_path = join_path(path, key);
+            ctx.losses.approximated(
+                &field_path,
+                format!(
+                    "expected string, found {}; the scalar was converted to a string",
+                    type_name(value)
+                ),
+                Some(value),
+            );
+            Ok(Some(value.to_string()))
+        }
+        Some(other) => Err(ctx.invalid(
+            &join_path(path, key),
+            format!("expected string, found {}", type_name(other)),
+        )),
+    }
+}
+
 pub(crate) fn get_bool(
     map: &Map<String, Value>,
     key: &str,
@@ -286,6 +318,44 @@ pub(crate) fn get_i64(
         None | Some(Value::Null) => Ok(None),
         Some(value) => as_i64(value, &join_path(path, key), ctx).map(Some),
     }
+}
+
+/// Reads an optional integer from a JSON number, accepting fractional values
+/// such as the Responses API's float Unix timestamps. Fractional seconds are
+/// truncated and reported as an approximation.
+pub(crate) fn get_i64_lossy(
+    map: &Map<String, Value>,
+    key: &str,
+    path: &str,
+    ctx: &mut Ctx<'_>,
+) -> Result<Option<i64>, Error> {
+    let Some(value) = map.get(key).filter(|value| !value.is_null()) else {
+        return Ok(None);
+    };
+    if let Some(value) = value.as_i64() {
+        return Ok(Some(value));
+    }
+    let Some(number) = value.as_f64() else {
+        return Err(ctx.invalid(
+            &join_path(path, key),
+            format!("expected number, found {}", type_name(value)),
+        ));
+    };
+    if !number.is_finite() || number < i64::MIN as f64 || number > i64::MAX as f64 {
+        return Err(ctx.invalid(
+            &join_path(path, key),
+            format!("number `{number}` is out of integer range"),
+        ));
+    }
+    let truncated = number.trunc();
+    if truncated != number {
+        ctx.losses.approximated(
+            join_path(path, key),
+            "timestamp had fractional seconds; it was truncated to whole seconds",
+            Some(value),
+        );
+    }
+    Ok(Some(truncated as i64))
 }
 
 pub(crate) fn get_f64(

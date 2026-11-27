@@ -7,6 +7,19 @@ use support::{
 };
 
 fn openai_response(finish_reason: &str) -> String {
+    let message = if matches!(finish_reason, "tool_calls" | "function_call") {
+        json!({
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [{
+                "id": "call_1",
+                "type": "function",
+                "function": {"name": "f", "arguments": "{}"}
+            }]
+        })
+    } else {
+        json!({"role": "assistant", "content": "text"})
+    };
     json!({
         "id": "chatcmpl-1",
         "object": "chat.completion",
@@ -14,7 +27,7 @@ fn openai_response(finish_reason: &str) -> String {
         "model": "m",
         "choices": [{
             "index": 0,
-            "message": {"role": "assistant", "content": "text"},
+            "message": message,
             "finish_reason": finish_reason,
             "logprobs": null
         }],
@@ -24,12 +37,17 @@ fn openai_response(finish_reason: &str) -> String {
 }
 
 fn anthropic_response(stop_reason: &str) -> String {
+    let content = if stop_reason == "tool_use" {
+        json!([{"type": "tool_use", "id": "toolu_1", "name": "f", "input": {}}])
+    } else {
+        json!([{"type": "text", "text": "text"}])
+    };
     json!({
         "id": "msg_1",
         "type": "message",
         "role": "assistant",
         "model": "m",
-        "content": [{"type": "text", "text": "text"}],
+        "content": content,
         "stop_reason": stop_reason,
         "stop_sequence": null,
         "usage": {"input_tokens": 1, "output_tokens": 1}

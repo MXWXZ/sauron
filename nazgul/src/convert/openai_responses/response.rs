@@ -8,8 +8,8 @@ use crate::{
         Block, CacheDiagnostics, CacheDiagnosticsKind, CacheMissReason, Response, StopReason, Usage,
     },
     util::{
-        Ctx, as_array, as_object, get_array, get_i64, get_object, get_string, get_u64, join_path,
-        json_number, required_string,
+        Ctx, as_array, as_object, get_array, get_object, get_string, get_u64, join_path,
+        required_string,
     },
 };
 
@@ -18,7 +18,7 @@ use super::items;
 use super::request::{decode_reasoning_item, decode_tool_call_item, decode_tool_output_item};
 use crate::convert::openai_chat::response::parse_service_tier;
 
-const RESPONSE_KEYS: &[&str] = &[
+pub(crate) const RESPONSE_KEYS: &[&str] = &[
     "id",
     "object",
     "created_at",
@@ -78,7 +78,7 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<Response, Error
             None,
         );
     }
-    let created_at = get_i64(map, "created_at", "", ctx)?;
+    let created_at = crate::util::get_i64_lossy(map, "created_at", "", ctx)?;
     let status = get_string(map, "status", "", ctx)?;
     let incomplete_reason = match get_object(map, "incomplete_details", "", ctx)? {
         Some(details) => get_string(details, "reason", "/incomplete_details", ctx)?,
@@ -225,6 +225,7 @@ pub(crate) fn report_stream_response_fields(map: &Map<String, Value>, ctx: &mut 
             );
         }
     }
+    ctx.unknown_fields(map, RESPONSE_KEYS, "/response");
 }
 
 pub(crate) fn report_unrepresented_fields(map: &Map<String, Value>, base: &str, ctx: &mut Ctx<'_>) {
@@ -449,6 +450,16 @@ pub(crate) fn stop_from_response(
 
 fn decode_item(value: &Value, path: &str, ctx: &mut Ctx<'_>) -> Result<Vec<Block>, Error> {
     let map = as_object(value, path, ctx)?;
+    if let Some(id) = map.get("id").filter(|id| !id.is_null()) {
+        ctx.losses.dropped(
+            join_path(path, "id"),
+            format!(
+                "Responses output item id has no representation in {}",
+                ctx.to
+            ),
+            Some(id),
+        );
+    }
     let kind = required_string(map, "type", path, ctx)?;
     match kind.as_str() {
         "message" => decode_message_item(map, path, ctx),
@@ -834,8 +845,28 @@ pub(crate) fn encode_usage(usage: &Usage, path: &str, ctx: &mut Ctx<'_>) -> Valu
             0
         }
     };
-    let cache_read = usage.cache_read_tokens.unwrap_or(0);
-    let cache_write = usage.cache_write_total().unwrap_or(0);
+    let cache_read = match usage.cache_read_tokens {
+        Some(tokens) => tokens,
+        None => {
+            ctx.losses.synthesized(
+                join_path(path, "input_tokens_details/cached_tokens"),
+                "cached input token usage was unavailable; 0 was emitted",
+                None,
+            );
+            0
+        }
+    };
+    let cache_write = match usage.cache_write_total() {
+        Some(tokens) => tokens,
+        None => {
+            ctx.losses.synthesized(
+                join_path(path, "input_tokens_details/cache_write_tokens"),
+                "cache-write token usage was unavailable; 0 was emitted",
+                None,
+            );
+            0
+        }
+    };
     let prompt_tokens = input_tokens
         .saturating_add(cache_read)
         .saturating_add(cache_write);
@@ -931,9 +962,20 @@ pub(crate) fn encode_usage(usage: &Usage, path: &str, ctx: &mut Ctx<'_>) -> Valu
     }
 
     let mut output_details = Map::new();
+    let reasoning_tokens = match usage.reasoning_tokens {
+        Some(tokens) => tokens,
+        None => {
+            ctx.losses.synthesized(
+                join_path(path, "output_tokens_details/reasoning_tokens"),
+                "reasoning token usage was unavailable; 0 was emitted",
+                None,
+            );
+            0
+        }
+    };
     output_details.insert(
         "reasoning_tokens".into(),
-        Value::Number(usage.reasoning_tokens.unwrap_or(0).into()),
+        Value::Number(reasoning_tokens.into()),
     );
 
     json!({
@@ -1080,7 +1122,7 @@ pub(crate) fn encode(response: &Response, ctx: &mut Ctx<'_>) -> Result<Value, Er
 
     let output = encode_output_items(response, ctx);
 
-    let usage = if response.usage.is_empty() {
+    let usage = if response.usage.is_empty() && !response.usage_synthesized {
         None
     } else {
         Some(encode_usage(
@@ -1103,6 +1145,7 @@ pub(crate) fn encode(response: &Response, ctx: &mut Ctx<'_>) -> Result<Value, Er
         ctx,
     );
 
+    report_synthesized_response_defaults(ctx);
     let mut object = response_object(
         &response.id,
         &response.model,
@@ -1153,6 +1196,7 @@ fn encode_output_items(response: &Response, ctx: &mut Ctx<'_>) -> Vec<Value> {
             Block::Text(_) | Block::Refusal(_) => message_blocks.push(block),
             Block::Thinking(thinking) => {
                 flush_output_message(&mut message_blocks, &mut item_index, &mut output, ctx);
+                report_synthesized_output_item_id(ctx, item_index);
                 output.push(items::encode_reasoning(
                     thinking,
                     synthesized_item_id("rs", item_index),
@@ -1168,6 +1212,7 @@ fn encode_output_items(response: &Response, ctx: &mut Ctx<'_>) -> Vec<Value> {
                     "Anthropic redacted_thinking was represented as a Responses reasoning item; the block type cannot be distinguished from encrypted reasoning",
                     None,
                 );
+                report_synthesized_output_item_id(ctx, item_index);
                 output.push(items::redacted_reasoning(
                     &synthesized_item_id("rs", item_index),
                     &redacted.data,
@@ -1177,17 +1222,7 @@ fn encode_output_items(response: &Response, ctx: &mut Ctx<'_>) -> Vec<Value> {
             }
             Block::ToolUse(tool) => {
                 flush_output_message(&mut message_blocks, &mut item_index, &mut output, ctx);
-                let kind = if tool.custom_input.is_some() {
-                    "ctc"
-                } else {
-                    "fc"
-                };
-                output.push(items::encode_tool_call(
-                    tool,
-                    synthesized_item_id(kind, item_index),
-                    path,
-                    ctx,
-                ));
+                output.push(items::encode_tool_call(tool, None, path, ctx));
                 item_index += 1;
             }
             Block::ToolResult(result) => {
@@ -1215,7 +1250,6 @@ fn encode_output_items(response: &Response, ctx: &mut Ctx<'_>) -> Vec<Value> {
                 }
                 output.push(json!({
                     "type": "function_call_output",
-                    "id": synthesized_item_id("fco", item_index),
                     "call_id": result.tool_use_id,
                     "output": encode_tool_output(
                         &result.content,
@@ -1315,6 +1349,26 @@ pub(crate) fn encode_status(
     }
 }
 
+/// Report the required Responses response fields that have no IR source and
+/// are emitted with neutral defaults.
+pub(crate) fn report_synthesized_response_defaults(ctx: &mut Ctx<'_>) {
+    ctx.losses.synthesized(
+        "/parallel_tool_calls",
+        "Responses requires `parallel_tool_calls`; the neutral default `true` was synthesized",
+        None,
+    );
+    ctx.losses.synthesized(
+        "/tool_choice",
+        "Responses requires `tool_choice`; the neutral default `auto` was synthesized",
+        None,
+    );
+    ctx.losses.synthesized(
+        "/tools",
+        "Responses requires `tools`; an empty array was synthesized",
+        None,
+    );
+}
+
 /// Build a complete Responses `response` object; shared with the streaming
 /// transcoder.
 #[allow(clippy::too_many_arguments)]
@@ -1348,9 +1402,8 @@ pub(crate) fn response_object(
     map.insert("metadata".into(), Value::Object(Map::new()));
     map.insert("tool_choice".into(), Value::String("auto".into()));
     map.insert("tools".into(), Value::Array(Vec::new()));
-    map.insert("temperature".into(), json_number(1.0));
-    map.insert("top_p".into(), json_number(1.0));
-    map.insert("truncation".into(), Value::String("disabled".into()));
+    map.insert("temperature".into(), Value::Null);
+    map.insert("top_p".into(), Value::Null);
     map.insert("usage".into(), usage.unwrap_or(Value::Null));
     map.insert("access_programs".into(), Value::Null);
     if let Some(tier) = service_tier {
@@ -1370,6 +1423,7 @@ fn flush_output_message(
     }
     let owned: Vec<Block> = blocks.iter().map(|block| (*block).clone()).collect();
     let content = encode_output_content_parts(&owned, "/output", ctx);
+    report_synthesized_output_item_id(ctx, *item_index);
     output.push(json!({
         "type": "message",
         "id": synthesized_item_id("msg", *item_index),
@@ -1383,4 +1437,12 @@ fn flush_output_message(
 
 fn synthesized_item_id(kind: &str, item_index: usize) -> String {
     format!("{kind}_{item_index}")
+}
+
+fn report_synthesized_output_item_id(ctx: &mut Ctx<'_>, item_index: usize) {
+    ctx.losses.synthesized(
+        format!("/output/{item_index}/id"),
+        "Responses output item id was synthesized",
+        None,
+    );
 }

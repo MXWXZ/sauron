@@ -31,29 +31,48 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<ErrorBody, Erro
         code: None,
         param: None,
         request_id,
+        type_source_path: "/error/type".into(),
+        code_source_path: String::new(),
+        param_source_path: String::new(),
+        misalignment_source_path: String::new(),
         misalignment: None,
         dialect: crate::ir::ErrorDialect::Anthropic,
     })
 }
 
 pub(crate) fn encode(error: &ErrorBody, ctx: &mut Ctx<'_>) -> Result<Value, Error> {
+    let code_path = if error.code_source_path.is_empty() {
+        "/error/code"
+    } else {
+        &error.code_source_path
+    };
+    let param_path = if error.param_source_path.is_empty() {
+        "/error/param"
+    } else {
+        &error.param_source_path
+    };
+    let misalignment_path = if error.misalignment_source_path.is_empty() {
+        "/error/misalignment"
+    } else {
+        &error.misalignment_source_path
+    };
     if error.code.is_some() {
         ctx.losses.dropped(
-            "/error/code",
+            code_path,
             "Anthropic error bodies have no `code` field",
             None,
         );
     }
     if error.param.is_some() {
         ctx.losses.dropped(
-            "/error/param",
+            param_path,
             "Anthropic error bodies have no `param` field",
             None,
         );
     }
     if error.misalignment.is_some() {
         ctx.losses.dropped(
-            "/error/misalignment",
+            misalignment_path,
             "Anthropic error bodies have no `misalignment` details",
             None,
         );
@@ -61,7 +80,12 @@ pub(crate) fn encode(error: &ErrorBody, ctx: &mut Ctx<'_>) -> Result<Value, Erro
     let kind = if error.dialect == crate::ir::ErrorDialect::Anthropic {
         crate::convert::anthropic_error_type_passthrough(&error.kind, "/error/type", ctx)
     } else {
-        error_type_to_anthropic(&error.kind, "/error/type", ctx)
+        let path = if error.type_source_path.is_empty() {
+            "/error/type"
+        } else {
+            &error.type_source_path
+        };
+        error_type_to_anthropic(&error.kind, path, ctx)
     };
     let mut inner = Map::new();
     inner.insert("type".into(), Value::String(kind));

@@ -617,7 +617,7 @@ fn speed_fast_maps_to_the_openai_fast_tier() {
 
 #[test]
 fn search_result_and_unknown_blocks_are_reported() {
-    let (_, losses) = convert(&minimal(
+    let (body, losses) = convert(&minimal(
         json!([{"role": "user", "content": [
             {"type": "text", "text": "hi"},
             {"type": "search_result", "source": "s", "title": "t", "content": [{"type": "text", "text": "x"}]},
@@ -625,10 +625,19 @@ fn search_result_and_unknown_blocks_are_reported() {
         ]}]),
         json!({}),
     ));
+    let parts = body["messages"][0]["content"]
+        .as_array()
+        .expect("content parts");
+    assert!(
+        parts
+            .iter()
+            .any(|part| part["type"] == "text" && part["text"] == "x"),
+        "search_result text must be flattened into the target request: {body}"
+    );
     expect_losses(
         &losses,
         &[
-            ("/messages/0/content/1", LossKind::Dropped),
+            ("/messages/0/content/1", LossKind::Approximated),
             ("/messages/0/content/2", LossKind::Dropped),
         ],
     );

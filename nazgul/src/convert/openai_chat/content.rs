@@ -1366,8 +1366,13 @@ pub(crate) fn encode_system_content(blocks: &[TextBlock], path: &str, ctx: &mut 
 }
 
 pub(crate) fn parse_data_url(url: &str) -> Option<(&str, &str)> {
-    let rest = url.strip_prefix("data:")?;
+    let (scheme, rest) = url.split_once(':')?;
+    if !scheme.eq_ignore_ascii_case("data") {
+        return None;
+    }
     let (meta, data) = rest.split_once(',')?;
-    let media_type = meta.strip_suffix(";base64")?;
-    Some((media_type, data))
+    let mut parts = meta.split(';');
+    let media_type = parts.next()?;
+    let base64 = parts.any(|part| part.eq_ignore_ascii_case("base64"));
+    base64.then_some((media_type, data))
 }

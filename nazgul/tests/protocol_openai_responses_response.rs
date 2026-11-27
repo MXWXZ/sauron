@@ -202,11 +202,19 @@ fn chat_completion_to_responses() {
         1
     );
     assert_eq!(body["service_tier"], "priority");
-    assert!(
-        !losses.iter().any(|loss| loss.path.starts_with("/output")),
-        "{}",
-        describe_losses(&losses)
-    );
+    for path in [
+        "/output/0/id",
+        "/output/1/id",
+        "/parallel_tool_calls",
+        "/tool_choice",
+        "/tools",
+    ] {
+        assert!(
+            has_loss(&losses, path, LossKind::Synthesized),
+            "missing synthesized loss at {path}: {}",
+            describe_losses(&losses)
+        );
+    }
 }
 
 #[test]
@@ -336,7 +344,12 @@ fn responses_output_losses_are_reported() {
     );
     assert_eq!(
         chat["choices"][0]["message"]["annotations"],
-        json!([{"type": "url_citation", "url_citation": {"url": "https://example.com"}}])
+        json!([{"type": "url_citation", "url_citation": {
+            "url": "https://example.com",
+            "title": "",
+            "start_index": 0,
+            "end_index": 0
+        }}])
     );
     for path in ["/output/0/phase", "/output/1"] {
         assert!(

@@ -130,6 +130,36 @@ pub(crate) fn new_stream_transcoder(
     }
 }
 
+/// Target protocols derive tool execution from the stop reason. When the source
+/// stop reason contradicts the tool content, reconcile it to the value an agent
+/// loop must observe and report the adjustment.
+pub(crate) fn reconcile_stop_with_tools(
+    stop: &StopReason,
+    has_tool_use: bool,
+    path: &str,
+    ctx: &mut Ctx<'_>,
+) -> StopReason {
+    match stop {
+        StopReason::EndTurn if has_tool_use => {
+            ctx.losses.approximated(
+                path,
+                "the source stop reason says the turn ended naturally, but the response contains tool calls; the target stop reason was changed to `tool_use`",
+                None,
+            );
+            StopReason::ToolUse
+        }
+        StopReason::ToolUse if !has_tool_use => {
+            ctx.losses.approximated(
+                path,
+                "the source stop reason says a tool was used, but the response contains no tool call; the target stop reason was changed to a natural end",
+                None,
+            );
+            StopReason::EndTurn
+        }
+        other => other.clone(),
+    }
+}
+
 pub(crate) fn stop_to_openai(stop: &StopReason, path: &str, ctx: &mut Ctx<'_>) -> &'static str {
     match stop {
         StopReason::EndTurn => "stop",
@@ -394,6 +424,11 @@ pub(crate) fn openai_response_service_tier(
     ctx: &mut Ctx<'_>,
 ) -> Option<String> {
     if speed == Some(crate::ir::Speed::Fast) {
+        ctx.losses.approximated(
+            "/usage/speed",
+            "Anthropic usage `speed: fast` has no exact OpenAI equivalent; `service_tier: priority` was emitted",
+            None,
+        );
         if service_tier.is_some() {
             ctx.losses.approximated(
                 tier_path,
@@ -464,6 +499,7 @@ pub(crate) fn cache_control_to_anthropic(
     path: &str,
     ctx: &mut Ctx<'_>,
 ) -> Value {
+    let path = cache.source_path.as_deref().unwrap_or(path);
     let mut map = serde_json::Map::new();
     map.insert("type".into(), Value::String("ephemeral".into()));
     if let Some(ttl) = cache.ttl {
@@ -503,6 +539,7 @@ pub(crate) fn cache_control_to_openai(
     path: &str,
     ctx: &mut Ctx<'_>,
 ) -> Value {
+    let path = cache.source_path.as_deref().unwrap_or(path);
     let mut map = serde_json::Map::new();
     map.insert("mode".into(), Value::String("explicit".into()));
     if let Some(ttl) = cache.ttl {
@@ -579,40 +616,51 @@ fn block_cache_control_mut(block: &mut ir::Block) -> Option<&mut ir::CacheContro
 /// Drop tool results that do not answer a tool call from the immediately
 /// preceding assistant turn; Chat and Responses require the pairing and would
 /// otherwise reject an orphan continuation.
-pub(crate) fn drop_orphan_tool_results(messages: &mut [ir::Message], ctx: &mut Ctx<'_>) {
+pub(crate) fn drop_orphan_tool_results(messages: &mut Vec<ir::Message>, ctx: &mut Ctx<'_>) {
     let mut pending = std::collections::HashSet::new();
-    for message in messages {
-        match message.role {
-            ir::Role::Assistant => {
-                for block in &message.content {
-                    if let ir::Block::ToolUse(tool) = block {
-                        pending.insert(tool.id.clone());
-                    }
+    messages.retain_mut(|message| match message.role {
+        ir::Role::Assistant => {
+            for block in &message.content {
+                if let ir::Block::ToolUse(tool) = block {
+                    pending.insert(tool.id.clone());
                 }
             }
-            ir::Role::User => {
-                message.content.retain(|block| match block {
-                    ir::Block::ToolResult(result) => {
-                        if pending.remove(&result.tool_use_id) {
-                            true
-                        } else {
-                            ctx.losses.dropped(
-                                &result.source_path,
-                                format!(
-                                    "tool_result `{}` does not answer a tool call in the immediately preceding assistant message; the tool_result was dropped",
-                                    result.tool_use_id
-                                ),
-                                Some(&Value::String(result.tool_use_id.clone())),
-                            );
-                            false
-                        }
-                    }
-                    _ => true,
-                });
-            }
-            _ => {}
+            true
         }
-    }
+        ir::Role::User => {
+            let mut dropped_any = false;
+            message.content.retain(|block| match block {
+                ir::Block::ToolResult(result) => {
+                    if pending.remove(&result.tool_use_id) {
+                        true
+                    } else {
+                        ctx.losses.dropped(
+                            &result.source_path,
+                            format!(
+                                "tool_result `{}` does not answer a tool call in the immediately preceding assistant message; the tool_result was dropped",
+                                result.tool_use_id
+                            ),
+                            Some(&Value::String(result.tool_use_id.clone())),
+                        );
+                        dropped_any = true;
+                        false
+                    }
+                }
+                _ => true,
+            });
+            if message.content.is_empty() && dropped_any {
+                ctx.losses.dropped(
+                    message.source_path_or("/messages"),
+                    "the user message contained only orphan tool results; the empty message was dropped",
+                    None,
+                );
+                false
+            } else {
+                true
+            }
+        }
+        _ => true,
+    });
 }
 
 const RESERVED_REASONING_FIELDS: &[&str] = &[

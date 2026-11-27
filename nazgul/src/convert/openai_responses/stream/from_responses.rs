@@ -23,6 +23,167 @@ fn response_error(value: &Map<String, Value>) -> Option<&Value> {
     value.get("error").filter(|error| error.is_object())
 }
 
+/// Report event-envelope fields that the target stream cannot represent. The
+/// documented Responses event schemas are closed; anything else is provider
+/// extension data and must not disappear silently.
+fn report_event_fields(kind: &str, map: &Map<String, Value>, ctx: &mut Ctx<'_>) {
+    let known: &[&str] = match kind {
+        "response.created"
+        | "response.in_progress"
+        | "response.queued"
+        | "response.completed"
+        | "response.incomplete"
+        | "response.failed" => &["type", "response", "sequence_number"],
+        "response.output_item.added" | "response.output_item.done" => {
+            &["type", "output_index", "item", "sequence_number"]
+        }
+        "response.content_part.added" | "response.content_part.done" => &[
+            "type",
+            "item_id",
+            "output_index",
+            "content_index",
+            "part",
+            "sequence_number",
+        ],
+        "response.output_text.delta" => &[
+            "type",
+            "item_id",
+            "output_index",
+            "content_index",
+            "delta",
+            "logprobs",
+            "sequence_number",
+        ],
+        "response.output_text.done" => &[
+            "type",
+            "item_id",
+            "output_index",
+            "content_index",
+            "text",
+            "logprobs",
+            "sequence_number",
+        ],
+        "response.refusal.delta" => &[
+            "type",
+            "item_id",
+            "output_index",
+            "content_index",
+            "delta",
+            "sequence_number",
+        ],
+        "response.refusal.done" => &[
+            "type",
+            "item_id",
+            "output_index",
+            "content_index",
+            "refusal",
+            "sequence_number",
+        ],
+        "response.audio.delta" | "response.audio.transcript.delta" => {
+            &["type", "delta", "sequence_number"]
+        }
+        "response.audio.done" | "response.audio.transcript.done" => &["type", "sequence_number"],
+        "response.reasoning_summary_text.delta" => &[
+            "type",
+            "item_id",
+            "output_index",
+            "summary_index",
+            "delta",
+            "sequence_number",
+        ],
+        "response.reasoning_summary_text.done" => &[
+            "type",
+            "item_id",
+            "output_index",
+            "summary_index",
+            "text",
+            "sequence_number",
+        ],
+        "response.reasoning_text.delta" => &[
+            "type",
+            "item_id",
+            "output_index",
+            "content_index",
+            "delta",
+            "sequence_number",
+        ],
+        "response.reasoning_text.done" => &[
+            "type",
+            "item_id",
+            "output_index",
+            "content_index",
+            "text",
+            "sequence_number",
+        ],
+        "response.reasoning_summary_part.added" | "response.reasoning_summary_part.done" => &[
+            "type",
+            "item_id",
+            "output_index",
+            "summary_index",
+            "part",
+            "status",
+            "sequence_number",
+        ],
+        "response.function_call_arguments.delta" => &[
+            "type",
+            "item_id",
+            "output_index",
+            "delta",
+            "sequence_number",
+        ],
+        "response.function_call_arguments.done" => &[
+            "type",
+            "item_id",
+            "output_index",
+            "arguments",
+            "sequence_number",
+        ],
+        "response.custom_tool_call_input.delta" => &[
+            "type",
+            "item_id",
+            "output_index",
+            "delta",
+            "sequence_number",
+        ],
+        "response.custom_tool_call_input.done" => &[
+            "type",
+            "item_id",
+            "output_index",
+            "input",
+            "sequence_number",
+        ],
+        "response.output_text.annotation.added" => &[
+            "type",
+            "item_id",
+            "output_index",
+            "content_index",
+            "annotation",
+            "annotation_index",
+            "sequence_number",
+        ],
+        "error" => &[
+            "type",
+            "code",
+            "message",
+            "param",
+            "sequence_number",
+            "misalignment",
+        ],
+        _ => return,
+    };
+    for (key, value) in map {
+        if known.contains(&key.as_str()) || key == "obfuscation" || value.is_null() {
+            continue;
+        }
+        let target = ctx.to;
+        ctx.losses.dropped(
+            join_path("", key),
+            format!("field `{key}` has no representation in {target}"),
+            Some(value),
+        );
+    }
+}
+
 fn logprobs_have_bytes(entries: &[Value]) -> bool {
     entries.iter().any(|entry| {
         entry.get("bytes").is_some_and(Value::is_array)
@@ -95,18 +256,39 @@ fn error_body_from_event(map: &Map<String, Value>, ctx: &mut Ctx<'_>) -> Result<
             "api_error".into()
         }
     };
+    let type_source_path = if code.as_deref().is_some_and(|code| !code.is_empty()) {
+        "/code"
+    } else {
+        "/error/type"
+    };
     Ok(ErrorBody {
         kind,
         message,
         code,
         param,
         request_id: None,
+        type_source_path: type_source_path.into(),
+        code_source_path: "/code".into(),
+        param_source_path: "/param".into(),
+        misalignment_source_path: "/misalignment".into(),
         misalignment: map
             .get("misalignment")
             .filter(|value| !value.is_null())
             .cloned(),
         dialect: crate::ir::ErrorDialect::OpenAi,
     })
+}
+
+/// Rebase error-decoding losses that point into a synthetic wrapper so they
+/// resolve against the actual event (for example `/response/error/type`).
+fn rebase_error_losses(ctx: &mut Ctx<'_>, start: usize, base: &str) {
+    let mut losses = ctx.losses.take();
+    for loss in losses.iter_mut().skip(start) {
+        if loss.path == "/error" || loss.path.starts_with("/error/") {
+            loss.path = format!("{base}{}", loss.path);
+        }
+    }
+    ctx.losses.merge(losses);
 }
 
 fn resolve_stream_identity(
@@ -128,28 +310,151 @@ fn resolve_stream_identity(
 }
 
 fn report_text_metadata(map: &Map<String, Value>, path: &str, ctx: &mut Ctx<'_>) {
-    if map
-        .get("annotations")
-        .and_then(Value::as_array)
-        .is_some_and(|items| !items.is_empty())
-    {
+    if let Some(value) = map.get("annotations").filter(|value| !value.is_null()) {
+        match value.as_array() {
+            Some(items) if !items.is_empty() => ctx.losses.dropped(
+                join_path(path, "annotations"),
+                "the target protocol has no Responses text annotations",
+                Some(value),
+            ),
+            Some(_) => {}
+            None => ctx.losses.invalid(
+                join_path(path, "annotations"),
+                "annotations must be an array; the value was dropped",
+                Some(value),
+            ),
+        }
+    }
+    if let Some(value) = map.get("logprobs").filter(|value| !value.is_null()) {
+        match value.as_array() {
+            Some(items) if ctx.to == Format::AnthropicMessages && !items.is_empty() => {
+                ctx.losses.dropped(
+                    join_path(path, "logprobs"),
+                    "Anthropic Messages streaming has no text logprobs",
+                    Some(value),
+                );
+            }
+            Some(_) => {}
+            None => ctx.losses.invalid(
+                join_path(path, "logprobs"),
+                "logprobs must be an array; the value was dropped",
+                Some(value),
+            ),
+        }
+    }
+}
+
+/// Report extension fields on Responses output items that the transcoder only
+/// partially models.
+fn report_item_fields(item: &Map<String, Value>, kind: &str, ctx: &mut Ctx<'_>) {
+    let known: &[&str] = match kind {
+        "message" => &["id", "type", "role", "content", "status", "phase"],
+        "reasoning" => &[
+            "id",
+            "type",
+            "summary",
+            "content",
+            "encrypted_content",
+            "status",
+        ],
+        "function_call" => &[
+            "id",
+            "type",
+            "call_id",
+            "name",
+            "arguments",
+            "namespace",
+            "caller",
+            "async",
+            "status",
+        ],
+        // Chat drops the whole item with its fields; only the Anthropic target
+        // represents it, so extension fields need individual losses there.
+        "custom_tool_call" if ctx.to == Format::AnthropicMessages => &[
+            "id",
+            "type",
+            "call_id",
+            "name",
+            "input",
+            "namespace",
+            "caller",
+            "async",
+        ],
+        _ => return,
+    };
+    ctx.unknown_fields(item, known, "/item");
+    if kind == "reasoning" {
+        for field in ["content", "summary"] {
+            let Some(parts) = item.get(field).and_then(Value::as_array) else {
+                continue;
+            };
+            let default_kind = if field == "summary" {
+                "summary_text"
+            } else {
+                "reasoning_text"
+            };
+            for (index, part) in parts.iter().enumerate() {
+                let path = format!("/item/{field}/{index}");
+                if let Some(part) = part.as_object() {
+                    let part_kind = part
+                        .get("type")
+                        .and_then(Value::as_str)
+                        .unwrap_or(default_kind);
+                    report_part_fields(part, part_kind, &path, ctx);
+                } else {
+                    ctx.losses.invalid(
+                        &path,
+                        "Responses reasoning part is not an object; it was dropped",
+                        Some(part),
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Report extension fields on Responses content parts.
+fn report_part_fields(part: &Map<String, Value>, kind: &str, path: &str, ctx: &mut Ctx<'_>) {
+    let known: &[&str] = match kind {
+        "output_text" => &["type", "text", "annotations", "logprobs"],
+        "refusal" => &["type", "refusal"],
+        "reasoning_text" | "summary_text" => &["type", "text"],
+        _ => {
+            ctx.losses.dropped(
+                path,
+                format!(
+                    "Responses content part `{kind}` has no representation in {}",
+                    ctx.to
+                ),
+                Some(&Value::Object(part.clone())),
+            );
+            return;
+        }
+    };
+    ctx.unknown_fields(part, known, path);
+}
+
+/// Report the Responses output item id that the target stream cannot carry.
+fn report_item_id_drop(item: &Map<String, Value>, output_index: u64, ctx: &mut Ctx<'_>) {
+    if let Some(id) = item.get("id").filter(|id| !id.is_null()) {
         ctx.losses.dropped(
-            join_path(path, "annotations"),
-            "the target protocol has no Responses text annotations",
-            map.get("annotations"),
+            format!("/output/{output_index}/id"),
+            format!(
+                "Responses output item id has no representation in {}",
+                ctx.to
+            ),
+            Some(id),
         );
     }
-    if ctx.to == Format::AnthropicMessages
-        && map
-            .get("logprobs")
-            .and_then(Value::as_array)
-            .is_some_and(|items| !items.is_empty())
-    {
-        ctx.losses.dropped(
-            join_path(path, "logprobs"),
-            "Anthropic Messages streaming has no text logprobs",
-            map.get("logprobs"),
-        );
+}
+
+fn report_reasoning_part_fields(map: &Map<String, Value>, ctx: &mut Ctx<'_>) {
+    if let Some(part) = map.get("part").and_then(Value::as_object) {
+        let kind = part
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or("summary_text");
+        report_part_fields(part, kind, "/part", ctx);
     }
 }
 
@@ -244,6 +549,7 @@ struct ChatToolState {
     index: u64,
     arguments: String,
     emitted_arguments: bool,
+    arguments_done: bool,
     dropped: bool,
 }
 
@@ -312,6 +618,7 @@ impl ResponsesToOpenAi {
             .and_then(Value::as_str)
             .or(event_name)
             .unwrap_or_default();
+        report_event_fields(kind, map, ctx);
         match kind {
             "response.created" | "response.in_progress" | "response.queued" => {
                 self.handle_response_start(map, ctx)
@@ -334,6 +641,7 @@ impl ResponsesToOpenAi {
                 self.handle_reasoning_done(map, kind, ctx)
             }
             "response.reasoning_summary_part.added" | "response.reasoning_summary_part.done" => {
+                report_reasoning_part_fields(map, ctx);
                 Ok(String::new())
             }
             "response.function_call_arguments.delta" => {
@@ -341,7 +649,7 @@ impl ResponsesToOpenAi {
                 let output_index = get_u64(map, "output_index", "", ctx)?
                     .ok_or_else(|| ctx.invalid("/output_index", "missing `output_index`"))?;
                 let delta = required_string(map, "delta", "", ctx)?;
-                Ok(self.tool_arguments(output_index, &delta))
+                Ok(self.tool_arguments(output_index, &delta, ctx))
             }
             "response.function_call_arguments.done" => {
                 self.require_started(ctx)?;
@@ -375,15 +683,25 @@ impl ResponsesToOpenAi {
                 self.handle_response_end(map, ctx)
             }
             "error" => {
-                let error = error_body_from_event(map, ctx)?;
-                let rendered = crate::convert::openai_chat::error::encode(&error, ctx)?;
-                self.stopped = true;
-                Ok(data_frame(&rendered.to_string()))
+                if let Some((error, losses)) = crate::decode_error_any(
+                    Direction::Output,
+                    Format::OpenAiResponses,
+                    Format::OpenAiChatCompletions,
+                    value,
+                    ctx.options,
+                )? {
+                    ctx.losses.merge(losses);
+                    let rendered = crate::convert::openai_chat::error::encode(&error, ctx)?;
+                    self.stopped = true;
+                    Ok(data_frame(&rendered.to_string()))
+                } else {
+                    let error = error_body_from_event(map, ctx)?;
+                    let rendered = crate::convert::openai_chat::error::encode(&error, ctx)?;
+                    self.stopped = true;
+                    Ok(data_frame(&rendered.to_string()))
+                }
             }
             other => {
-                if !self.started {
-                    self.ensure_started(None, ctx)?;
-                }
                 if let Some(item_type) = map.get("item").and_then(|item| item.get("type")) {
                     if !self.reported_unknown_item {
                         self.reported_unknown_item = true;
@@ -419,7 +737,7 @@ impl ResponsesToOpenAi {
         if let Some(response) = response {
             self.id = get_string(response, "id", "", ctx)?.unwrap_or_default();
             self.model = get_string(response, "model", "", ctx)?.unwrap_or_default();
-            self.created = match crate::util::get_i64(response, "created_at", "", ctx)? {
+            self.created = match crate::util::get_i64_lossy(response, "created_at", "", ctx)? {
                 Some(created) => created,
                 None => {
                     ctx.losses.synthesized(
@@ -791,6 +1109,7 @@ impl ResponsesToOpenAi {
         let item = get_object(map, "item", "", ctx)?
             .ok_or_else(|| ctx.invalid("/item", "missing item object"))?;
         let raw_output_index = output_index;
+        report_item_id_drop(item, raw_output_index, ctx);
         let item_id = get_string(item, "id", "/item", ctx)?.unwrap_or_default();
         let (output_index, _item_id, mismatch) =
             self.parts.resolve_identity(output_index, &item_id);
@@ -805,6 +1124,7 @@ impl ResponsesToOpenAi {
             return Ok(String::new());
         }
         let kind = required_string(item, "type", "/item", ctx)?;
+        report_item_fields(item, &kind, ctx);
         match kind.as_str() {
             "message" => {
                 if self.parts.note_message_item(output_index) {
@@ -850,6 +1170,7 @@ impl ResponsesToOpenAi {
                             index: self.next_tool,
                             arguments: String::new(),
                             emitted_arguments: false,
+                            arguments_done: false,
                             dropped: true,
                         },
                     );
@@ -882,6 +1203,7 @@ impl ResponsesToOpenAi {
                         index,
                         arguments,
                         emitted_arguments,
+                        arguments_done: false,
                         dropped: false,
                     },
                 );
@@ -919,6 +1241,7 @@ impl ResponsesToOpenAi {
         let item = get_object(map, "item", "", ctx)?
             .ok_or_else(|| ctx.invalid("/item", "missing item object"))?;
         let raw_output_index = output_index;
+        report_item_id_drop(item, raw_output_index, ctx);
         let item_id = get_string(item, "id", "/item", ctx)?.unwrap_or_default();
         let (output_index, item_id, mismatch) = self.parts.resolve_identity(output_index, &item_id);
         if mismatch {
@@ -935,6 +1258,7 @@ impl ResponsesToOpenAi {
             self.parts.note_done_item(output_index, &item_id);
         }
         let kind = required_string(item, "type", "/item", ctx)?;
+        report_item_fields(item, &kind, ctx);
         let mut output = String::new();
         match kind.as_str() {
             "message" => {
@@ -985,7 +1309,11 @@ impl ResponsesToOpenAi {
         if let Some(content) = item.get("content").and_then(Value::as_array) {
             for (part_index, part) in content.iter().enumerate() {
                 if let Some(part) = part.as_object() {
-                    report_text_metadata(part, &format!("/item/content/{part_index}"), ctx);
+                    let part_path = format!("/item/content/{part_index}");
+                    report_text_metadata(part, &part_path, ctx);
+                    if let Some(kind) = part.get("type").and_then(Value::as_str) {
+                        report_part_fields(part, kind, &part_path, ctx);
+                    }
                 }
             }
         }
@@ -1196,6 +1524,7 @@ impl ResponsesToOpenAi {
                     index,
                     arguments: arguments.clone(),
                     emitted_arguments,
+                    arguments_done: true,
                     dropped: false,
                 },
             );
@@ -1214,6 +1543,9 @@ impl ResponsesToOpenAi {
         else {
             return Ok(output);
         };
+        if let Some(tool) = self.tools.get_mut(&output_index) {
+            tool.arguments_done = true;
+        }
         if !dropped {
             if let Some(value) = item.get("namespace").filter(|value| !value.is_null()) {
                 ctx.losses.approximated(
@@ -1274,6 +1606,7 @@ impl ResponsesToOpenAi {
         let part = get_object(map, "part", "", ctx)?
             .ok_or_else(|| ctx.invalid("/part", "missing content part"))?;
         let kind = required_string(part, "type", "/part", ctx)?;
+        report_part_fields(part, &kind, "/part", ctx);
         let mut output = String::new();
         match kind.as_str() {
             "output_text" => {
@@ -1379,15 +1712,23 @@ impl ResponsesToOpenAi {
         Ok(output)
     }
 
-    fn tool_arguments(&mut self, output_index: u64, delta: &str) -> String {
-        let Some((index, dropped)) = self
+    fn tool_arguments(&mut self, output_index: u64, delta: &str, ctx: &mut Ctx<'_>) -> String {
+        let Some((index, dropped, arguments_done)) = self
             .tools
             .get(&output_index)
-            .map(|tool| (tool.index, tool.dropped))
+            .map(|tool| (tool.index, tool.dropped, tool.arguments_done))
         else {
             return String::new();
         };
         if dropped {
+            return String::new();
+        }
+        if arguments_done {
+            ctx.losses.dropped(
+                format!("/output/{output_index}/arguments"),
+                "tool argument delta arrived after the argument stream was closed; it was ignored",
+                Some(&Value::String(delta.to_owned())),
+            );
             return String::new();
         }
         if let Some(tool) = self.tools.get_mut(&output_index) {
@@ -1405,6 +1746,9 @@ impl ResponsesToOpenAi {
         else {
             return String::new();
         };
+        if let Some(tool) = self.tools.get_mut(&output_index) {
+            tool.arguments_done = true;
+        }
         if dropped || emitted || arguments.is_empty() {
             return String::new();
         }
@@ -1480,14 +1824,18 @@ impl ResponsesToOpenAi {
                     ctx,
                 );
             }
+            let start = ctx.losses.as_slice().len();
             let value = json!({"error": Value::Object(error.clone())});
-            let error = super::super::error::decode(&value, ctx)?;
+            let mut error = super::super::error::decode(&value, ctx)?;
+            error.rebase_source_paths("/response");
+            rebase_error_losses(ctx, start, "/response");
             let rendered = crate::convert::openai_chat::error::encode(&error, ctx)?;
             self.stopped = true;
             return Ok(data_frame(&rendered.to_string()));
         }
         let response = get_object(map, "response", "", ctx)?
             .ok_or_else(|| ctx.invalid("/response", "missing response object"))?;
+        let mut output = String::new();
         if !self.started {
             ctx.losses.synthesized(
                 "/response",
@@ -1495,6 +1843,7 @@ impl ResponsesToOpenAi {
                 None,
             );
             self.ensure_started(Some(response), ctx)?;
+            output.push_str(&self.role_chunk());
         }
         report_stream_response_fields(response, ctx);
         if let Some(value) = response.get("moderation").filter(|value| !value.is_null()) {
@@ -1504,7 +1853,7 @@ impl ResponsesToOpenAi {
                 ctx,
             ));
         }
-        let mut output = self.replay_terminal_output(response, ctx)?;
+        output.push_str(&self.replay_terminal_output(response, ctx)?);
         let status = get_string(response, "status", "/response", ctx)?;
         let incomplete_reason = match get_object(response, "incomplete_details", "/response", ctx)?
         {
@@ -1767,16 +2116,13 @@ impl ResponsesToOpenAi {
             if self.usage.is_empty() {
                 ctx.losses.synthesized(
                     "/usage",
-                    "Responses stream contained no usage; OpenAI usage was omitted",
+                    "Responses stream contained no usage; a zero usage chunk was emitted because the client requested usage",
                     None,
                 );
-            } else {
-                let usage =
-                    crate::convert::openai_chat::response::encode_usage(&self.usage, "/usage", ctx);
-                let usage_chunk =
-                    self.chunk_with(Value::Null, Value::Null, Some(usage), Value::Null);
-                output.push_str(&usage_chunk);
             }
+            let usage =
+                crate::convert::openai_chat::response::encode_usage(&self.usage, "/usage", ctx);
+            output.push_str(&self.chunk_with(Value::Null, Value::Null, Some(usage), Value::Null));
         }
         output.push_str(&data_frame("[DONE]"));
         self.stopped = true;
@@ -2037,6 +2383,7 @@ struct AnthropicTool {
     arguments: String,
     prefilled: bool,
     emitted_arguments: bool,
+    arguments_done: bool,
     emitted_block: bool,
     custom: bool,
     caller: Option<Value>,
@@ -2058,6 +2405,8 @@ pub(crate) struct ResponsesToAnthropic {
     active: Option<ActiveBlock>,
     next_block: u64,
     tools: BTreeMap<u64, AnthropicTool>,
+    /// Tool ids already emitted in the target stream.
+    emitted_tool_ids: HashSet<String>,
     reasoning_encrypted: BTreeMap<u64, String>,
     reasoning_parts: BTreeMap<u64, u64>,
     reported_reasoning_parts: HashSet<u64>,
@@ -2087,6 +2436,7 @@ impl ResponsesToAnthropic {
             active: None,
             next_block: 0,
             tools: BTreeMap::new(),
+            emitted_tool_ids: HashSet::new(),
             reasoning_encrypted: BTreeMap::new(),
             reasoning_parts: BTreeMap::new(),
             reported_reasoning_parts: HashSet::new(),
@@ -2116,6 +2466,7 @@ impl ResponsesToAnthropic {
             .and_then(Value::as_str)
             .or(event_name)
             .unwrap_or_default();
+        report_event_fields(kind, map, ctx);
         match kind {
             "response.created" | "response.in_progress" | "response.queued" => {
                 self.handle_response_start(map, ctx)
@@ -2136,7 +2487,10 @@ impl ResponsesToAnthropic {
                 self.handle_reasoning_done(map, kind, ctx)
             }
             "response.reasoning_summary_part.added" => self.handle_reasoning_summary_part(map, ctx),
-            "response.reasoning_summary_part.done" => Ok(String::new()),
+            "response.reasoning_summary_part.done" => {
+                report_reasoning_part_fields(map, ctx);
+                Ok(String::new())
+            }
             "response.function_call_arguments.delta" => {
                 self.require_started(ctx)?;
                 let output_index = get_u64(map, "output_index", "", ctx)?
@@ -2184,10 +2538,23 @@ impl ResponsesToAnthropic {
                 self.handle_response_end(map, ctx)
             }
             "error" => {
-                let error = error_body_from_event(map, ctx)?;
-                let rendered = crate::convert::anthropic_messages::error::encode(&error, ctx)?;
-                self.stopped = true;
-                Ok(event_frame("error", &rendered.to_string()))
+                if let Some((error, losses)) = crate::decode_error_any(
+                    Direction::Output,
+                    Format::OpenAiResponses,
+                    Format::AnthropicMessages,
+                    value,
+                    ctx.options,
+                )? {
+                    ctx.losses.merge(losses);
+                    let rendered = crate::convert::anthropic_messages::error::encode(&error, ctx)?;
+                    self.stopped = true;
+                    Ok(event_frame("error", &rendered.to_string()))
+                } else {
+                    let error = error_body_from_event(map, ctx)?;
+                    let rendered = crate::convert::anthropic_messages::error::encode(&error, ctx)?;
+                    self.stopped = true;
+                    Ok(event_frame("error", &rendered.to_string()))
+                }
             }
             other => {
                 if !self.reported_unknown_event {
@@ -2425,6 +2792,7 @@ impl ResponsesToAnthropic {
         ctx: &mut Ctx<'_>,
     ) -> Result<String, Error> {
         self.require_started(ctx)?;
+        report_reasoning_part_fields(map, ctx);
         let output_index = get_u64(map, "output_index", "", ctx)?.unwrap_or_default();
         let parts = self.reasoning_parts.entry(output_index).or_insert(0);
         *parts += 1;
@@ -2451,7 +2819,7 @@ impl ResponsesToAnthropic {
             report_stream_response_fields(response, ctx);
             self.id = get_string(response, "id", "", ctx)?.unwrap_or_default();
             self.model = get_string(response, "model", "", ctx)?.unwrap_or_default();
-            self.created = crate::util::get_i64(response, "created_at", "", ctx)?
+            self.created = crate::util::get_i64_lossy(response, "created_at", "", ctx)?
                 .unwrap_or_else(|| ctx.options.timestamp_now());
             if let Some(created_at) = response.get("created_at").filter(|value| !value.is_null()) {
                 ctx.losses.dropped(
@@ -2529,6 +2897,7 @@ impl ResponsesToAnthropic {
         let item = get_object(map, "item", "", ctx)?
             .ok_or_else(|| ctx.invalid("/item", "missing item object"))?;
         let raw_output_index = output_index;
+        report_item_id_drop(item, raw_output_index, ctx);
         let item_id = get_string(item, "id", "/item", ctx)?.unwrap_or_default();
         let (output_index, _item_id, mismatch) =
             self.parts.resolve_identity(output_index, &item_id);
@@ -2543,6 +2912,7 @@ impl ResponsesToAnthropic {
             return Ok(String::new());
         }
         let kind = required_string(item, "type", "/item", ctx)?;
+        report_item_fields(item, &kind, ctx);
         match kind.as_str() {
             "function_call" | "custom_tool_call" => {
                 if self.tools.contains_key(&output_index) {
@@ -2569,6 +2939,7 @@ impl ResponsesToAnthropic {
                             arguments: String::new(),
                             prefilled: false,
                             emitted_arguments: false,
+                            arguments_done: false,
                             emitted_block: false,
                             custom,
                             caller: None,
@@ -2635,6 +3006,7 @@ impl ResponsesToAnthropic {
                         arguments: if custom { input } else { arguments },
                         prefilled,
                         emitted_arguments: false,
+                        arguments_done: false,
                         emitted_block: false,
                         custom,
                         caller,
@@ -2679,6 +3051,7 @@ impl ResponsesToAnthropic {
         let item = get_object(map, "item", "", ctx)?
             .ok_or_else(|| ctx.invalid("/item", "missing item object"))?;
         let raw_output_index = output_index;
+        report_item_id_drop(item, raw_output_index, ctx);
         let item_id = get_string(item, "id", "/item", ctx)?.unwrap_or_default();
         let (output_index, item_id, mismatch) = self.parts.resolve_identity(output_index, &item_id);
         if mismatch {
@@ -2695,6 +3068,7 @@ impl ResponsesToAnthropic {
             self.parts.note_done_item(output_index, &item_id);
         }
         let kind = required_string(item, "type", "/item", ctx)?;
+        report_item_fields(item, &kind, ctx);
         let mut output = String::new();
         match kind.as_str() {
             "message" => {
@@ -2746,7 +3120,11 @@ impl ResponsesToAnthropic {
         if let Some(content) = item.get("content").and_then(Value::as_array) {
             for (part_index, part) in content.iter().enumerate() {
                 if let Some(part) = part.as_object() {
-                    report_text_metadata(part, &format!("/item/content/{part_index}"), ctx);
+                    let part_path = format!("/item/content/{part_index}");
+                    report_text_metadata(part, &part_path, ctx);
+                    if let Some(kind) = part.get("type").and_then(Value::as_str) {
+                        report_part_fields(part, kind, &part_path, ctx);
+                    }
                 }
             }
         }
@@ -2940,6 +3318,7 @@ impl ResponsesToAnthropic {
                         arguments,
                         prefilled: false,
                         emitted_arguments: false,
+                        arguments_done: true,
                         emitted_block: false,
                         custom,
                         caller,
@@ -2982,6 +3361,9 @@ impl ResponsesToAnthropic {
             }
             output.push_str(&self.finish_tool(output_index, ctx));
         }
+        if let Some(tool) = self.tools.get_mut(&output_index) {
+            tool.arguments_done = true;
+        }
         Ok(output)
     }
 
@@ -3000,6 +3382,7 @@ impl ResponsesToAnthropic {
         let part = get_object(map, "part", "", ctx)?
             .ok_or_else(|| ctx.invalid("/part", "missing content part"))?;
         let kind = required_string(part, "type", "/part", ctx)?;
+        report_part_fields(part, &kind, "/part", ctx);
         let mut output = String::new();
         match kind.as_str() {
             "output_text" => {
@@ -3092,6 +3475,14 @@ impl ResponsesToAnthropic {
         if tool.dropped || tool.custom {
             return Ok(String::new());
         }
+        if tool.arguments_done {
+            ctx.losses.dropped(
+                format!("/output/{output_index}/arguments"),
+                "tool argument delta arrived after the argument stream was closed; it was ignored",
+                Some(&Value::String(delta.to_owned())),
+            );
+            return Ok(String::new());
+        }
         if tool.prefilled {
             ctx.losses.dropped(
                 "/output",
@@ -3112,12 +3503,11 @@ impl ResponsesToAnthropic {
         output_index: u64,
         arguments: &str,
     ) -> Result<String, Error> {
-        if let Some(tool) = self.tools.get_mut(&output_index)
-            && !tool.dropped
-            && !tool.emitted_arguments
-            && !arguments.is_empty()
-        {
-            tool.arguments = arguments.to_owned();
+        if let Some(tool) = self.tools.get_mut(&output_index) {
+            tool.arguments_done = true;
+            if !tool.dropped && !tool.emitted_arguments && !arguments.is_empty() {
+                tool.arguments = arguments.to_owned();
+            }
         }
         Ok(String::new())
     }
@@ -3137,6 +3527,16 @@ impl ResponsesToAnthropic {
         if let Some(tool) = self.tools.get_mut(&output_index) {
             tool.emitted_block = true;
             tool.emitted_arguments = true;
+        }
+        if !self.emitted_tool_ids.insert(id.clone()) {
+            ctx.losses.dropped(
+                format!("/output/{output_index}/call_id"),
+                format!(
+                    "duplicate tool_use id `{id}`; Anthropic streams require unique tool_use ids, so this call was dropped"
+                ),
+                Some(&Value::String(id)),
+            );
+            return String::new();
         }
         let mut output = self.close_active(ctx);
         let index = self.next_block;
@@ -3405,8 +3805,11 @@ impl ResponsesToAnthropic {
                     ctx,
                 );
             }
+            let start = ctx.losses.as_slice().len();
             let value = json!({"error": Value::Object(error.clone())});
-            let error = super::super::error::decode(&value, ctx)?;
+            let mut error = super::super::error::decode(&value, ctx)?;
+            error.rebase_source_paths("/response");
+            rebase_error_losses(ctx, start, "/response");
             let rendered = crate::convert::anthropic_messages::error::encode(&error, ctx)?;
             self.stopped = true;
             return Ok(event_frame("error", &rendered.to_string()));
@@ -3462,6 +3865,20 @@ impl ResponsesToAnthropic {
                 "Responses stream ended without a final response; the stream was terminated",
                 None,
             );
+            for (output_index, tool) in &self.tools {
+                if tool.dropped || tool.emitted_block {
+                    continue;
+                }
+                ctx.losses.dropped(
+                    format!("/output/{output_index}"),
+                    "Responses stream ended before the tool call was complete; the tool call was dropped",
+                    Some(&json!({
+                        "id": tool.id,
+                        "name": tool.name,
+                        "arguments": tool.arguments
+                    })),
+                );
+            }
             self.stopped = true;
             return event_frame(
                 "error",

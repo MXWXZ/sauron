@@ -728,8 +728,32 @@ pub(crate) struct ErrorBody {
     pub code: Option<String>,
     pub param: Option<String>,
     pub request_id: Option<String>,
+    /// JSON pointer of the source field that supplied `kind` (or the target
+    /// field when the source carried none).
+    pub type_source_path: String,
+    /// JSON pointers of the source fields for the other error members.
+    pub code_source_path: String,
+    pub param_source_path: String,
+    pub misalignment_source_path: String,
     /// OpenAI error `misalignment` details (shared by Chat and Responses).
     pub misalignment: Option<Value>,
     /// Dialect the error envelope was decoded from.
     pub dialect: ErrorDialect,
+}
+
+impl ErrorBody {
+    /// Prefix the error member source paths, for an error nested below a
+    /// wrapper such as a failed Responses event.
+    pub(crate) fn rebase_source_paths(&mut self, base: &str) {
+        for path in [
+            &mut self.type_source_path,
+            &mut self.code_source_path,
+            &mut self.param_source_path,
+            &mut self.misalignment_source_path,
+        ] {
+            if path.starts_with('/') {
+                *path = format!("{base}{path}");
+            }
+        }
+    }
 }

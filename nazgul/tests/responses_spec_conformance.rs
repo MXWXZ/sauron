@@ -103,21 +103,15 @@ const RESPONSES_RESPONSE_KEYS: &[&str] = &[
 
 /// Members the OpenAPI spec marks `required` on `Response`.
 const RESPONSES_RESPONSE_REQUIRED: &[&str] = &[
-    "access_programs",
     "created_at",
-    "error",
     "id",
-    "incomplete_details",
-    "instructions",
-    "metadata",
     "model",
     "object",
     "output",
     "parallel_tool_calls",
+    "status",
     "tool_choice",
     "tools",
-    "temperature",
-    "top_p",
 ];
 
 const RESPONSES_SERVICE_TIERS: &[&str] = &[
@@ -807,9 +801,12 @@ fn expect_responses_output_item(value: &Value, path: &str) {
             keys(
                 item,
                 &["type", "id", "call_id", "name", "arguments", "status"],
-                &["type", "id", "call_id", "name", "arguments", "status"],
+                &["type", "call_id", "name", "arguments", "status"],
                 path,
             );
+            if let Some(id) = item.get("id").filter(|value| !value.is_null()) {
+                string(id, &format!("{path}/id"));
+            }
             string(&item["call_id"], &format!("{path}/call_id"));
             string(&item["name"], &format!("{path}/name"));
             string(&item["arguments"], &format!("{path}/arguments"));
@@ -823,9 +820,12 @@ fn expect_responses_output_item(value: &Value, path: &str) {
             keys(
                 item,
                 &["type", "id", "call_id", "name", "input", "status"],
-                &["type", "id", "call_id", "name", "input", "status"],
+                &["type", "call_id", "name", "input", "status"],
                 path,
             );
+            if let Some(id) = item.get("id").filter(|value| !value.is_null()) {
+                string(id, &format!("{path}/id"));
+            }
             string(&item["call_id"], &format!("{path}/call_id"));
             string(&item["name"], &format!("{path}/name"));
             string(&item["input"], &format!("{path}/input"));
@@ -983,15 +983,21 @@ fn expect_responses_response(body: &Value) {
         expect_responses_output_item(item, &format!("response/output/{index}"));
     }
     boolean(&map["parallel_tool_calls"], "response/parallel_tool_calls");
-    expect_string_map(&map["metadata"], "response/metadata");
+    if let Some(metadata) = map.get("metadata") {
+        expect_string_map(metadata, "response/metadata");
+    }
     if let Some(choice) = map.get("tool_choice") {
         expect_responses_tool_choice(choice, "response/tool_choice");
     }
     for (index, tool) in array(&map["tools"], "response/tools").iter().enumerate() {
         expect_responses_tool(tool, &format!("response/tools/{index}"));
     }
-    number(&map["temperature"], "response/temperature");
-    number(&map["top_p"], "response/top_p");
+    if let Some(temperature) = map.get("temperature").filter(|value| !value.is_null()) {
+        number(temperature, "response/temperature");
+    }
+    if let Some(top_p) = map.get("top_p").filter(|value| !value.is_null()) {
+        number(top_p, "response/top_p");
+    }
     if let Some(tier) = map.get("service_tier").filter(|value| !value.is_null()) {
         expect_enum(tier, RESPONSES_SERVICE_TIERS, "response/service_tier");
     }

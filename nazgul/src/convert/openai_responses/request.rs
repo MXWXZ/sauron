@@ -652,6 +652,25 @@ fn decode_input_item(
 ) -> Result<(), Error> {
     let map = as_object(value, path, ctx)?;
     let kind = get_string(map, "type", path, ctx)?.unwrap_or_else(|| "message".into());
+    if matches!(
+        kind.as_str(),
+        "message"
+            | "function_call"
+            | "custom_tool_call"
+            | "function_call_output"
+            | "custom_tool_call_output"
+            | "reasoning"
+    ) && let Some(id) = map.get("id").filter(|id| !id.is_null())
+    {
+        ctx.losses.dropped(
+            join_path(path, "id"),
+            format!(
+                "Responses input item id has no representation in {}",
+                ctx.to
+            ),
+            Some(id),
+        );
+    }
     match kind.as_str() {
         "message" => {
             let role = required_string(map, "role", path, ctx)?;
@@ -1813,26 +1832,47 @@ fn encode_limits(request: &Request, map: &mut Map<String, Value>, ctx: &mut Ctx<
 fn encode_tools(request: &Request, map: &mut Map<String, Value>, ctx: &mut Ctx<'_>) {
     let mut tool_kinds = HashMap::new();
     let mut encoded_tools = Vec::new();
+    let mut emitted_names = HashSet::new();
     for (index, tool) in request.tools.iter().enumerate() {
         let fallback = format!("/tools/{index}");
         if let Some((value, name)) = encode_tool(tool, &fallback, ctx) {
+            if !emitted_names.insert(name.clone()) {
+                ctx.losses.dropped(
+                    tool.source_path_or(&fallback),
+                    format!(
+                        "duplicate tool name `{name}`; OpenAI Responses requires unique tool names, so this definition was dropped"
+                    ),
+                    Some(&value),
+                );
+                continue;
+            }
             tool_kinds.insert(name, tool.kind.clone());
             encoded_tools.push(value);
         }
     }
     if let Some(web) = &request.web_search_tool {
-        let mut value = web.value.clone();
-        if let Some(map) = value.as_object_mut()
-            && map
-                .get("user_location")
-                .is_none_or(serde_json::Value::is_null)
-        {
-            // Responses defaults an omitted location to the United States, while
-            // the OpenAI Chat and Anthropic sources have no implicit location.
-            // The documented type-only form opts out of the US fallback.
-            map.insert("user_location".into(), json!({"type": "approximate"}));
+        if emitted_names.contains("web_search") {
+            ctx.losses.dropped(
+                &web.source_path,
+                "hosted web-search tool was dropped because a client tool named `web_search` is also present; OpenAI Responses tool names must be unique",
+                Some(&web.value),
+            );
+        } else {
+            emitted_names.insert("web_search".into());
+            let mut value = web.value.clone();
+            if let Some(map) = value.as_object_mut()
+                && map
+                    .get("user_location")
+                    .is_none_or(serde_json::Value::is_null)
+            {
+                // Responses defaults an omitted location to the United States,
+                // while the OpenAI Chat and Anthropic sources have no implicit
+                // location. The documented type-only form opts out of the US
+                // fallback.
+                map.insert("user_location".into(), json!({"type": "approximate"}));
+            }
+            encoded_tools.push(value);
         }
-        encoded_tools.push(value);
     }
     if !encoded_tools.is_empty() {
         map.insert("tools".into(), Value::Array(encoded_tools));
@@ -2215,6 +2255,7 @@ fn encode_assistant_message(
                     input,
                     ctx,
                 );
+                report_synthesized_input_item_id(ctx, input.len());
                 input.push(items::encode_reasoning(
                     thinking,
                     synthesized_item_id("rs", index, item_index),
@@ -2237,6 +2278,7 @@ fn encode_assistant_message(
                     "Anthropic redacted_thinking was represented as a Responses reasoning item; the block type cannot be distinguished from encrypted reasoning",
                     None,
                 );
+                report_synthesized_input_item_id(ctx, input.len());
                 input.push(items::redacted_reasoning(
                     &synthesized_item_id("rs", index, item_index),
                     &redacted.data,
@@ -2253,17 +2295,7 @@ fn encode_assistant_message(
                     input,
                     ctx,
                 );
-                let kind = if tool.custom_input.is_some() {
-                    "ctc"
-                } else {
-                    "fc"
-                };
-                input.push(items::encode_tool_call(
-                    tool,
-                    synthesized_item_id(kind, index, item_index),
-                    block_path,
-                    ctx,
-                ));
+                input.push(items::encode_tool_call(tool, None, block_path, ctx));
                 item_index += 1;
             }
             other => {
@@ -2291,7 +2323,7 @@ fn encode_assistant_message(
 fn flush_assistant_blocks(
     blocks: &mut Vec<Block>,
     path: &str,
-    message_index: usize,
+    _message_index: usize,
     item_index: &mut usize,
     input: &mut Vec<Value>,
     ctx: &mut Ctx<'_>,
@@ -2306,7 +2338,6 @@ fn flush_assistant_blocks(
     if has_refusal {
         input.push(json!({
             "type": "message",
-            "id": synthesized_item_id("msg", message_index, *item_index),
             "role": "assistant",
             "status": "completed",
             "content": encode_output_content_parts(blocks, &content_path, ctx)
@@ -2908,4 +2939,12 @@ fn encode_text_format(format: &OutputFormat, path: &str, ctx: &mut Ctx<'_>) -> V
 
 fn synthesized_item_id(kind: &str, message_index: usize, item_index: usize) -> String {
     format!("{kind}_{message_index}_{item_index}")
+}
+
+fn report_synthesized_input_item_id(ctx: &mut Ctx<'_>, item_index: usize) {
+    ctx.losses.synthesized(
+        format!("/input/{item_index}/id"),
+        "Responses input item id was synthesized",
+        None,
+    );
 }

@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 use crate::{
     ConversionOptions, Direction, Error, Format, Loss, StreamUsage,
     convert::{SseTranscoder, stop_to_openai, thinking_field},
-    ir::{ErrorBody, StopReason, Usage},
+    ir::{StopReason, Usage},
     loss::LossCollector,
     sse::{SseEvent, data_frame},
     util::{Ctx, as_object, get_object, get_string, get_u64, join_path, required_string},
@@ -149,6 +149,8 @@ pub(crate) struct AnthropicToOpenAi {
     last_text_block: Option<u64>,
     /// Whether any text or tool_use block has been emitted.
     seen_text_or_tool: bool,
+    /// Whether at least one tool_use block has been emitted.
+    seen_tool_use: bool,
     /// Number of thinking blocks emitted so far.
     thinking_blocks: u64,
     usage: Usage,
@@ -171,6 +173,7 @@ impl AnthropicToOpenAi {
             tool_blocks: BTreeMap::new(),
             last_text_block: None,
             seen_text_or_tool: false,
+            seen_tool_use: false,
             thinking_blocks: 0,
             usage: Usage::default(),
             stop: None,
@@ -186,47 +189,18 @@ impl AnthropicToOpenAi {
         value: &Value,
         ctx: &mut Ctx<'_>,
     ) -> Result<String, Error> {
-        // DeepSeek (and some gateways) can emit an unnamed frame whose payload
-        // already is an OpenAI error object, for example when waiting for
-        // generation to start times out. Complete frames are forwarded; a
-        // partial frame is normalized so the target remains a valid OpenAI
-        // error envelope.
-        if value.get("error").is_some_and(Value::is_object) && value.get("type").is_none() {
-            let error = value.get("error").and_then(Value::as_object);
-            let message = error
-                .and_then(|error| error.get("message"))
-                .and_then(Value::as_str)
-                .unwrap_or("provider stream error")
-                .to_owned();
-            let code = error
-                .and_then(|error| error.get("code"))
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            let param = error
-                .and_then(|error| error.get("param"))
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            let kind = error
-                .and_then(|error| error.get("type"))
-                .and_then(Value::as_str)
-                .unwrap_or("api_error")
-                .to_owned();
-            if error.and_then(|error| error.get("type")).is_none() {
-                ctx.losses.synthesized(
-                    "/error",
-                    "partial provider error frame lacked `type`; a standard OpenAI error envelope was synthesized",
-                    Some(value),
-                );
-            }
-            let error = ErrorBody {
-                kind,
-                message,
-                code,
-                param,
-                request_id: None,
-                misalignment: None,
-                dialect: crate::ir::ErrorDialect::OpenAi,
-            };
+        // Error frames from Anthropic-compatible providers are not uniform:
+        // complete envelopes, partial envelopes without `type`, and flat
+        // `{code, message}` bodies all occur. Use the same dialect fallback chain
+        // as buffered conversions so every shape reaches the OpenAI target.
+        if let Some((error, losses)) = crate::decode_error_any(
+            Direction::Output,
+            Format::AnthropicMessages,
+            Format::OpenAiChatCompletions,
+            value,
+            ctx.options,
+        )? {
+            ctx.losses.merge(losses);
             let rendered = crate::convert::openai_chat::error::encode(&error, ctx)?;
             self.stopped = true;
             return Ok(data_frame(&rendered.to_string()));
@@ -465,6 +439,7 @@ impl AnthropicToOpenAi {
         ctx: &mut Ctx<'_>,
     ) -> Result<String, Error> {
         self.seen_text_or_tool = true;
+        self.seen_tool_use = true;
         let id = required_string(block, "id", "/content_block", ctx)?;
         let name = required_string(block, "name", "/content_block", ctx)?;
         let name = crate::util::sanitize_openai_chat_function_name(
@@ -570,11 +545,15 @@ impl AnthropicToOpenAi {
                 }
             }
             "signature_delta" => {
-                ctx.losses.dropped(
-                    "/delta/signature",
-                    "OpenAI Chat Completions has no thinking signature field",
-                    None,
-                );
+                if let Some(signature) = get_string(delta, "signature", "/delta", ctx)?
+                    && !signature.is_empty()
+                {
+                    ctx.losses.dropped(
+                        "/delta/signature",
+                        "OpenAI Chat Completions has no thinking signature field",
+                        Some(&Value::String(signature)),
+                    );
+                }
                 String::new()
             }
             "input_json_delta" => {
@@ -728,12 +707,9 @@ impl AnthropicToOpenAi {
             ctx,
         );
         if let Some(details) = get_object(usage, "output_tokens_details", path, ctx)? {
-            self.usage.reasoning_tokens = get_u64(
-                details,
-                "thinking_tokens",
-                &join_path(path, "output_tokens_details"),
-                ctx,
-            )?;
+            let details_path = join_path(path, "output_tokens_details");
+            self.usage.reasoning_tokens = get_u64(details, "thinking_tokens", &details_path, ctx)?;
+            ctx.unknown_fields(details, &["thinking_tokens"], &details_path);
         }
         if let Some(tool_use) = get_object(usage, "server_tool_use", path, ctx)? {
             let tool_path = join_path(path, "server_tool_use");
@@ -741,6 +717,11 @@ impl AnthropicToOpenAi {
                 get_u64(tool_use, "web_search_requests", &tool_path, ctx)?;
             self.usage.web_fetch_requests =
                 get_u64(tool_use, "web_fetch_requests", &tool_path, ctx)?;
+            ctx.unknown_fields(
+                tool_use,
+                &["web_search_requests", "web_fetch_requests"],
+                &tool_path,
+            );
         }
         report_ignored_delta_usage_fields(usage, path, ctx);
         Ok(())
@@ -753,7 +734,15 @@ impl AnthropicToOpenAi {
         }
         let mut output = String::new();
         let finish_reason = match &self.stop {
-            Some(stop) => stop_to_openai(stop, "/delta/stop_reason", ctx).to_owned(),
+            Some(stop) => {
+                let stop = crate::convert::reconcile_stop_with_tools(
+                    stop,
+                    self.seen_tool_use,
+                    "/delta/stop_reason",
+                    ctx,
+                );
+                stop_to_openai(&stop, "/delta/stop_reason", ctx).to_owned()
+            }
             None => {
                 ctx.losses.synthesized(
                     "/stop_reason",
@@ -791,14 +780,13 @@ impl AnthropicToOpenAi {
             if self.usage.is_empty() {
                 ctx.losses.synthesized(
                     "/usage",
-                    "Anthropic stream contained no usage; OpenAI usage was omitted",
+                    "Anthropic stream contained no usage; a zero usage chunk was emitted because the client requested usage",
                     None,
                 );
-            } else {
-                let usage =
-                    crate::convert::openai_chat::response::encode_usage(&self.usage, "/usage", ctx);
-                output.push_str(&self.usage_chunk(usage));
             }
+            let usage =
+                crate::convert::openai_chat::response::encode_usage(&self.usage, "/usage", ctx);
+            output.push_str(&self.usage_chunk(usage));
         }
         output.push_str(&data_frame("[DONE]"));
         self.stopped = true;

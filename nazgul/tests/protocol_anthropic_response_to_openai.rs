@@ -184,11 +184,12 @@ fn stop_reason_matrix() {
         ("refusal", "content_filter"),
         ("model_context_window_exceeded", "length"),
     ] {
-        let (body, losses) = convert(&message(
-            json!([{"type": "text", "text": "t"}]),
-            stop,
-            json!({}),
-        ));
+        let content = if stop == "tool_use" {
+            json!([{"type": "tool_use", "id": "toolu_1", "name": "f", "input": {}}])
+        } else {
+            json!([{"type": "text", "text": "t"}])
+        };
+        let (body, losses) = convert(&message(content, stop, json!({})));
         assert_eq!(
             body["choices"][0]["finish_reason"], finish,
             "stop_reason {stop}"
@@ -339,12 +340,11 @@ fn missing_usage_is_synthesized() {
         "content": [{"type": "text", "text": "x"}],
         "stop_reason": "end_turn", "stop_sequence": null
     }));
-    // OpenAI `usage` is optional, so the honest representation is to omit it.
-    assert!(
-        body["usage"].is_null(),
-        "unexpected usage: {}",
-        body["usage"]
-    );
+    // A synthesized usage object is emitted so the loss describes the actual
+    // output rather than an omitted field.
+    assert_eq!(body["usage"]["prompt_tokens"], 0);
+    assert_eq!(body["usage"]["completion_tokens"], 0);
+    assert_eq!(body["usage"]["total_tokens"], 0);
     expect_loss_for(&losses, "usage", LossKind::Synthesized);
 }
 

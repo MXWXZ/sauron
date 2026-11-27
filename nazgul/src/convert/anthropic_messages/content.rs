@@ -292,6 +292,73 @@ pub(crate) fn decode_block(value: &Value, path: &str, ctx: &mut Ctx<'_>) -> Resu
                 source_path: path.to_owned(),
             })
         }
+        "search_result" => {
+            // The OpenAI protocols have no search-result block. Its text
+            // passages are user-visible context, so flatten them into a text
+            // block instead of dropping the whole block.
+            let _source = get_string(map, "source", path, ctx)?;
+            let _title = get_string(map, "title", path, ctx)?;
+            let mut cache_control = decode_cache_control(map, path, ctx)?;
+            ctx.unknown_fields(
+                map,
+                &[
+                    "type",
+                    "source",
+                    "title",
+                    "content",
+                    "cache_control",
+                    "citations",
+                ],
+                path,
+            );
+            let mut text = Vec::new();
+            if let Some(content) = map.get("content").filter(|content| !content.is_null())
+                && let Ok(blocks) = as_array(content, &join_path(path, "content"), ctx)
+            {
+                for (index, block) in blocks.iter().enumerate() {
+                    let block_path = join_path(&join_path(path, "content"), &index.to_string());
+                    match decode_text_block(block, &block_path, ctx) {
+                        Ok(Some(block)) => {
+                            if let Some(inner) = block.cache_control {
+                                if cache_control.is_none() {
+                                    cache_control = Some(inner);
+                                } else {
+                                    ctx.losses.dropped(
+                                        &block_path,
+                                        "multiple search_result cache breakpoints were collapsed onto the flattened text block",
+                                        None,
+                                    );
+                                }
+                            }
+                            text.push(block.text);
+                        }
+                        Ok(None) => {}
+                        Err(_) => ctx.losses.invalid(
+                            &block_path,
+                            "search_result text block is malformed; it was dropped",
+                            Some(block),
+                        ),
+                    }
+                }
+            }
+            ctx.losses.approximated(
+                path,
+                "Anthropic search_result was flattened to text; its source, title, and citation metadata have no target representation",
+                Some(value),
+            );
+            if text.len() > 1 {
+                ctx.losses.reordered(
+                    path,
+                    "multiple search_result text blocks were joined with newlines for the target protocol",
+                );
+            }
+            Block::Text(TextBlock {
+                text: text.join("\n"),
+                cache_control,
+                source_path: path.to_owned(),
+                ..TextBlock::default()
+            })
+        }
         other => Block::Opaque(OpaqueBlock {
             block_type: other.to_owned(),
             value: value.clone(),

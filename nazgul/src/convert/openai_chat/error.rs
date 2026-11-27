@@ -4,7 +4,7 @@ use crate::{
     Error,
     convert::error_type_to_openai,
     ir::ErrorBody,
-    util::{Ctx, as_object, get_string, required_string},
+    util::{Ctx, as_object, get_string, get_string_lossy, required_string},
 };
 
 pub(crate) fn is_error(value: &Value) -> bool {
@@ -39,7 +39,7 @@ pub(crate) fn decode_error_body(
 ) -> Result<ErrorBody, Error> {
     let message = required_string(error, "message", "/error", ctx)?;
     let param = get_string(error, "param", "/error", ctx)?;
-    let code = get_string(error, "code", "/error", ctx)?;
+    let code = get_string_lossy(error, "code", "/error", ctx)?;
     let misalignment = error
         .get("misalignment")
         .filter(|value| !value.is_null())
@@ -55,6 +55,10 @@ pub(crate) fn decode_error_body(
         code,
         param,
         request_id: None,
+        type_source_path: "/error/type".into(),
+        code_source_path: "/error/code".into(),
+        param_source_path: "/error/param".into(),
+        misalignment_source_path: "/error/misalignment".into(),
         misalignment,
         dialect: crate::ir::ErrorDialect::OpenAi,
     })
@@ -79,7 +83,12 @@ pub(crate) fn encode_error_body(
         ctx.losses.dropped("/request_id", description, None);
     }
     let kind = if error.dialect == crate::ir::ErrorDialect::Anthropic {
-        error_type_to_openai(&error.kind, "/error/type", ctx)
+        let path = if error.type_source_path.is_empty() {
+            "/error/type"
+        } else {
+            &error.type_source_path
+        };
+        error_type_to_openai(&error.kind, path, ctx)
     } else {
         // Chat Completions and Responses share the OpenAI error type space;
         // preserving the type avoids gratuitous approximation.

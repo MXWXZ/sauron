@@ -1314,9 +1314,22 @@ fn o2a_response_finish_reason_mapping() {
         ("function_call", "tool_use", 1),
     ];
     for (reason, expected, minimum_losses) in cases {
+        let message = if matches!(reason, "tool_calls" | "function_call") {
+            json!({
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [{
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {"name": "f", "arguments": "{}"}
+                }]
+            })
+        } else {
+            json!({"role": "assistant", "content": "a"})
+        };
         let payload = json!({
             "id":"c","object":"chat.completion","created":1,"model":"m",
-            "choices":[{"index":0,"message":{"role":"assistant","content":"a"},"finish_reason":reason,"logprobs":null}],
+            "choices":[{"index":0,"message":message,"finish_reason":reason,"logprobs":null}],
             "usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}
         });
         let (target, losses) = response(OAI, ANT, &payload);
@@ -1428,9 +1441,14 @@ fn a2o_response_stop_reasons() {
         ("model_context_window_exceeded", "length", 1),
     ];
     for (reason, expected, minimum_losses) in cases {
+        let content = if reason == "tool_use" {
+            json!([{"type": "tool_use", "id": "toolu_1", "name": "f", "input": {}}])
+        } else {
+            json!([{"type": "text", "text": "t"}])
+        };
         let payload = json!({
             "id":"msg","type":"message","role":"assistant","model":"m",
-            "content":[{"type":"text","text":"t"}],
+            "content":content,
             "stop_reason":reason,
             "stop_sequence":null,
             "usage":{"input_tokens":1,"output_tokens":1}

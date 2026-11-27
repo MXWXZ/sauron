@@ -100,6 +100,15 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<Response, Error
     let choice = as_object(selected_choice, &choice_path, ctx)?;
     let logprobs_path = join_path(&choice_path, "logprobs");
     let logprobs = choice.get("logprobs").filter(|value| !value.is_null());
+    if let Some(value) = logprobs
+        && !value.is_object()
+    {
+        ctx.losses.invalid(
+            &logprobs_path,
+            "logprobs must be an object; it was dropped",
+            Some(value),
+        );
+    }
     let mut content_logprobs = match logprobs
         .and_then(|value| value.as_object())
         .and_then(|value| value.get("content"))
@@ -506,15 +515,36 @@ pub(crate) fn encode(response: &Response, ctx: &mut Ctx<'_>) -> Result<Value, Er
             ctx.options.timestamp_now()
         }
     };
+    let message = encode_message(response, ctx);
+    let has_tool_use = message
+        .get("tool_calls")
+        .and_then(Value::as_array)
+        .is_some_and(|calls| !calls.is_empty());
     let finish_reason = match &response.stop {
-        Some(stop) => Value::String(stop_to_openai(stop, &response.source_stop_path, ctx).into()),
-        None => {
-            ctx.losses.synthesized(
+        Some(stop) => {
+            let stop = crate::convert::reconcile_stop_with_tools(
+                stop,
+                has_tool_use,
                 &response.source_stop_path,
-                "Anthropic response has no stop reason; `stop` was synthesized",
-                None,
+                ctx,
             );
-            Value::String("stop".into())
+            Value::String(stop_to_openai(&stop, &response.source_stop_path, ctx).into())
+        }
+        None => {
+            let (stop, description) = if has_tool_use {
+                (
+                    StopReason::ToolUse,
+                    "Anthropic response has no stop reason; `tool_calls` was synthesized from the tool content",
+                )
+            } else {
+                (
+                    StopReason::EndTurn,
+                    "Anthropic response has no stop reason; `stop` was synthesized",
+                )
+            };
+            ctx.losses
+                .synthesized(&response.source_stop_path, description, None);
+            Value::String(stop_to_openai(&stop, &response.source_stop_path, ctx).into())
         }
     };
     if response.stop_sequence.is_some() {
@@ -532,7 +562,6 @@ pub(crate) fn encode(response: &Response, ctx: &mut Ctx<'_>) -> Result<Value, Er
         );
     }
 
-    let message = encode_message(response, ctx);
     let mut logprobs = Vec::new();
     for block in &response.content {
         if let Block::Text(text) = block {

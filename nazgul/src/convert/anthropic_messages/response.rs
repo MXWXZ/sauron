@@ -6,8 +6,8 @@ use crate::{
     Error,
     convert::{service_tier_to_anthropic_response, stop_to_anthropic},
     ir::{
-        CacheDiagnostics, CacheDiagnosticsKind, CacheMissReason, Response, ServiceTier, StopReason,
-        Usage,
+        Block, CacheDiagnostics, CacheDiagnosticsKind, CacheMissReason, Response, ServiceTier,
+        StopReason, Usage,
     },
     util::{
         Ctx, as_object, get_object, get_string, get_u64, join_path, required_string, type_name,
@@ -82,15 +82,15 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<Response, Error
     let stop_sequence = get_string(map, "stop_sequence", "", ctx)?;
     let stop = get_string(map, "stop_reason", "", ctx)?
         .map(|reason| parse_stop_reason(&reason, "/stop_reason", ctx));
-    let usage = match get_object(map, "usage", "", ctx)? {
-        Some(usage) => decode_usage(usage, "/usage", ctx)?,
+    let (usage, usage_synthesized) = match get_object(map, "usage", "", ctx)? {
+        Some(usage) => (decode_usage(usage, "/usage", ctx)?, false),
         None => {
             ctx.losses.synthesized(
                 "/usage",
                 "Anthropic response is missing usage; zero usage was emitted",
                 None,
             );
-            Usage::default()
+            (Usage::default(), true)
         }
     };
     let service_tier = usage.service_tier;
@@ -115,7 +115,7 @@ pub(crate) fn decode(value: &Value, ctx: &mut Ctx<'_>) -> Result<Response, Error
         stop,
         stop_sequence,
         usage,
-        usage_synthesized: false,
+        usage_synthesized,
         service_tier,
         system_fingerprint: None,
         metadata: BTreeMap::new(),
@@ -388,8 +388,22 @@ pub(crate) fn encode(response: &Response, ctx: &mut Ctx<'_>) -> Result<Value, Er
     }
     let content_path = join_path(&response.source_message_path, "content");
     let mut content = Vec::new();
+    let mut seen_tool_ids = std::collections::HashSet::new();
     for (index, block) in response.content.iter().enumerate() {
         let fallback = join_path(&content_path, &index.to_string());
+        if let Block::ToolUse(tool) = block
+            && !seen_tool_ids.insert(tool.id.clone())
+        {
+            ctx.losses.dropped(
+                block.source_path_or(&fallback),
+                format!(
+                    "duplicate tool_use id `{}`; Anthropic responses require unique tool_use ids, so this block was dropped",
+                    tool.id
+                ),
+                Some(&Value::String(tool.id.clone())),
+            );
+            continue;
+        }
         if let Some(value) = encode_block(block, &fallback, BlockContext::ResponseAssistant, ctx) {
             content.push(value);
         }
@@ -403,15 +417,34 @@ pub(crate) fn encode(response: &Response, ctx: &mut Ctx<'_>) -> Result<Value, Er
         content.push(json!({"type": "text", "text": ""}));
     }
 
+    let has_tool_use = content
+        .iter()
+        .any(|block| block.get("type").and_then(Value::as_str) == Some("tool_use"));
     let stop_reason = match &response.stop {
-        Some(stop) => stop_to_anthropic(stop, &response.source_stop_path, ctx),
-        None => {
-            ctx.losses.synthesized(
+        Some(stop) => {
+            let stop = crate::convert::reconcile_stop_with_tools(
+                stop,
+                has_tool_use,
                 &response.source_stop_path,
-                "OpenAI response has no finish reason; `end_turn` was synthesized",
-                None,
+                ctx,
             );
-            "end_turn".into()
+            stop_to_anthropic(&stop, &response.source_stop_path, ctx)
+        }
+        None => {
+            let (stop, description) = if has_tool_use {
+                (
+                    StopReason::ToolUse,
+                    "OpenAI response has no finish reason; `tool_use` was synthesized from the tool content",
+                )
+            } else {
+                (
+                    StopReason::EndTurn,
+                    "OpenAI response has no finish reason; `end_turn` was synthesized",
+                )
+            };
+            ctx.losses
+                .synthesized(&response.source_stop_path, description, None);
+            stop_to_anthropic(&stop, &response.source_stop_path, ctx)
         }
     };
     if response

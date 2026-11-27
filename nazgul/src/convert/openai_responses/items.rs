@@ -106,7 +106,7 @@ pub(crate) fn encode_reasoning(
 /// target cannot represent.
 pub(crate) fn encode_tool_call(
     tool: &ToolUseBlock,
-    id: String,
+    id: Option<String>,
     path: &str,
     ctx: &mut Ctx<'_>,
 ) -> Value {
@@ -148,11 +148,12 @@ pub(crate) fn encode_tool_call(
         ),
         ctx,
     );
+    let item_id = id.clone().unwrap_or_default();
     let mut item = if let Some(raw_input) = &tool.custom_input {
         // Responses custom tool names are not constrained by the function
         // name pattern or length limit.
         let name = tool.name.clone();
-        custom_tool_call(&id, &call_id, &name, raw_input, "completed")
+        custom_tool_call(&item_id, &call_id, &name, raw_input, "completed")
     } else {
         let arguments = tool.arguments_string();
         let name = crate::util::sanitize_openai_responses_function_name(
@@ -160,8 +161,13 @@ pub(crate) fn encode_tool_call(
             &crate::util::tool_name_source_path(ctx.from, path, false),
             ctx,
         );
-        function_call(&id, &call_id, &name, &arguments, "completed")
+        function_call(&item_id, &call_id, &name, &arguments, "completed")
     };
+    if id.is_none()
+        && let Some(map) = item.as_object_mut()
+    {
+        map.remove("id");
+    }
     if let Some(caller) = caller
         && let Some(map) = item.as_object_mut()
     {

@@ -160,7 +160,8 @@ fn responses_text_stream_to_openai() {
     assert_eq!(usage["completion_tokens"], 5);
     assert_eq!(usage["prompt_tokens_details"]["cached_tokens"], 2);
     assert_eq!(usage["completion_tokens_details"]["reasoning_tokens"], 1);
-    assert!(losses.is_empty(), "{}", describe_losses(&losses));
+    // Responses message item ids have no Chat representation.
+    assert!(has_loss(&losses, "/output/0/id", LossKind::Dropped));
 }
 
 #[test]
@@ -257,7 +258,21 @@ fn openai_text_stream_to_responses() {
         2
     );
     assert_eq!(completed["usage"]["output_tokens"], 5);
-    assert!(losses.is_empty(), "{}", describe_losses(&losses));
+    // The Responses usage object requires a cache-write counter that the Chat
+    // source stream did not report; items and response metadata are synthesized.
+    for path in [
+        "/usage/input_tokens_details/cache_write_tokens",
+        "/output/0/id",
+        "/parallel_tool_calls",
+        "/tool_choice",
+        "/tools",
+    ] {
+        assert!(
+            has_loss(&losses, path, LossKind::Synthesized),
+            "missing synthesized loss at {path}: {}",
+            describe_losses(&losses)
+        );
+    }
 }
 
 #[test]

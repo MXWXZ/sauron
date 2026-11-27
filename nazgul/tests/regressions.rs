@@ -466,15 +466,17 @@ fn empty_refusal_is_not_emitted_as_an_empty_anthropic_text_block() {
             ]
         }),
     );
-    let blocks = body["messages"][1]["content"].as_array().expect("content");
-    assert!(
-        !blocks
-            .iter()
-            .any(|block| block["type"] == "text" && block["text"] == ""),
-        "{body}"
-    );
+    // The empty refusal is invalid and the trailing assistant turn has no
+    // representable content, so the whole message is dropped.
+    assert_eq!(body["messages"].as_array().expect("messages").len(), 1);
     assert!(
         losses.iter().any(|loss| loss.kind == LossKind::Invalid),
+        "{losses:#?}"
+    );
+    assert!(
+        losses
+            .iter()
+            .any(|loss| loss.kind == LossKind::Dropped && loss.path == "/messages/1"),
         "{losses:#?}"
     );
 }
@@ -2123,11 +2125,7 @@ fn terminal_reasoning_snapshot_does_not_duplicate_the_thinking_block() {
     assert_eq!(starts.len(), 1, "{output}");
     assert!(output.contains("\"signature\":\"sig\""), "{output}");
     expect_losses(&losses, &[("/response/created_at", LossKind::Dropped)]);
-    assert!(
-        !losses.iter().any(|loss| loss.path.contains("/output")),
-        "{}",
-        describe_losses(&losses)
-    );
+    assert!(has_loss(&losses, "/output/0/id", LossKind::Dropped));
 }
 
 #[test]
@@ -4793,7 +4791,7 @@ fn anthropic_fast_speed_maps_to_openai_priority_responses() {
         describe_losses(&losses)
     );
     assert!(
-        !losses.iter().any(|loss| loss.path == "/usage/speed"),
+        has_loss(&losses, "/usage/speed", LossKind::Approximated),
         "{}",
         describe_losses(&losses)
     );

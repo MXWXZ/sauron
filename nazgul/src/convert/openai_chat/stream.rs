@@ -47,6 +47,10 @@ pub(crate) struct OpenAiToAnthropic {
     active: Option<ActiveBlock>,
     tool_calls: BTreeMap<u64, ToolCallBuffer>,
     tools_seen: bool,
+    /// Whether at least one `tool_use` content block was emitted.
+    emitted_tool_use: bool,
+    /// Tool ids already emitted in the target stream.
+    emitted_tool_ids: std::collections::HashSet<String>,
     stop: Option<StopReason>,
     usage: Usage,
     service_tier: Option<ServiceTier>,
@@ -67,6 +71,8 @@ impl OpenAiToAnthropic {
             active: None,
             tool_calls: BTreeMap::new(),
             tools_seen: false,
+            emitted_tool_use: false,
+            emitted_tool_ids: std::collections::HashSet::new(),
             stop: None,
             usage: Usage::default(),
             service_tier: None,
@@ -80,8 +86,14 @@ impl OpenAiToAnthropic {
     }
 
     fn process_value(&mut self, value: &Value, ctx: &mut Ctx<'_>) -> Result<String, Error> {
-        if super::error::is_error(value) {
-            let error = super::error::decode(value, ctx)?;
+        if let Some((error, losses)) = crate::decode_error_any(
+            Direction::Output,
+            Format::OpenAiChatCompletions,
+            Format::AnthropicMessages,
+            value,
+            ctx.options,
+        )? {
+            ctx.losses.merge(losses);
             let rendered = crate::convert::anthropic_messages::error::encode(&error, ctx)?;
             self.stopped = true;
             return Ok(event_frame("error", &rendered.to_string()));
@@ -568,14 +580,15 @@ impl OpenAiToAnthropic {
                 );
                 continue;
             };
+            let id_path = if legacy {
+                "/choices/0/delta/function_call/id".to_owned()
+            } else {
+                format!("/choices/0/delta/tool_calls/{id_position}/id")
+            };
             let id = match crate::util::sanitized_anthropic_tool_id(&id) {
                 Some(sanitized) => {
                     ctx.losses.invalid(
-                        if legacy {
-                            "/choices/0/delta/function_call/id".to_owned()
-                        } else {
-                            format!("/choices/0/delta/tool_calls/{id_position}/id")
-                        },
+                        &id_path,
                         "tool id does not match the Anthropic `^[a-zA-Z0-9_-]+$` pattern; a deterministic sanitized id was synthesized",
                         Some(&Value::String(id.clone())),
                     );
@@ -583,6 +596,16 @@ impl OpenAiToAnthropic {
                 }
                 None => id,
             };
+            if !self.emitted_tool_ids.insert(id.clone()) {
+                ctx.losses.dropped(
+                    &id_path,
+                    format!(
+                        "duplicate tool_use id `{id}`; Anthropic streams require unique tool_use ids, so this call was dropped"
+                    ),
+                    Some(&Value::String(id.clone())),
+                );
+                continue;
+            }
             let name_path = if legacy {
                 "/choices/0/delta/function_call/name".to_owned()
             } else {
@@ -616,6 +639,7 @@ impl OpenAiToAnthropic {
             };
             let block_index = self.block_index;
             self.block_index += 1;
+            self.emitted_tool_use = true;
             output.push_str(&event_frame(
                 "content_block_start",
                 &json!({
@@ -844,7 +868,16 @@ impl OpenAiToAnthropic {
             &json!({
                 "type": "message_delta",
                 "delta": {
-                    "stop_reason": stop_to_anthropic(&stop, "/choices/0/finish_reason", ctx),
+                    "stop_reason": stop_to_anthropic(
+                        &crate::convert::reconcile_stop_with_tools(
+                            &stop,
+                            self.emitted_tool_use,
+                            "/choices/0/finish_reason",
+                            ctx,
+                        ),
+                        "/choices/0/finish_reason",
+                        ctx,
+                    ),
                     "stop_sequence": Value::Null
                 },
                 "usage": self.anthropic_delta_usage(ctx)

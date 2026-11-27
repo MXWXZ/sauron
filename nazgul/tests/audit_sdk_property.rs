@@ -2262,9 +2262,22 @@ fn stop_reason_mappings() {
         ("content_filter", "refusal", true),
         ("function_call", "tool_use", true),
     ] {
+        let message = if matches!(finish, "tool_calls" | "function_call") {
+            json!({
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [{
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {"name": "f", "arguments": "{}"}
+                }]
+            })
+        } else {
+            json!({"role": "assistant", "content": "x"})
+        };
         let source = json!({
             "id": "c", "object": "chat.completion", "created": 1, "model": "m",
-            "choices": [{"index": 0, "message": {"role": "assistant", "content": "x"}, "finish_reason": finish}]
+            "choices": [{"index": 0, "message": message, "finish_reason": finish}]
         });
         let output = conv_json(OUT, O, A, &source);
         assert_eq!(
@@ -2293,9 +2306,14 @@ fn stop_reason_mappings() {
         ("refusal", "content_filter", true),
         ("model_context_window_exceeded", "length", true),
     ] {
+        let content = if reason == "tool_use" {
+            json!([{"type": "tool_use", "id": "toolu_1", "name": "f", "input": {}}])
+        } else {
+            json!([{"type": "text", "text": "x"}])
+        };
         let source = json!({
             "id": "m", "type": "message", "role": "assistant", "model": "m",
-            "content": [{"type": "text", "text": "x"}], "stop_reason": reason, "stop_sequence": null,
+            "content": content, "stop_reason": reason, "stop_sequence": null,
             "usage": {"input_tokens": 1, "output_tokens": 1}
         });
         let output = conv_json(OUT, A, O, &source);
@@ -2510,21 +2528,20 @@ fn empty_content_is_normalized() {
     let output = conv_json(IN, A, O, &source);
     assert_eq!(parse_out(&output)["messages"][0]["content"], "");
 
-    // Assistant message with no content or calls: keep the Anthropic request valid.
+    // Assistant message with no content or calls cannot form an Anthropic
+    // prefill; the empty trailing turn is dropped.
     let source = json!({"model": "m", "max_tokens": 1, "messages": [
         {"role": "user", "content": "q"}, {"role": "assistant", "content": null}
     ]});
     let output = conv_json(IN, O, A, &source);
-    assert_eq!(
-        parse_out(&output)["messages"][1]["content"],
-        json!([{"type": "text", "text": " "}])
-    );
+    let target = parse_out(&output);
+    assert_eq!(target["messages"].as_array().expect("messages").len(), 1);
     assert!(
         output
             .losses
             .iter()
-            .any(|loss| loss.kind == LossKind::Synthesized && loss.path == "/messages/1"),
-        "empty assistant message must be reported: {:#?}",
+            .any(|loss| loss.kind == LossKind::Dropped && loss.path == "/messages/1"),
+        "empty trailing assistant message must be reported: {:#?}",
         output.losses
     );
 

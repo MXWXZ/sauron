@@ -402,6 +402,7 @@ fn parse_json(
     direction: Direction,
     body: &str,
 ) -> Result<serde_json::Value, Error> {
+    let body = body.strip_prefix('\u{feff}').unwrap_or(body);
     serde_json::from_str(body).map_err(|source| Error::Json {
         direction,
         format,
@@ -418,6 +419,26 @@ fn convert_error_payload(
     value: &serde_json::Value,
     options: &ConversionOptions,
 ) -> Result<Option<(serde_json::Value, Vec<Loss>)>, Error> {
+    let Some((error, losses)) = decode_error_any(direction, from, to, value, options)? else {
+        return Ok(None);
+    };
+    let mut ctx = Ctx::new(direction, from, to, options);
+    ctx.losses.merge(losses);
+    let output = convert::encode_error(to, &error, &mut ctx)?;
+    Ok(Some((output, ctx.losses.take())))
+}
+
+/// Decode an error body from any supported dialect, including the flat
+/// provider error and Responses stream event shapes. This is shared by the
+/// buffered facade and the SSE transcoders so both apply the same fallback
+/// chain and report the same source losses.
+pub(crate) fn decode_error_any(
+    direction: Direction,
+    from: Format,
+    to: Format,
+    value: &serde_json::Value,
+    options: &ConversionOptions,
+) -> Result<Option<(ir::ErrorBody, Vec<Loss>)>, Error> {
     let dialects = [from, to, Format::AnthropicMessages, Format::OpenAiResponses];
     let mut first_error = None;
     for (index, dialect) in dialects.iter().enumerate() {
@@ -427,7 +448,6 @@ fn convert_error_payload(
         let mut ctx = Ctx::new(direction, from, to, options);
         match convert::decode_error(*dialect, value, &mut ctx) {
             Ok(error) => {
-                let output = convert::encode_error(to, &error, &mut ctx)?;
                 let mut losses = ctx.losses.take();
                 if *dialect == Format::OpenAiResponses && responses_error_type_is_implicit(value) {
                     // The type came from `code`; point type-mapping losses at
@@ -438,7 +458,7 @@ fn convert_error_payload(
                         }
                     }
                 }
-                return Ok(Some((output, losses)));
+                return Ok(Some((error, losses)));
             }
             Err(error) => {
                 if first_error.is_none() {
@@ -447,31 +467,32 @@ fn convert_error_payload(
             }
         }
     }
-    if first_error.is_none()
-        && let Some(error) = flat_provider_error(value)
-    {
+    if first_error.is_none() {
         let mut ctx = Ctx::new(direction, from, to, options);
-        if let Some(map) = value.as_object() {
-            for (key, value) in map {
-                if !matches!(key.as_str(), "code" | "message" | "request_id") {
-                    ctx.losses.dropped(
-                        format!("/{key}"),
-                        format!("flat provider error field `{key}` has no target representation"),
-                        Some(value),
-                    );
+        if let Some(error) = flat_provider_error(value, &mut ctx) {
+            if let Some(map) = value.as_object() {
+                for (key, value) in map {
+                    if !matches!(key.as_str(), "code" | "message" | "request_id") {
+                        ctx.losses.dropped(
+                            format!("/{key}"),
+                            format!(
+                                "flat provider error field `{key}` has no target representation"
+                            ),
+                            Some(value),
+                        );
+                    }
                 }
             }
-        }
-        let output = convert::encode_error(to, &error, &mut ctx)?;
-        let mut losses = ctx.losses.take();
-        for loss in &mut losses {
-            if loss.path == "/error/type" || loss.path == "/error/code" {
-                loss.path = "/code".into();
-            } else if let Some(rest) = loss.path.strip_prefix("/error/") {
-                loss.path = format!("/{rest}");
+            let mut losses = ctx.losses.take();
+            for loss in &mut losses {
+                if loss.path == "/error/type" || loss.path == "/error/code" {
+                    loss.path = "/code".into();
+                } else if let Some(rest) = loss.path.strip_prefix("/error/") {
+                    loss.path = format!("/{rest}");
+                }
             }
+            return Ok(Some((error, losses)));
         }
-        return Ok(Some((output, losses)));
     }
     match first_error {
         Some(error) => Err(error),
@@ -484,9 +505,7 @@ fn responses_error_type_is_implicit(value: &serde_json::Value) -> bool {
     let Some(error) = value.get("error").and_then(serde_json::Value::as_object) else {
         return false;
     };
-    !error
-        .get("type")
-        .is_some_and(|value| !value.is_null() && value.as_str() != Some(""))
+    error.get("type").is_none_or(serde_json::Value::is_null)
         && error
             .get("code")
             .and_then(serde_json::Value::as_str)
@@ -496,7 +515,7 @@ fn responses_error_type_is_implicit(value: &serde_json::Value) -> bool {
 /// Some OpenAI-compatible providers return a flat `{code, message}` error
 /// object even on their Anthropic endpoint; accept it only when no documented
 /// envelope is present.
-fn flat_provider_error(value: &serde_json::Value) -> Option<ir::ErrorBody> {
+fn flat_provider_error(value: &serde_json::Value, ctx: &mut Ctx<'_>) -> Option<ir::ErrorBody> {
     let map = value.as_object()?;
     if map.contains_key("error")
         || map.contains_key("object")
@@ -511,23 +530,64 @@ fn flat_provider_error(value: &serde_json::Value) -> Option<ir::ErrorBody> {
     if message.is_empty() {
         return None;
     }
-    let code = map
-        .get("code")
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_owned);
-    let request_id = map
-        .get("request_id")
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_owned);
+    let code = match util::get_string_lossy(map, "code", "", ctx) {
+        Ok(code) => code,
+        Err(_) => {
+            ctx.losses.invalid(
+                "/code",
+                "flat provider error `code` is not a scalar; it was dropped",
+                map.get("code"),
+            );
+            None
+        }
+    };
+    let request_id = match util::get_string_lossy(map, "request_id", "", ctx) {
+        Ok(request_id) => request_id,
+        Err(_) => {
+            ctx.losses.invalid(
+                "/request_id",
+                "flat provider error `request_id` is not a scalar; it was dropped",
+                map.get("request_id"),
+            );
+            None
+        }
+    };
     if code.is_none() && request_id.is_none() {
         return None;
     }
+    let kind = match code.clone().filter(|code| !code.is_empty()) {
+        Some(code) => {
+            ctx.losses.approximated(
+                "/code",
+                "flat provider error has no `type`; its `code` was used as the error type",
+                Some(&serde_json::Value::String(code.clone())),
+            );
+            code
+        }
+        None => {
+            ctx.losses.synthesized(
+                "/type",
+                "flat provider error has neither `type` nor a usable `code`; `api_error` was synthesized",
+                None,
+            );
+            "api_error".into()
+        }
+    };
+    let type_source_path = if code.as_deref().is_some_and(|code| !code.is_empty()) {
+        "/code"
+    } else {
+        "/type"
+    };
     Some(ir::ErrorBody {
-        kind: code.clone().unwrap_or_else(|| "api_error".into()),
+        kind,
         message,
         code,
         param: None,
         request_id,
+        type_source_path: type_source_path.into(),
+        code_source_path: "/code".into(),
+        param_source_path: "/param".into(),
+        misalignment_source_path: "/misalignment".into(),
         misalignment: None,
         dialect: ir::ErrorDialect::OpenAi,
     })
@@ -557,6 +617,6 @@ fn finish_json(
 }
 
 fn looks_like_json(body: &str) -> bool {
-    let trimmed = body.trim_start();
+    let trimmed = body.strip_prefix('\u{feff}').unwrap_or(body).trim_start();
     trimmed.starts_with('{') || trimmed.starts_with('[')
 }

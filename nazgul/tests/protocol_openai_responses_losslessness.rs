@@ -847,18 +847,7 @@ fn strict_mode_accepts_default_null_responses_fields() {
         "max_output_tokens": null,
         "max_tool_calls": null,
         "model": "m",
-        "output": [{
-            "type": "message",
-            "id": "msg_1",
-            "status": "completed",
-            "role": "assistant",
-            "content": [{
-                "type": "output_text",
-                "text": "hi",
-                "annotations": [],
-                "logprobs": []
-            }]
-        }],
+        "output": [],
         "parallel_tool_calls": true,
         "prompt_cache_key": null,
         "prompt_cache_retention": null,

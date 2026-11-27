@@ -585,11 +585,8 @@ pub fn validate_responses_response(value: &Value) {
             "model",
             "output",
             "parallel_tool_calls",
-            "metadata",
             "tool_choice",
             "tools",
-            "temperature",
-            "top_p",
         ],
         "response",
     );
@@ -632,7 +629,9 @@ pub fn validate_responses_response(value: &Value) {
     }
     string(&map["model"], "response/model");
     boolean(&map["parallel_tool_calls"], "response/parallel_tool_calls");
-    object(&map["metadata"], "response/metadata");
+    if let Some(metadata) = map.get("metadata").filter(|value| !value.is_null()) {
+        object(metadata, "response/metadata");
+    }
     if let Some(tier) = map.get("service_tier").filter(|value| !value.is_null()) {
         one_of(
             tier,

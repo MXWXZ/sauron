@@ -168,11 +168,20 @@ fn finish_reason_matrix() {
         ("content_filter", "refusal", true),
         ("function_call", "tool_use", true),
     ] {
-        let (body, losses) = convert(&completion(
-            json!({"role": "assistant", "content": "x"}),
-            finish,
-            json!({}),
-        ));
+        let message = if matches!(finish, "tool_calls" | "function_call") {
+            json!({
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [{
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {"name": "f", "arguments": "{}"}
+                }]
+            })
+        } else {
+            json!({"role": "assistant", "content": "x"})
+        };
+        let (body, losses) = convert(&completion(message, finish, json!({})));
         assert_eq!(body["stop_reason"], stop, "finish_reason {finish}");
         assert_eq!(
             losses.iter().any(
