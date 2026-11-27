@@ -181,28 +181,40 @@ impl MessageUsage {
         );
     }
 
-    /// Apply an OpenAI Chat Completions `usage` object.
+    /// Apply an OpenAI Chat Completions `usage` object. OpenAI prompt tokens
+    /// include cache hits; the cached part is stored separately so that the
+    /// generated `total_tokens` column (input + output + cached) matches the
+    /// provider's total.
     fn apply_openai_usage(&mut self, usage: &Value) {
-        update_token(&mut self.input_tokens, usage.get("prompt_tokens"));
-        update_token(&mut self.output_tokens, usage.get("completion_tokens"));
-        update_token(
-            &mut self.cached_tokens,
+        let cached = token_value(
             usage
                 .get("prompt_tokens_details")
                 .and_then(|details| details.get("cached_tokens")),
         );
+        if let Some(prompt) = token_value(usage.get("prompt_tokens")) {
+            self.input_tokens = Some(prompt.saturating_sub(cached.unwrap_or(0)));
+        }
+        update_token(&mut self.output_tokens, usage.get("completion_tokens"));
+        if cached.is_some() {
+            self.cached_tokens = cached;
+        }
     }
 
-    /// Apply an OpenAI Responses `usage` object.
+    /// Apply an OpenAI Responses `usage` object, splitting cached input out of
+    /// `input_tokens` like [`Self::apply_openai_usage`].
     fn apply_openai_responses_usage(&mut self, usage: &Value) {
-        update_token(&mut self.input_tokens, usage.get("input_tokens"));
-        update_token(&mut self.output_tokens, usage.get("output_tokens"));
-        update_token(
-            &mut self.cached_tokens,
+        let cached = token_value(
             usage
                 .get("input_tokens_details")
                 .and_then(|details| details.get("cached_tokens")),
         );
+        if let Some(input) = token_value(usage.get("input_tokens")) {
+            self.input_tokens = Some(input.saturating_sub(cached.unwrap_or(0)));
+        }
+        update_token(&mut self.output_tokens, usage.get("output_tokens"));
+        if cached.is_some() {
+            self.cached_tokens = cached;
+        }
     }
 
     /// Apply the usage and status of an OpenAI Responses response object.
@@ -287,13 +299,11 @@ impl MessageUsage {
     /// Returns `None` when the response carried no usage information.
     pub(super) fn cost(
         &self,
-        provider: Provider,
         pricing: &Pricing,
         model: &str,
         at: DateTime<Utc>,
     ) -> Option<Decimal> {
         billing::cost(
-            provider,
             pricing,
             model,
             at,
@@ -868,12 +878,7 @@ impl<S> CompletionStream<S> {
         let vkey_id = self.completion.vkey_id;
         let vkey_quota = self.completion.vkey_quota.clone();
         let usage = self.usage.take_usage();
-        let cost = usage.cost(
-            self.conversion.upstream.provider(),
-            &upstream.pricing,
-            &model,
-            started_at,
-        );
+        let cost = usage.cost(&upstream.pricing, &model, started_at);
         drop(tokio::spawn(async move {
             if cache_session
                 && let Some(session) = session
@@ -1496,7 +1501,7 @@ mod tests {
         });
         let usage = MessageUsage::from_message(Endpoint::OpenAiChatCompletions, &value);
         assert_eq!(usage.stop_reason.as_deref(), Some("stop"));
-        assert_eq!(usage.input_tokens, Some(12));
+        assert_eq!(usage.input_tokens, Some(7));
         assert_eq!(usage.output_tokens, Some(34));
         assert_eq!(usage.cached_tokens, Some(5));
     }
@@ -1537,7 +1542,7 @@ mod tests {
         parser.feed(b"data: [DONE]\n\n");
 
         let usage = parser.take_usage();
-        assert_eq!(usage.input_tokens, Some(7));
+        assert_eq!(usage.input_tokens, Some(5));
         assert_eq!(usage.output_tokens, Some(9));
         assert_eq!(usage.cached_tokens, Some(2));
         assert_eq!(usage.stop_reason, None);
@@ -1682,7 +1687,7 @@ mod tests {
         });
         let usage = MessageUsage::from_message(Endpoint::OpenAiResponses, &value);
         assert_eq!(usage.stop_reason.as_deref(), Some("completed"));
-        assert_eq!(usage.input_tokens, Some(12));
+        assert_eq!(usage.input_tokens, Some(7));
         assert_eq!(usage.output_tokens, Some(34));
         assert_eq!(usage.cached_tokens, Some(5));
     }
@@ -1698,7 +1703,7 @@ mod tests {
 
         let usage = parser.take_usage();
         assert_eq!(usage.stop_reason.as_deref(), Some("completed"));
-        assert_eq!(usage.input_tokens, Some(7));
+        assert_eq!(usage.input_tokens, Some(5));
         assert_eq!(usage.output_tokens, Some(9));
         assert_eq!(usage.cached_tokens, Some(2));
     }

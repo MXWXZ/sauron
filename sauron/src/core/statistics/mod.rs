@@ -197,8 +197,8 @@ pub struct StatisticsMetrics {
     pub requests: i64,
     /// Successful requests divided by `requests`; null when there were none.
     pub success_rate: Option<f64>,
-    /// Sum of stored `input_tokens`. OpenAI counts cached tokens here;
-    /// Anthropic does not.
+    /// Sum of stored `input_tokens`; cached tokens are excluded for every
+    /// provider.
     pub input_tokens: i64,
     pub cached_tokens: i64,
     pub output_tokens: i64,

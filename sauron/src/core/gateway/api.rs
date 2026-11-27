@@ -591,12 +591,7 @@ async fn gateway_messages(
             if !streaming {
                 let output_ms = log.output_ms();
                 let usage = usage.expect("buffered success is missing usage");
-                let cost = usage.cost(
-                    route.conversion.upstream.provider(),
-                    &route.upstream.pricing,
-                    &upstream_model,
-                    started_at,
-                );
+                let cost = usage.cost(&route.upstream.pricing, &upstream_model, started_at);
                 let service = RequestLogService::new(&sauron.db.conn, global.memorydb.clone());
                 if let Err(err) = log
                     .mark_completed(

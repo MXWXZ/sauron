@@ -209,6 +209,7 @@ pub struct UpstreamLlmTestResult {
 #[derive(Debug, Validate, Deserialize)]
 pub struct UpstreamLlmCreateReqData {
     #[validate(length(min = 1, max = MAX_LEN))]
+    #[validate(custom(function = "crate::core::validate_upstream_name"))]
     pub name: String,
     /// Gateway endpoints supported by the upstream.
     pub endpoints: Endpoints,
@@ -256,6 +257,7 @@ pub struct UpstreamLlmCreateReqData {
 #[derive(Debug, Default, PartialEq, Validate, Deserialize)]
 pub struct UpstreamLlmUpdateReqData {
     #[validate(length(min = 1, max = MAX_LEN))]
+    #[validate(custom(function = "crate::core::validate_upstream_name"))]
     pub name: Option<String>,
     /// Gateway endpoints supported by the upstream.
     pub endpoints: Option<Endpoints>,
@@ -356,5 +358,19 @@ mod tests {
             }}
         }));
         assert!(invalid.validate().is_err());
+    }
+
+    #[test]
+    fn names_must_not_contain_dots() {
+        let mut data = create_data(serde_json::json!(null));
+        data.name = "dot.name".to_owned();
+        assert!(data.validate().is_err());
+
+        let update: UpstreamLlmUpdateReqData =
+            serde_json::from_value(serde_json::json!({"name": "dot.name"})).unwrap();
+        assert!(update.validate().is_err());
+        let update: UpstreamLlmUpdateReqData =
+            serde_json::from_value(serde_json::json!({"name": "no-dot"})).unwrap();
+        assert!(update.validate().is_ok());
     }
 }

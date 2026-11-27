@@ -13,7 +13,9 @@ x-sauron: &sauron
   healthcheck:
     # A running instance has already connected to the database and applied
     # migrations, so a successful request to the SPA root is a readiness probe.
-    test: [ "CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/" ]
+    # X-Real-IP keeps proxy.enable from warning about a missing header.
+    test: [ "CMD", "curl", "-fsS", "-o", "/dev/null", "-H", "X-Real-IP: 127.0.0.1",
+            "http://127.0.0.1:8080/" ]
     interval: 10s
     timeout: 5s
     retries: 3

@@ -5,22 +5,22 @@ edition = "2024"
 
 [dependencies]
 nazgul = { path = "../nazgul" }
-anyhow = "1.0.104"
-clap = { version = "4.6.7", features = ["derive"] }
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 # Pinned to 0.20.0 because actix-web-validator 7.0.0 only supports this version.
 validator = { version = "0.20.0", features = ["derive"] }
 num_cpus = "1.17.0"
-actix-files = "0.7.4"
+actix-files = "0.7.5"
 base64 = "0.23.1"
 hex = "0.4.3"
 thiserror = "2.0.21"
 argon2 = "0.6.0"
-sha2 = "0.11.1"
-cel = "0.16.0"
-lru = "0.19.0"
-rand = "0.10.3"
+sha2 = "0.11.2"
+cel = "0.16.1"
+lru = "0.19.2"
+rand = "0.10.4"
 futures-util = "0.3.34"
 reqwest = { version = "0.13.5", features = ["stream", "json"] }
 rmcp = { version = "3.12.0", default-features = false, features = [
@@ -39,7 +39,7 @@ sea-orm-migration = { version = "2.0.4", default-features = false, features = [
     "sqlx-postgres",
     "runtime-tokio-rustls",
 ] }
-actix-cloud = { version = "0.8.0", default-features = false, features = [
+actix-cloud = { version = "0.8.1", default-features = false, features = [
     "utils",
     "rustls",
     "macros",
@@ -57,7 +57,7 @@ actix-cloud = { version = "0.8.0", default-features = false, features = [
 actix-cloud-extra = "0.2.0"
 migration = { path = "../migration" }
 actix-web-validator = "7.0.0"
-serde_qs = "0.13.0"
+serde_qs = "1.1.3"
 
 [dev-dependencies]
 
@@ -65,6 +65,6 @@ sea-orm = { version = "2.0.4", features = ["mock"] }
 
 [build-dependencies]
 
-actix-cloud = { version = "0.8.0", default-features = false, features = [
+actix-cloud = { version = "0.8.1", default-features = false, features = [
     "response-build",
 ] }

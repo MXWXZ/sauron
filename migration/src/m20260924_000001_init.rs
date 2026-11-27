@@ -56,7 +56,7 @@ enum UpstreamLlms {
     ID,
     Name,
     Endpoints,
-    OpenAiBase,
+    OpenaiBase,
     AnthropicBase,
     ApiKey,
     IdleTimeout,
@@ -276,7 +276,7 @@ impl MigrationTrait for Migration {
                     .col(pk_uuid(UpstreamLlms::ID))
                     .col(string_len_uniq(UpstreamLlms::Name, 256))
                     .col(json_binary(UpstreamLlms::Endpoints).default(Expr::cust("'[]'::jsonb")))
-                    .col(string_len(UpstreamLlms::OpenAiBase, 2048))
+                    .col(string_len(UpstreamLlms::OpenaiBase, 2048))
                     .col(string_len(UpstreamLlms::AnthropicBase, 2048))
                     .col(string(UpstreamLlms::ApiKey))
                     .col(integer(UpstreamLlms::IdleTimeout))

@@ -12,8 +12,7 @@ use crate::core::entity::{
         Amount, ClockTime, DailyQuota, MonthlyQuota, PeriodUsage, Pricing, Quota, QuotaUsage,
         VirtualKeyQuota,
     },
-    upstream_llms::{self, Provider},
-    usage_counters, virtual_keys,
+    upstream_llms, usage_counters, virtual_keys,
 };
 
 mod repo;
@@ -578,9 +577,9 @@ where
 
 /// Cost of one attempt in the global currency.
 ///
-/// `None` means the response carried no usage; an unpriced model costs zero.
+/// `input_tokens` excludes cached tokens for every provider. `None` means the
+/// response carried no usage; an unpriced model costs zero.
 pub fn cost(
-    provider: Provider,
     pricing: &Pricing,
     model: &str,
     at: DateTime<Utc>,
@@ -594,13 +593,9 @@ pub fn cost(
     let Some(price) = pricing.effective(model, at) else {
         return Some(Decimal::ZERO);
     };
-    let mut input = i64::from(input_tokens.unwrap_or(0).max(0));
+    let input = i64::from(input_tokens.unwrap_or(0).max(0));
     let cached = i64::from(cached_tokens.unwrap_or(0).max(0));
     let output = i64::from(output_tokens.unwrap_or(0).max(0));
-    if provider == Provider::OpenAI {
-        // OpenAI prompt tokens include cache hits.
-        input = input.saturating_sub(cached);
-    }
     let total = Decimal::from(input) * price.input.decimal()
         + Decimal::from(cached) * price.cached_input.decimal()
         + Decimal::from(output) * price.output.decimal();
@@ -706,7 +701,7 @@ mod tests {
     }
 
     #[test]
-    fn cost_normalizes_provider_usage() {
+    fn cost_charges_uncached_input_and_cache_separately() {
         use std::collections::BTreeMap;
 
         use crate::core::entity::billing::{ModelPricing, PricePeriod};
@@ -723,9 +718,8 @@ mod tests {
             )]),
         };
         let now = at("2026-11-26T12:00:00Z");
-        // 1M uncached input, 0.5M cached input, 0.5M output.
-        let anthropic = cost(
-            Provider::Anthropic,
+        // 1M uncached input, 0.5M cached input, 0.5M output for both providers.
+        let cost = cost(
             &pricing,
             "m",
             now,
@@ -734,31 +728,16 @@ mod tests {
             Some(500_000),
         )
         .unwrap();
-        assert_eq!(anthropic, Amount::parse("7.5").unwrap().decimal());
-
-        let openai = cost(
-            Provider::OpenAI,
-            &pricing,
-            "m",
-            now,
-            Some(1_500_000),
-            Some(500_000),
-            Some(500_000),
-        )
-        .unwrap();
-        assert_eq!(openai, Amount::parse("7.5").unwrap().decimal());
+        assert_eq!(cost, Amount::parse("7.5").unwrap().decimal());
     }
 
     #[test]
     fn missing_usage_and_pricing() {
         let pricing = Pricing::default();
         let now = at("2026-11-26T12:00:00Z");
+        assert_eq!(cost(&pricing, "m", now, None, None, None), None);
         assert_eq!(
-            cost(Provider::OpenAI, &pricing, "m", now, None, None, None),
-            None
-        );
-        assert_eq!(
-            cost(Provider::OpenAI, &pricing, "m", now, Some(1), None, None),
+            cost(&pricing, "m", now, Some(1), None, None),
             Some(Amount::ZERO.decimal())
         );
     }

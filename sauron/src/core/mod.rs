@@ -53,6 +53,17 @@ pub(crate) fn truncate_chars(value: &str, max: usize) -> String {
     }
 }
 
+/// Reject upstream LLM names containing `.`, because router policy targets
+/// split `<upstream>.<model>` at the first `.` and such a name could never be
+/// targeted.
+pub(crate) fn validate_upstream_name(name: &str) -> Result<(), validator::ValidationError> {
+    if name.contains('.') {
+        return Err(validator::ValidationError::new("upstream_name_dot")
+            .with_message("upstream name must not contain '.'".into()));
+    }
+    Ok(())
+}
+
 /// Validate that every model schema is keyed by its own model id, because the
 /// schema `id` is exposed by the admin and model lists.
 pub(crate) fn validate_model_schema(

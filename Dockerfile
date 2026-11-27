@@ -1,6 +1,10 @@
-FROM ghcr.io/pnpm/pnpm:12.23.0 AS frontend
+FROM node:24-bookworm-slim AS frontend
 
 WORKDIR /build
+
+# The official pnpm image only ships the standalone pnpm binary, so tools that
+# spawn `node` (such as the tsc shim) cannot run. Install pnpm on a Node image.
+RUN npm install -g pnpm@12.23.0
 
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile

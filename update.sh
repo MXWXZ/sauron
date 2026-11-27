@@ -32,15 +32,19 @@ compose() {
 
 # Toggle one instance in the nginx upstream. The container mounts
 # $UPSTREAM_DIR read-only and includes every *.conf from it.
+#
+# max_fails=0 disables passive failure accounting. During a rolling update
+# only one instance is live, so a single keepalive race must not mark it down
+# for fail_timeout and turn a transient error into a full outage.
 set_upstream() {
     local service=$1 state=$2 file
     file="$UPSTREAM_DIR/$service.conf"
     case "$state" in
         up)
-            printf 'server %s:8080 resolve max_fails=1 fail_timeout=10s;\n' "$service" > "$file.tmp"
+            printf 'server %s:8080 resolve max_fails=0 fail_timeout=10s;\n' "$service" > "$file.tmp"
             ;;
         down)
-            printf 'server %s:8080 down;\n' "$service" > "$file.tmp"
+            printf 'server %s:8080 resolve max_fails=0 fail_timeout=10s down;\n' "$service" > "$file.tmp"
             ;;
         *)
             echo "invalid upstream state: $state" >&2
