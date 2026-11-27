@@ -53,6 +53,13 @@ impl Default for ConfigProxy {
     }
 }
 
+#[derive(Deserialize, Debug, Default, Validate)]
+#[serde(default)]
+pub struct ConfigHeader {
+    #[validate(length(min = 1))]
+    pub csp: Option<String>,
+}
+
 #[derive(Deserialize, Debug, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum CacheType {
@@ -93,6 +100,9 @@ pub struct Config {
     #[serde(default)]
     #[validate(nested)]
     pub proxy: ConfigProxy,
+    #[serde(default)]
+    #[validate(nested)]
+    pub header: ConfigHeader,
     #[serde(default = "default_lang")]
     #[validate(length(min = 1))]
     pub lang: String,

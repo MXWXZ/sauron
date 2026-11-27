@@ -1,9 +1,10 @@
 use actix_cloud::{
     actix_web::{
-        App, HttpServer,
-        dev::{ServiceRequest, ServiceResponse, fn_service},
+        App, HttpResponse, HttpServer,
+        dev::{ResourceDef, ServiceRequest, ServiceResponse, fn_service},
+        guard,
         middleware::{self, from_fn},
-        web::{Data, PayloadConfig, scope},
+        web::{Data, PayloadConfig, resource, scope},
     },
     build_router,
     logger::Logger,
@@ -52,7 +53,14 @@ pub async fn command(cli: &Cli, logger: Option<Logger>) {
     if init_info.config.listen.ssl {
         front_header.set_default_hsts();
     }
+    // Backend responses (`/api` and the gateway) always keep the built-in
+    // strict CSP, so capture their header before applying the frontend
+    // override; the inner scope's `DefaultHeaders` takes precedence over the
+    // outer one.
     let back_header = front_header.clone();
+    if let Some(csp) = &init_info.config.header.csp {
+        front_header.content_security_policy = csp.clone();
+    }
 
     // run server
     let state = init_info.state.build();
@@ -70,12 +78,41 @@ pub async fn command(cli: &Cli, logger: Option<Logger>) {
         let state = state.clone();
         let sauron = sauron.clone();
         move || {
+            let gateway = new_gateway_api();
+            // The gateway shares the backend security header, but a root scope
+            // would also match every SPA path and shadow the static files, so
+            // only claim requests that one of the gateway routes can match.
+            let gateway_paths = gateway
+                .iter()
+                .map(|i| ResourceDef::new(i.path.as_str()))
+                .collect::<Vec<_>>();
+            let gateway_guard = guard::fn_guard(move |ctx| {
+                gateway_paths
+                    .iter()
+                    .any(|path| path.is_match(ctx.head().uri.path()))
+            });
             App::new()
-                .configure(build_router(new_gateway_api()))
+                .service(
+                    scope("")
+                        .configure(build_router(gateway))
+                        .guard(gateway_guard)
+                        .wrap(back_header.clone().build()),
+                )
                 .service(
                     scope("/api")
                         .configure(build_router(new_api()))
                         .wrap(back_header.clone().build()),
+                )
+                // Browsers probe `/.well-known` paths automatically (e.g. Chrome
+                // DevTools requests `com.chrome.devtools.json`). Answer them with
+                // a plain 404 here; otherwise `actix_files` rejects the leading
+                // dot segment with a 400 that `error_middleware` logs as an error.
+                .service(
+                    resource("/.well-known/{tail:.*}")
+                        .to(|| async { HttpResponse::NotFound().finish() }),
+                )
+                .service(
+                    resource("/.well-known").to(|| async { HttpResponse::NotFound().finish() }),
                 )
                 .service(
                     actix_files::Files::new("/", "./assets")

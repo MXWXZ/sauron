@@ -81,6 +81,15 @@
                 }
             }
         },
+        "header": {
+            "type": "object",
+            "properties": {
+                "csp": {
+                    "type": "string",
+                    "minLength": 1
+                }
+            }
+        },
         "lang": {
             "type": "string",
             "minLength": 1,

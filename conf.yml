@@ -19,4 +19,7 @@ proxy:
   ip_header: "X-Real-IP" # client ip header set by proxy server (default: X-Real-IP)
   # port_header: "" # client port header set by proxy server, if not set, you cannot get client port (default not set)
 
+header:
+  csp: "default-src 'none'; script-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; frame-src 'self'; manifest-src 'self'" # Content Security Policy, https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP
+
 lang: "en-US" # default language (default: en-US)
