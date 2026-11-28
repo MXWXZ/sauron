@@ -187,8 +187,8 @@ export function formatAmount(locale: string, value: string) {
 }
 
 /**
- * Token count shortened with a k/m/b suffix from 1000 on, e.g. 1234 → "1.2 k",
- * 1_500_000 → "1.5 m" and 2_500_000_000 → "2.5 b".
+ * Token count shortened with a K/M/B suffix from 1000 on, e.g. 1234 → "1.2 K",
+ * 1_500_000 → "1.5 M" and 2_500_000_000 → "2.5 B".
  */
 export function formatTokenCount(locale: string, value: number) {
   if (Math.abs(value) < 1000) {
@@ -196,13 +196,13 @@ export function formatTokenCount(locale: string, value: number) {
   }
   const kilo = Math.round((value / 1000) * 10) / 10
   if (Math.abs(kilo) < 1000) {
-    return `${formatDecimal(locale, kilo)} k`
+    return `${formatDecimal(locale, kilo)} K`
   }
   const mega = Math.round((value / 1_000_000) * 10) / 10
   if (Math.abs(mega) < 1000) {
-    return `${formatDecimal(locale, mega)} m`
+    return `${formatDecimal(locale, mega)} M`
   }
-  return `${formatDecimal(locale, value / 1_000_000_000)} b`
+  return `${formatDecimal(locale, value / 1_000_000_000)} B`
 }
 
 /** Latency in milliseconds; switches to the literal unit `s` from 1000 ms. */

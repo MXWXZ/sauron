@@ -561,6 +561,7 @@ function summarizeSeries(item: StatisticsSeriesItem | undefined) {
   const queue = { sum: 0, weight: 0 }
   const ttft = { sum: 0, weight: 0 }
   const total = { sum: 0, weight: 0 }
+  const tps = { sum: 0, weight: 0 }
   const accumulate = (
     acc: { sum: number; weight: number },
     avg: number | null,
@@ -583,6 +584,7 @@ function summarizeSeries(item: StatisticsSeriesItem | undefined) {
     accumulate(queue, point.latency.queue.avg_ms, point.requests)
     accumulate(ttft, point.latency.ttft.avg_ms, point.requests)
     accumulate(total, point.latency.total.avg_ms, point.requests)
+    accumulate(tps, point.output_tps, point.output_tokens)
   }
   const average = (acc: { sum: number; weight: number }) =>
     acc.weight > 0 ? acc.sum / acc.weight : null
@@ -593,6 +595,7 @@ function summarizeSeries(item: StatisticsSeriesItem | undefined) {
     cachedTokens,
     outputTokens,
     totalTokens,
+    tps: average(tps),
     cost: sumMoney(points.map((point) => point.cost)),
     latency: {
       queue: average(queue),
@@ -658,7 +661,7 @@ function TrendDialogBody({
       <StatisticsRangeControls {...rangeControls} />
 
       <div className="flex flex-col gap-3 rounded-lg border p-3">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           <DialogStat
             label={t`Requests`}
             value={ready ? formatInteger(locale, summary.requests) : "—"}
@@ -680,6 +683,10 @@ function TrendDialogBody({
                 "—"
               )
             }
+          />
+          <DialogStat
+            label={t`TPS`}
+            value={ready ? formatTpsOrDash(locale, summary.tps) : "—"}
           />
           <DialogStat
             label={t`Cost`}
