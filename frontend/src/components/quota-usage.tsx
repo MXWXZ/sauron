@@ -6,13 +6,18 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { formatDateTimeSeconds, getUserUtcOffsetLabel } from "@/lib/format.ts"
+import {
+  formatDateTimeSeconds,
+  formatPercentWhole,
+  getUserUtcOffsetLabel,
+} from "@/lib/format.ts"
 import { formatMoney, moneyProgress } from "@/lib/money.ts"
 import { type QuotaData, type QuotaPeriod } from "@/lib/quota.ts"
 import { cn } from "@/lib/utils"
 
 /** One compact usage bar labelled D (daily) or M (monthly). */
 function UsageBar({ label, bucket }: { label: string; bucket: QuotaPeriod }) {
+  const { i18n } = useLingui()
   const { percent, over } = moneyProgress(bucket.used, bucket.limit)
   return (
     <span className="flex items-center gap-1">
@@ -22,15 +27,25 @@ function UsageBar({ label, bucket }: { label: string; bucket: QuotaPeriod }) {
           ∞
         </span>
       ) : (
-        <span className="h-1.5 w-14 overflow-hidden rounded-full bg-muted">
+        <>
+          <span className="h-1.5 w-14 overflow-hidden rounded-full bg-muted">
+            <span
+              className={cn(
+                "block h-full rounded-full",
+                over ? "bg-destructive" : "bg-primary"
+              )}
+              style={{ width: `${percent}%` }}
+            />
+          </span>
           <span
             className={cn(
-              "block h-full rounded-full",
-              over ? "bg-destructive" : "bg-primary"
+              "w-9 text-right text-xs leading-none tabular-nums",
+              over ? "text-destructive" : "text-muted-foreground"
             )}
-            style={{ width: `${percent}%` }}
-          />
-        </span>
+          >
+            {formatPercentWhole(i18n.locale, percent / 100)}
+          </span>
+        </>
       )}
     </span>
   )

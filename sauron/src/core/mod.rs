@@ -45,6 +45,19 @@ pub(crate) fn http_client_with(
         .build()
 }
 
+/// Parse `url` as an absolute HTTP(S) URL for server-side fetches.
+pub(crate) fn parse_http_url(url: &str) -> Result<reqwest::Url, String> {
+    let url = url.trim();
+    if url.is_empty() {
+        return Err("url must not be empty".to_owned());
+    }
+    let parsed = reqwest::Url::parse(url).map_err(|err| err.to_string())?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("url must use the http or https scheme".to_owned());
+    }
+    Ok(parsed)
+}
+
 /// Truncate `value` to at most `max` characters.
 pub(crate) fn truncate_chars(value: &str, max: usize) -> String {
     match value.char_indices().nth(max) {

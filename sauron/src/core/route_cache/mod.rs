@@ -76,9 +76,6 @@ pub enum UpstreamAttempt {
     /// The upstream rejected the request as invalid (HTTP 400); recorded in
     /// `last_error` but not counted against the upstream.
     ClientError { error: String },
-    /// The client dropped the response before completion; recorded in
-    /// `last_error` but not counted against the upstream.
-    ClientDisconnect { error: String },
 }
 
 /// Record `attempt`: the cache-only breaker state and `last_error`. Both
@@ -113,9 +110,7 @@ where
                 .await
                 .map(|_| ()),
         ),
-        UpstreamAttempt::ClientError { error } | UpstreamAttempt::ClientDisconnect { error } => {
-            (Some(error), Ok(()))
-        }
+        UpstreamAttempt::ClientError { error } => (Some(error), Ok(())),
     };
     let last_error_result = set_upstream_last_error(db, memorydb, upstream, error).await;
     health_result?;

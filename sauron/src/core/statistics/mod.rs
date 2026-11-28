@@ -124,10 +124,10 @@ pub struct StatisticsGroupQuery {
     /// Case-insensitive group name and id search; whitespace separates OR
     /// terms and `+` joins adjacent terms with AND.
     pub q: Option<String>,
-    /// Endpoint-specific sort field, such as `requests`/`total_tokens`/`cost`
-    /// for requests or `requests`/`success_rate`/`latency` for MCPs; `-`/`+`
-    /// prefixes select descending/ascending. Unknown fields are ignored and no
-    /// ordering is applied when no valid field is given.
+    /// Endpoint-specific sort field, such as `requests`/`total_tokens`/`cost`/
+    /// `output_tps` for requests or `requests`/`success_rate`/`latency` for
+    /// MCPs; `-`/`+` prefixes select descending/ascending. Unknown fields are
+    /// ignored and no ordering is applied when no valid field is given.
     pub sort: Option<String>,
 }
 
@@ -204,6 +204,9 @@ pub struct StatisticsMetrics {
     pub output_tokens: i64,
     /// Sum of the generated `total_tokens` column (input + output + cached).
     pub total_tokens: i64,
+    /// Output tokens per second over completed requests with a measurable
+    /// output duration; null when none.
+    pub output_tps: Option<f64>,
     /// Total cost in the global billing currency, as a decimal string.
     pub cost: Amount,
     /// Latency statistics for queue, TTFT and total.

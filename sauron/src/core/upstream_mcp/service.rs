@@ -10,7 +10,7 @@ use sea_orm::{ConnectionTrait, DbErr, Order, SqlErr, prelude::*, sea_query::Expr
 use super::{MAX_LEN, UpstreamMcpTestResult, schema};
 use crate::core::{
     entity::upstream_mcps::{self, Headers, McpTools},
-    ilike_id, ilike_query, ilike_term, json_key_term_expr,
+    ilike_id, ilike_query, ilike_term, json_key_term_expr, parse_http_url,
     upstream_mcp::{
         UpstreamMcpCreateReqData, UpstreamMcpListQuery, UpstreamMcpUpdateReqData,
         repo::UpstreamMcpRepo,
@@ -247,18 +247,7 @@ fn list_condition(filter: UpstreamMcpListQuery) -> Condition {
 
 /// Validate that `url` is an absolute HTTP(S) URL.
 pub(super) fn validate_url(url: &str) -> Result<(), UpstreamMcpServiceError> {
-    if url.trim().is_empty() {
-        return Err(UpstreamMcpServiceError::InvalidUrl(
-            "url must not be empty".to_owned(),
-        ));
-    }
-    let parsed = reqwest::Url::parse(url)
-        .map_err(|err| UpstreamMcpServiceError::InvalidUrl(err.to_string()))?;
-    if !matches!(parsed.scheme(), "http" | "https") {
-        return Err(UpstreamMcpServiceError::InvalidUrl(
-            "url must use the http or https scheme".to_owned(),
-        ));
-    }
+    let parsed = parse_http_url(url).map_err(UpstreamMcpServiceError::InvalidUrl)?;
     if parsed.host_str().is_none() {
         return Err(UpstreamMcpServiceError::InvalidUrl(
             "url must contain a host".to_owned(),

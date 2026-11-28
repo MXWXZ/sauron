@@ -144,6 +144,13 @@ impl<S> ResponseStream<S> {
     fn finish_log(&mut self) {
         drop(self.log.take());
     }
+
+    /// Clear the upstream's previous forwarding error.
+    fn record_success(&mut self) {
+        if let Some(mut health) = self.health.take() {
+            health.success();
+        }
+    }
 }
 
 impl<S> Stream for ResponseStream<S>
@@ -201,9 +208,7 @@ where
                         .expect("stream error is set"))));
                 }
                 Poll::Ready(None) => {
-                    if let Some(mut health) = this.health.take() {
-                        health.success();
-                    }
+                    this.record_success();
                     this.finish_upstream();
                     this.upstream_done = true;
                     if let Some(chunk) = this.pending.pop_front() {
@@ -221,11 +226,13 @@ where
 
 impl<S> Drop for ResponseStream<S> {
     fn drop(&mut self) {
-        if !self.done
-            && !self.upstream_done
-            && let Some(log) = &mut self.log
-        {
-            log.set_error_if_none("response stream was dropped before completion");
+        if !self.done && !self.upstream_done {
+            if let Some(log) = &mut self.log {
+                log.mark_client_disconnect();
+            }
+            // The upstream forward itself succeeded, so clear its previous
+            // error like a normally completed response.
+            self.record_success();
         }
         self.finish_log();
     }

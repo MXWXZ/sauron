@@ -21,6 +21,26 @@ use crate::core::entity::{
 /// Fallback cache TTL used before the routed upstream timeout is known.
 pub(crate) const DEFAULT_CACHE_TTL: Duration = Duration::from_secs(60);
 
+/// Output tokens per second for `output_tokens` over `output_ms`; `None` when
+/// either side cannot express a positive rate.
+pub(crate) fn output_tps(output_tokens: i64, output_ms: i64) -> Option<f64> {
+    (output_tokens > 0 && output_ms > 0).then(|| output_tokens as f64 * 1000.0 / output_ms as f64)
+}
+
+impl request_logs::Model {
+    /// Output tokens per second: `output_tokens / output time`. Streaming
+    /// requests use `output_ms`; non-streaming requests also include the wait
+    /// for the first chunk (`ttft_ms`). `None` without timed output.
+    pub(crate) fn output_tps(&self) -> Option<f64> {
+        let output_tokens = i64::from(self.output_tokens?);
+        let mut output_ms = i64::from(self.output_ms?);
+        if !self.stream {
+            output_ms += i64::from(self.ttft_ms?);
+        }
+        output_tps(output_tokens, output_ms)
+    }
+}
+
 /// Data needed to create a request log in the `created` state.
 #[derive(Clone, Debug, Default)]
 pub struct CreatedLog {
@@ -126,6 +146,8 @@ pub struct RequestLogListRespData {
     pub error: Option<String>,
     pub input_tokens: Option<i32>,
     pub output_tokens: Option<i32>,
+    /// Output tokens per second; null without timed output.
+    pub output_tps: Option<f64>,
     pub cached_tokens: Option<i32>,
     /// Cost of this attempt in the global currency, serialized as a decimal
     /// string.
@@ -141,6 +163,7 @@ pub struct RequestLogListRespData {
 
 impl From<request_logs::Model> for RequestLogListRespData {
     fn from(log: request_logs::Model) -> Self {
+        let output_tps = log.output_tps();
         Self {
             id: log.id,
             parent_id: log.parent_id,
@@ -167,6 +190,7 @@ impl From<request_logs::Model> for RequestLogListRespData {
             error: log.error,
             input_tokens: log.input_tokens,
             output_tokens: log.output_tokens,
+            output_tps,
             cached_tokens: log.cached_tokens,
             cost: log.cost,
             total_tokens: log.total_tokens,
@@ -192,6 +216,8 @@ pub struct RequestLogListChain {
 pub struct RequestLogDetailRespData {
     #[serde(flatten)]
     pub log: request_logs::Model,
+    /// Output tokens per second; null without timed output.
+    pub output_tps: Option<f64>,
     /// Client request body from the root log of the retry chain, `None` when
     /// body logging was disabled.
     pub request_body: Option<String>,
@@ -378,6 +404,27 @@ mod tests {
 
     fn query() -> RequestLogListQuery {
         RequestLogListQuery::default()
+    }
+
+    #[test]
+    fn output_tps_uses_the_output_window() {
+        let mut log = model();
+        log.stream = true;
+        log.output_tokens = Some(20);
+        log.output_ms = Some(1000);
+        log.ttft_ms = Some(500);
+        assert_eq!(log.output_tps(), Some(20.0));
+
+        // Non-streaming adds the wait for the response body.
+        log.stream = false;
+        assert_eq!(log.output_tps(), Some(20_000.0 / 1500.0));
+
+        log.output_tokens = Some(0);
+        assert_eq!(log.output_tps(), None);
+
+        log.output_tokens = Some(20);
+        log.output_ms = None;
+        assert_eq!(log.output_tps(), None);
     }
 
     #[test]

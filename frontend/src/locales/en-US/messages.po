@@ -117,8 +117,8 @@ msgstr "Always"
 msgid "Always: keep the policy target order and convert unsupported endpoints."
 msgstr "Always: keep the policy target order and convert unsupported endpoints."
 
-#: src/pages/upstream-llm/fields.tsx:419
-#: src/pages/upstream-llm/fields.tsx:422
+#: src/pages/upstream-llm/fields.tsx:430
+#: src/pages/upstream-llm/fields.tsx:433
 #: src/pages/upstream-llm/view-dialog.tsx:246
 msgid "Anthropic Base"
 msgstr "Anthropic Base"
@@ -127,7 +127,7 @@ msgstr "Anthropic Base"
 msgid "Anthropic-compatible"
 msgstr "Anthropic-compatible"
 
-#: src/pages/upstream-llm/fields.tsx:435
+#: src/pages/upstream-llm/fields.tsx:475
 #: src/pages/upstream-llm/view-dialog.tsx:259
 msgid "API Key"
 msgstr "API Key"
@@ -168,7 +168,7 @@ msgstr "Authorized"
 msgid "Auto refresh ({seconds}s)"
 msgstr "Auto refresh ({seconds}s)"
 
-#: src/pages/upstream-llm/model-field.tsx:103
+#: src/pages/upstream-llm/model-field.tsx:100
 msgid "Auto-fetch"
 msgstr "Auto-fetch"
 
@@ -186,7 +186,7 @@ msgid "Back to home"
 msgstr "Back to home"
 
 #: src/pages/request-logs/detail-dialog.tsx:280
-#: src/pages/upstream-llm/fields.tsx:363
+#: src/pages/upstream-llm/fields.tsx:368
 #: src/pages/upstream-llm/view-dialog.tsx:206
 msgid "Basic info"
 msgstr "Basic info"
@@ -207,9 +207,9 @@ msgstr "bytes"
 msgid "Cache cleared"
 msgstr "Cache cleared"
 
-#: src/pages/dashboard/index.tsx:247
-#: src/pages/dashboard/index.tsx:613
-#: src/pages/dashboard/index.tsx:708
+#: src/pages/dashboard/index.tsx:256
+#: src/pages/dashboard/index.tsx:629
+#: src/pages/dashboard/index.tsx:725
 #: src/pages/upstream-llm/pricing-editor.tsx:172
 #: src/pages/upstream-llm/pricing-editor.tsx:245
 #: src/pages/upstream-llm/view-dialog.tsx:110
@@ -281,8 +281,8 @@ msgid "Clear filters"
 msgstr "Clear filters"
 
 #: src/pages/mcp-logs/detail-dialog.tsx:123
-#: src/pages/mcp-logs/index.tsx:282
-#: src/pages/mcp-logs/index.tsx:283
+#: src/pages/mcp-logs/index.tsx:284
+#: src/pages/mcp-logs/index.tsx:285
 #: src/pages/request-logs/detail-dialog.tsx:353
 #: src/pages/request-logs/index.tsx:516
 #: src/pages/request-logs/index.tsx:517
@@ -305,7 +305,7 @@ msgstr "Close"
 msgid "Collapse"
 msgstr "Collapse"
 
-#: src/pages/upstream-llm/fields.tsx:486
+#: src/pages/upstream-llm/fields.tsx:526
 msgid "Consecutive failures allowed before the upstream enters cooldown."
 msgstr "Consecutive failures allowed before the upstream enters cooldown."
 
@@ -379,10 +379,10 @@ msgstr "Copy session ID"
 msgid "Copy token"
 msgstr "Copy token"
 
-#: src/pages/dashboard/index.tsx:135
-#: src/pages/dashboard/index.tsx:368
-#: src/pages/dashboard/index.tsx:593
-#: src/pages/dashboard/index.tsx:718
+#: src/pages/dashboard/index.tsx:144
+#: src/pages/dashboard/index.tsx:384
+#: src/pages/dashboard/index.tsx:609
+#: src/pages/dashboard/index.tsx:742
 #: src/pages/request-logs/detail-dialog.tsx:402
 #: src/pages/request-logs/index.tsx:576
 msgid "Cost"
@@ -417,7 +417,7 @@ msgstr "Currency"
 
 #: src/components/quota-fields.tsx:40
 #: src/components/quota-fields.tsx:42
-#: src/components/quota-usage.tsx:88
+#: src/components/quota-usage.tsx:103
 msgid "Daily"
 msgstr "Daily"
 
@@ -651,8 +651,8 @@ msgstr "End"
 msgid "Endpoint"
 msgstr "Endpoint"
 
-#: src/pages/upstream-llm/fields.tsx:281
 #: src/pages/upstream-llm/fields.tsx:287
+#: src/pages/upstream-llm/fields.tsx:293
 #: src/pages/upstream-llm/view-dialog.tsx:226
 msgid "Endpoints"
 msgstr "Endpoints"
@@ -704,9 +704,9 @@ msgstr "Enter a whole number of at least {MIN_TOKEN_TTL} seconds."
 
 #: src/pages/mcp-logs/badges.tsx:13
 #: src/pages/mcp-logs/detail-dialog.tsx:151
-#: src/pages/mcp-logs/index.tsx:200
-#: src/pages/mcp-logs/index.tsx:236
-#: src/pages/mcp-logs/index.tsx:325
+#: src/pages/mcp-logs/index.tsx:202
+#: src/pages/mcp-logs/index.tsx:238
+#: src/pages/mcp-logs/index.tsx:327
 #: src/pages/request-logs/detail-dialog.tsx:434
 #: src/pages/request-logs/index.tsx:399
 #: src/pages/request-logs/index.tsx:441
@@ -728,7 +728,7 @@ msgstr "Expand"
 msgid "Failed {failureCount} times in a row"
 msgstr "Failed {failureCount} times in a row"
 
-#: src/pages/upstream-llm/model-field.tsx:69
+#: src/pages/upstream-llm/model-field.tsx:66
 msgid "Failed to fetch models"
 msgstr "Failed to fetch models"
 
@@ -744,7 +744,7 @@ msgstr "Failed to load"
 msgid "Failed to load MCP log."
 msgstr "Failed to load MCP log."
 
-#: src/pages/mcp-logs/index.tsx:344
+#: src/pages/mcp-logs/index.tsx:346
 msgid "Failed to load MCP logs."
 msgstr "Failed to load MCP logs."
 
@@ -809,6 +809,10 @@ msgstr "Filter or add"
 msgid "Format JSON"
 msgstr "Format JSON"
 
+#: src/pages/upstream-llm/fields.tsx:457
+msgid "Full URL queried by Auto-fetch; defaults to the selected base plus /models."
+msgstr "Full URL queried by Auto-fetch; defaults to the selected base plus /models."
+
 #: src/pages/settings/settings-form.tsx:452
 msgid "Generate"
 msgstr "Generate"
@@ -842,7 +846,7 @@ msgstr "Header value"
 msgid "Headers"
 msgstr "Headers"
 
-#: src/pages/upstream-llm/fields.tsx:448
+#: src/pages/upstream-llm/fields.tsx:488
 msgid "Hide API key"
 msgstr "Hide API key"
 
@@ -892,8 +896,8 @@ msgstr "How many compiled CEL programs are kept in the cache."
 msgid "ID"
 msgstr "ID"
 
-#: src/pages/upstream-llm/fields.tsx:459
-#: src/pages/upstream-llm/fields.tsx:460
+#: src/pages/upstream-llm/fields.tsx:499
+#: src/pages/upstream-llm/fields.tsx:500
 #: src/pages/upstream-llm/view-dialog.tsx:278
 #: src/pages/upstream-mcp/fields.tsx:222
 #: src/pages/upstream-mcp/fields.tsx:223
@@ -920,9 +924,9 @@ msgstr "In flight"
 msgid "In flight (avg/peak)"
 msgstr "In flight (avg/peak)"
 
-#: src/pages/dashboard/index.tsx:244
-#: src/pages/dashboard/index.tsx:603
-#: src/pages/dashboard/index.tsx:706
+#: src/pages/dashboard/index.tsx:253
+#: src/pages/dashboard/index.tsx:619
+#: src/pages/dashboard/index.tsx:723
 #: src/pages/upstream-llm/pricing-editor.tsx:158
 #: src/pages/upstream-llm/pricing-editor.tsx:229
 #: src/pages/upstream-llm/view-dialog.tsx:108
@@ -988,7 +992,7 @@ msgstr "Last 12 hours"
 #: src/pages/dashboard/mcp-dashboard.tsx:255
 #: src/pages/dashboard/mcp-dashboard.tsx:397
 #: src/pages/mcp-logs/detail-dialog.tsx:143
-#: src/pages/mcp-logs/index.tsx:329
+#: src/pages/mcp-logs/index.tsx:331
 #: src/pages/request-logs/index.tsx:566
 msgid "Latency"
 msgstr "Latency"
@@ -1016,7 +1020,7 @@ msgstr "Load"
 msgid "Load (avg/peak)"
 msgstr "Load (avg/peak)"
 
-#: src/pages/mcp-logs/index.tsx:340
+#: src/pages/mcp-logs/index.tsx:342
 #: src/pages/request-logs/filters.tsx:122
 #: src/pages/request-logs/filters.tsx:413
 #: src/pages/request-logs/index.tsx:584
@@ -1054,14 +1058,14 @@ msgstr "Lower values have a higher priority."
 
 #: src/pages/dashboard/scheduler-dashboard.tsx:289
 #: src/pages/dashboard/scheduler-dashboard.tsx:420
-#: src/pages/upstream-llm/fields.tsx:507
-#: src/pages/upstream-llm/fields.tsx:508
+#: src/pages/upstream-llm/fields.tsx:547
+#: src/pages/upstream-llm/fields.tsx:548
 #: src/pages/upstream-llm/view-dialog.tsx:306
 msgid "Max concurrency"
 msgstr "Max concurrency"
 
-#: src/pages/upstream-llm/fields.tsx:498
-#: src/pages/upstream-llm/fields.tsx:499
+#: src/pages/upstream-llm/fields.tsx:538
+#: src/pages/upstream-llm/fields.tsx:539
 #: src/pages/upstream-llm/view-dialog.tsx:299
 msgid "Max cooldown"
 msgstr "Max cooldown"
@@ -1070,17 +1074,17 @@ msgstr "Max cooldown"
 msgid "Max Output Tokens"
 msgstr "Max Output Tokens"
 
-#: src/pages/upstream-llm/fields.tsx:483
-#: src/pages/upstream-llm/fields.tsx:484
+#: src/pages/upstream-llm/fields.tsx:523
+#: src/pages/upstream-llm/fields.tsx:524
 #: src/pages/upstream-llm/view-dialog.tsx:292
 msgid "Max retries"
 msgstr "Max retries"
 
-#: src/pages/upstream-llm/fields.tsx:510
+#: src/pages/upstream-llm/fields.tsx:550
 msgid "Maximum concurrent requests; 0 means unlimited."
 msgstr "Maximum concurrent requests; 0 means unlimited."
 
-#: src/pages/upstream-llm/fields.tsx:462
+#: src/pages/upstream-llm/fields.tsx:502
 #: src/pages/upstream-mcp/fields.tsx:225
 msgid "Maximum time to wait for new data before closing the request."
 msgstr "Maximum time to wait for new data before closing the request."
@@ -1166,9 +1170,14 @@ msgstr "Model not found"
 msgid "Model schema imported"
 msgstr "Model schema imported"
 
+#: src/pages/upstream-llm/fields.tsx:451
+#: src/pages/upstream-llm/fields.tsx:454
+msgid "Model URL"
+msgstr "Model URL"
+
 #: src/components/quota-fields.tsx:84
 #: src/components/quota-fields.tsx:87
-#: src/components/quota-usage.tsx:93
+#: src/components/quota-usage.tsx:108
 msgid "Monthly"
 msgstr "Monthly"
 
@@ -1186,13 +1195,13 @@ msgid "Move period up"
 msgstr "Move period up"
 
 #: src/components/model-schema/model-schema-dialog.tsx:339
-#: src/pages/dashboard/index.tsx:314
+#: src/pages/dashboard/index.tsx:323
 #: src/pages/dashboard/mcp-dashboard.tsx:337
 #: src/pages/dashboard/scheduler-dashboard.tsx:370
 #: src/pages/router-policy/fields.tsx:314
 #: src/pages/router-policy/index.tsx:368
 #: src/pages/router-policy/view-dialog.tsx:79
-#: src/pages/upstream-llm/fields.tsx:386
+#: src/pages/upstream-llm/fields.tsx:391
 #: src/pages/upstream-llm/index.tsx:446
 #: src/pages/upstream-llm/view-dialog.tsx:225
 #: src/pages/upstream-mcp/fields.tsx:175
@@ -1266,7 +1275,7 @@ msgstr "No concurrency limit"
 #: src/pages/dashboard/metric-chart.tsx:336
 #: src/pages/dashboard/metric-chart.tsx:419
 #: src/pages/dashboard/shared.tsx:116
-#: src/pages/mcp-logs/index.tsx:355
+#: src/pages/mcp-logs/index.tsx:357
 #: src/pages/request-logs/detail-dialog.tsx:449
 #: src/pages/request-logs/filters.tsx:428
 #: src/pages/request-logs/index.tsx:599
@@ -1277,7 +1286,7 @@ msgstr "No concurrency limit"
 msgid "No data"
 msgstr "No data"
 
-#: src/pages/mcp-logs/index.tsx:203
+#: src/pages/mcp-logs/index.tsx:205
 #: src/pages/request-logs/index.tsx:402
 msgid "No error"
 msgstr "No error"
@@ -1286,7 +1295,7 @@ msgstr "No error"
 msgid "No headers."
 msgstr "No headers."
 
-#: src/components/quota-usage.tsx:58
+#: src/components/quota-usage.tsx:73
 msgid "No limit"
 msgstr "No limit"
 
@@ -1306,7 +1315,7 @@ msgstr "No MCP tools authorized."
 msgid "No models"
 msgstr "No models"
 
-#: src/pages/upstream-llm/model-field.tsx:93
+#: src/pages/upstream-llm/model-field.tsx:90
 msgid "No models fetched yet"
 msgstr "No models fetched yet"
 
@@ -1376,8 +1385,8 @@ msgstr "Not set"
 msgid "Only affects the value returned by the /models endpoint."
 msgstr "Only affects the value returned by the /models endpoint."
 
-#: src/pages/upstream-llm/fields.tsx:401
-#: src/pages/upstream-llm/fields.tsx:404
+#: src/pages/upstream-llm/fields.tsx:409
+#: src/pages/upstream-llm/fields.tsx:412
 #: src/pages/upstream-llm/view-dialog.tsx:233
 msgid "OpenAI Base"
 msgstr "OpenAI Base"
@@ -1394,9 +1403,9 @@ msgstr "Operator"
 msgid "optimize: orders targets by current upstream load, lowest first."
 msgstr "optimize: orders targets by current upstream load, lowest first."
 
-#: src/pages/dashboard/index.tsx:250
-#: src/pages/dashboard/index.tsx:623
-#: src/pages/dashboard/index.tsx:710
+#: src/pages/dashboard/index.tsx:259
+#: src/pages/dashboard/index.tsx:639
+#: src/pages/dashboard/index.tsx:727
 #: src/pages/request-logs/detail-dialog.tsx:173
 #: src/pages/upstream-llm/pricing-editor.tsx:165
 #: src/pages/upstream-llm/pricing-editor.tsx:237
@@ -1486,14 +1495,14 @@ msgstr "Prices are in {currency} per 1M tokens. Unpriced models are billed at 0.
 msgid "Prices are per 1M tokens."
 msgstr "Prices are per 1M tokens."
 
-#: src/pages/upstream-llm/fields.tsx:366
+#: src/pages/upstream-llm/fields.tsx:371
 #: src/pages/upstream-llm/view-dialog.tsx:209
 msgid "Pricing"
 msgstr "Pricing"
 
 #: src/components/priority-field.tsx:29
 #: src/components/priority-field.tsx:33
-#: src/pages/mcp-logs/index.tsx:413
+#: src/pages/mcp-logs/index.tsx:415
 #: src/pages/request-logs/index.tsx:644
 #: src/pages/request-logs/index.tsx:692
 #: src/pages/router-policy/index.tsx:372
@@ -1519,9 +1528,9 @@ msgstr "Provider"
 msgid "Queue"
 msgstr "Queue"
 
-#: src/pages/dashboard/index.tsx:117
-#: src/pages/dashboard/index.tsx:199
-#: src/pages/dashboard/index.tsx:635
+#: src/pages/dashboard/index.tsx:126
+#: src/pages/dashboard/index.tsx:208
+#: src/pages/dashboard/index.tsx:651
 msgid "Queue time"
 msgstr "Queue time"
 
@@ -1535,7 +1544,7 @@ msgstr "Queued"
 msgid "Queued (avg/peak)"
 msgstr "Queued (avg/peak)"
 
-#: src/pages/upstream-llm/fields.tsx:375
+#: src/pages/upstream-llm/fields.tsx:380
 #: src/pages/upstream-llm/view-dialog.tsx:212
 #: src/pages/virtual-keys/index.tsx:407
 #: src/pages/virtual-keys/view-dialog.tsx:86
@@ -1687,14 +1696,14 @@ msgstr "Request log records are buffered and written to the database once this s
 msgid "Request Logs"
 msgstr "Request Logs"
 
-#: src/pages/upstream-llm/fields.tsx:513
+#: src/pages/upstream-llm/fields.tsx:553
 msgid "requests"
 msgstr "requests"
 
-#: src/pages/dashboard/index.tsx:99
-#: src/pages/dashboard/index.tsx:338
-#: src/pages/dashboard/index.tsx:571
-#: src/pages/dashboard/index.tsx:683
+#: src/pages/dashboard/index.tsx:102
+#: src/pages/dashboard/index.tsx:347
+#: src/pages/dashboard/index.tsx:587
+#: src/pages/dashboard/index.tsx:699
 #: src/pages/dashboard/mcp-dashboard.tsx:67
 #: src/pages/dashboard/mcp-dashboard.tsx:243
 #: src/pages/dashboard/mcp-dashboard.tsx:364
@@ -1713,7 +1722,7 @@ msgstr "Reset"
 msgid "Reset day"
 msgstr "Reset day"
 
-#: src/pages/mcp-logs/index.tsx:289
+#: src/pages/mcp-logs/index.tsx:291
 #: src/pages/request-logs/index.tsx:523
 msgid "Reset filters"
 msgstr "Reset filters"
@@ -1735,7 +1744,7 @@ msgstr "Reset the daily and monthly usage of \"{0}\" to zero? This cannot be und
 msgid "Reset usage"
 msgstr "Reset usage"
 
-#: src/components/quota-usage.tsx:66
+#: src/components/quota-usage.tsx:81
 msgid "Resets"
 msgstr "Resets"
 
@@ -1744,7 +1753,7 @@ msgid "Response body"
 msgstr "Response body"
 
 #: src/pages/mcp-logs/detail-dialog.tsx:66
-#: src/pages/mcp-logs/index.tsx:350
+#: src/pages/mcp-logs/index.tsx:352
 #: src/pages/request-logs/detail-dialog.tsx:273
 #: src/pages/request-logs/filters.tsx:423
 #: src/pages/request-logs/index.tsx:594
@@ -1872,7 +1881,7 @@ msgstr "Search models"
 msgid "Search router policies"
 msgstr "Search router policies"
 
-#: src/pages/mcp-logs/index.tsx:249
+#: src/pages/mcp-logs/index.tsx:251
 msgid "Search tools"
 msgstr "Search tools"
 
@@ -1882,21 +1891,21 @@ msgstr "Search tools"
 msgid "Search upstream LLMs"
 msgstr "Search upstream LLMs"
 
-#: src/pages/mcp-logs/index.tsx:386
+#: src/pages/mcp-logs/index.tsx:388
 #: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:223
 #: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:224
 msgid "Search upstream MCPs"
 msgstr "Search upstream MCPs"
 
-#: src/pages/mcp-logs/index.tsx:411
+#: src/pages/mcp-logs/index.tsx:413
 #: src/pages/request-logs/index.tsx:642
 msgid "Search virtual keys"
 msgstr "Search virtual keys"
 
 #: src/pages/settings/settings-form.tsx:52
-#: src/pages/upstream-llm/fields.tsx:467
-#: src/pages/upstream-llm/fields.tsx:478
-#: src/pages/upstream-llm/fields.tsx:502
+#: src/pages/upstream-llm/fields.tsx:507
+#: src/pages/upstream-llm/fields.tsx:518
+#: src/pages/upstream-llm/fields.tsx:542
 #: src/pages/upstream-mcp/fields.tsx:230
 #: src/pages/upstream-mcp/fields.tsx:241
 msgid "seconds"
@@ -1929,7 +1938,7 @@ msgstr "Select {0}"
 msgid "Select all"
 msgstr "Select all"
 
-#: src/pages/upstream-llm/fields.tsx:293
+#: src/pages/upstream-llm/fields.tsx:299
 msgid "Select endpoints"
 msgstr "Select endpoints"
 
@@ -1945,11 +1954,11 @@ msgstr "Select router policy"
 msgid "Select upstream LLM"
 msgstr "Select upstream LLM"
 
-#: src/pages/mcp-logs/index.tsx:385
+#: src/pages/mcp-logs/index.tsx:387
 msgid "Select upstream MCP"
 msgstr "Select upstream MCP"
 
-#: src/pages/mcp-logs/index.tsx:410
+#: src/pages/mcp-logs/index.tsx:412
 #: src/pages/request-logs/index.tsx:641
 msgid "Select virtual key"
 msgstr "Select virtual key"
@@ -1967,8 +1976,8 @@ msgid "Session expired, please sign in again"
 msgstr "Session expired, please sign in again"
 
 #: src/pages/mcp-logs/detail-dialog.tsx:108
-#: src/pages/mcp-logs/index.tsx:272
-#: src/pages/mcp-logs/index.tsx:273
+#: src/pages/mcp-logs/index.tsx:274
+#: src/pages/mcp-logs/index.tsx:275
 #: src/pages/request-logs/detail-dialog.tsx:338
 #: src/pages/request-logs/index.tsx:506
 #: src/pages/request-logs/index.tsx:507
@@ -1983,7 +1992,7 @@ msgstr "Session TTL"
 msgid "Setting"
 msgstr "Setting"
 
-#: src/pages/upstream-llm/fields.tsx:448
+#: src/pages/upstream-llm/fields.tsx:488
 msgid "Show API key"
 msgstr "Show API key"
 
@@ -2010,7 +2019,7 @@ msgstr "Show value"
 msgid "Sort by Created At"
 msgstr "Sort by Created At"
 
-#: src/pages/mcp-logs/index.tsx:330
+#: src/pages/mcp-logs/index.tsx:332
 #: src/pages/request-logs/index.tsx:567
 msgid "Sort by Latency"
 msgstr "Sort by Latency"
@@ -2020,7 +2029,7 @@ msgstr "Sort by Latency"
 msgid "Sort by Priority"
 msgstr "Sort by Priority"
 
-#: src/pages/mcp-logs/index.tsx:310
+#: src/pages/mcp-logs/index.tsx:312
 #: src/pages/request-logs/index.tsx:544
 msgid "Sort by Time"
 msgstr "Sort by Time"
@@ -2065,9 +2074,9 @@ msgstr "Streaming"
 msgid "Success"
 msgstr "Success"
 
-#: src/pages/dashboard/index.tsx:105
-#: src/pages/dashboard/index.tsx:575
-#: src/pages/dashboard/index.tsx:687
+#: src/pages/dashboard/index.tsx:108
+#: src/pages/dashboard/index.tsx:591
+#: src/pages/dashboard/index.tsx:703
 #: src/pages/dashboard/mcp-dashboard.tsx:73
 #: src/pages/dashboard/mcp-dashboard.tsx:247
 #: src/pages/dashboard/mcp-dashboard.tsx:379
@@ -2101,7 +2110,7 @@ msgstr "The /v1 segment is automatically compatible; add it or omit it."
 msgid "The page you're looking for doesn't exist."
 msgstr "The page you're looking for doesn't exist."
 
-#: src/pages/upstream-llm/model-field.tsx:61
+#: src/pages/upstream-llm/model-field.tsx:58
 msgid "The provider returned no model entries."
 msgstr "The provider returned no model entries."
 
@@ -2126,6 +2135,10 @@ msgstr "This tool has no input schema."
 msgid "This upstream has no models."
 msgstr "This upstream has no models."
 
+#: src/pages/upstream-llm/fields.tsx:461
+msgid "This value is not saved."
+msgstr "This value is not saved."
+
 #. placeholder {0}: removeTarget.name
 #. placeholder {0}: removeTarget.upstream_mcp_name
 #: src/pages/virtual-keys/mcp-tools-dialog.tsx:431
@@ -2148,7 +2161,7 @@ msgstr "This virtual key will no longer be authorized to use the tools of {0} up
 msgid "This week"
 msgstr "This week"
 
-#: src/pages/mcp-logs/index.tsx:309
+#: src/pages/mcp-logs/index.tsx:311
 #: src/pages/request-logs/index.tsx:543
 #: src/pages/upstream-llm/pricing-editor.tsx:122
 msgid "Time"
@@ -2164,7 +2177,7 @@ msgstr "Time periods"
 msgid "Time range"
 msgstr "Time range"
 
-#: src/pages/upstream-llm/fields.tsx:492
+#: src/pages/upstream-llm/fields.tsx:532
 msgid "times"
 msgstr "times"
 
@@ -2177,18 +2190,18 @@ msgstr "Timing"
 msgid "Today"
 msgstr "Today"
 
-#: src/pages/dashboard/index.tsx:111
-#: src/pages/dashboard/index.tsx:353
-#: src/pages/dashboard/index.tsx:583
-#: src/pages/dashboard/index.tsx:695
+#: src/pages/dashboard/index.tsx:114
+#: src/pages/dashboard/index.tsx:362
+#: src/pages/dashboard/index.tsx:599
+#: src/pages/dashboard/index.tsx:711
 #: src/pages/request-logs/index.tsx:573
 msgid "Tokens"
 msgstr "Tokens"
 
 #: src/pages/dashboard/mcp-dashboard.tsx:235
 #: src/pages/mcp-logs/detail-dialog.tsx:133
-#: src/pages/mcp-logs/index.tsx:244
-#: src/pages/mcp-logs/index.tsx:322
+#: src/pages/mcp-logs/index.tsx:246
+#: src/pages/mcp-logs/index.tsx:324
 msgid "Tool"
 msgstr "Tool"
 
@@ -2197,7 +2210,7 @@ msgid "Tool schema"
 msgstr "Tool schema"
 
 #: src/pages/dashboard/mcp-dashboard.tsx:497
-#: src/pages/mcp-logs/index.tsx:388
+#: src/pages/mcp-logs/index.tsx:390
 #: src/pages/upstream-mcp/index.tsx:410
 #: src/pages/upstream-mcp/tool-list-dialog.tsx:44
 #: src/pages/upstream-mcp/tools-field.tsx:89
@@ -2207,7 +2220,7 @@ msgstr "Tool schema"
 msgid "Tools"
 msgstr "Tools"
 
-#: src/pages/dashboard/index.tsx:241
+#: src/pages/dashboard/index.tsx:250
 #: src/pages/request-logs/detail-dialog.tsx:155
 msgid "Total"
 msgstr "Total"
@@ -2217,19 +2230,19 @@ msgstr "Total"
 msgid "Total {0}"
 msgstr "Total {0}"
 
-#: src/pages/dashboard/index.tsx:129
-#: src/pages/dashboard/index.tsx:201
-#: src/pages/dashboard/index.tsx:640
+#: src/pages/dashboard/index.tsx:138
+#: src/pages/dashboard/index.tsx:210
+#: src/pages/dashboard/index.tsx:656
 msgid "Total duration"
 msgstr "Total duration"
 
-#: src/pages/upstream-llm/fields.tsx:475
+#: src/pages/upstream-llm/fields.tsx:515
 #: src/pages/upstream-mcp/fields.tsx:238
 msgid "Total time limit for one request to the upstream."
 msgstr "Total time limit for one request to the upstream."
 
-#: src/pages/upstream-llm/fields.tsx:472
-#: src/pages/upstream-llm/fields.tsx:473
+#: src/pages/upstream-llm/fields.tsx:512
+#: src/pages/upstream-llm/fields.tsx:513
 #: src/pages/upstream-llm/view-dialog.tsx:285
 #: src/pages/upstream-mcp/fields.tsx:235
 #: src/pages/upstream-mcp/fields.tsx:236
@@ -2237,8 +2250,14 @@ msgstr "Total time limit for one request to the upstream."
 msgid "Total timeout"
 msgstr "Total timeout"
 
-#: src/pages/dashboard/index.tsx:447
-#: src/pages/dashboard/index.tsx:647
+#: src/pages/dashboard/index.tsx:120
+#: src/pages/dashboard/index.tsx:371
+#: src/pages/dashboard/index.tsx:731
+msgid "TPS"
+msgstr "TPS"
+
+#: src/pages/dashboard/index.tsx:463
+#: src/pages/dashboard/index.tsx:663
 #: src/pages/dashboard/mcp-dashboard.tsx:145
 #: src/pages/dashboard/mcp-dashboard.tsx:261
 #: src/pages/dashboard/scheduler-dashboard.tsx:106
@@ -2255,9 +2274,9 @@ msgstr "Trigger condition"
 msgid "Triggered when the value is true."
 msgstr "Triggered when the value is true."
 
-#: src/pages/dashboard/index.tsx:123
-#: src/pages/dashboard/index.tsx:200
-#: src/pages/dashboard/index.tsx:638
+#: src/pages/dashboard/index.tsx:132
+#: src/pages/dashboard/index.tsx:209
+#: src/pages/dashboard/index.tsx:654
 #: src/pages/request-logs/detail-dialog.tsx:170
 msgid "TTFT"
 msgstr "TTFT"
@@ -2284,7 +2303,7 @@ msgstr "Unknown"
 msgid "Unlimited"
 msgstr "Unlimited"
 
-#: src/pages/dashboard/index.tsx:733
+#: src/pages/dashboard/index.tsx:757
 msgid "Unrouted"
 msgstr "Unrouted"
 
@@ -2295,7 +2314,7 @@ msgstr "Unrouted"
 msgid "Updated At"
 msgstr "Updated At"
 
-#: src/pages/upstream-llm/fields.tsx:500
+#: src/pages/upstream-llm/fields.tsx:540
 msgid "Upper bound of the exponential cooldown."
 msgstr "Upper bound of the exponential cooldown."
 
@@ -2309,7 +2328,7 @@ msgid "Upstream health"
 msgstr "Upstream health"
 
 #: src/layouts/nav.ts:46
-#: src/pages/dashboard/index.tsx:562
+#: src/pages/dashboard/index.tsx:578
 #: src/pages/dashboard/scheduler-dashboard.tsx:254
 #: src/pages/request-logs/detail-dialog.tsx:380
 #: src/pages/request-logs/index.tsx:486
@@ -2336,8 +2355,8 @@ msgstr "Upstream LLMs deleted"
 #: src/pages/dashboard/mcp-dashboard.tsx:232
 #: src/pages/dashboard/mcp-dashboard.tsx:485
 #: src/pages/mcp-logs/detail-dialog.tsx:138
-#: src/pages/mcp-logs/index.tsx:252
-#: src/pages/mcp-logs/index.tsx:316
+#: src/pages/mcp-logs/index.tsx:254
+#: src/pages/mcp-logs/index.tsx:318
 msgid "Upstream MCP"
 msgstr "Upstream MCP"
 
@@ -2373,7 +2392,7 @@ msgstr "Upstream Model"
 msgid "upstream: a single target matches exactly; multiple targets are tried in order and fall back on failure."
 msgstr "upstream: a single target matches exactly; multiple targets are tried in order and fall back on failure."
 
-#: src/pages/dashboard/index.tsx:729
+#: src/pages/dashboard/index.tsx:753
 #: src/pages/dashboard/scheduler-dashboard.tsx:159
 #: src/pages/dashboard/scheduler-dashboard.tsx:432
 msgid "Upstreams"
@@ -2396,11 +2415,11 @@ msgstr "Usage"
 msgid "Usage reset"
 msgstr "Usage reset"
 
-#: src/pages/upstream-llm/fields.tsx:405
+#: src/pages/upstream-llm/fields.tsx:413
 msgid "Used for chat/completions and responses."
 msgstr "Used for chat/completions and responses."
 
-#: src/pages/upstream-llm/fields.tsx:423
+#: src/pages/upstream-llm/fields.tsx:434
 msgid "Used for messages."
 msgstr "Used for messages."
 
@@ -2438,11 +2457,11 @@ msgid "View tools"
 msgstr "View tools"
 
 #: src/layouts/nav.ts:41
-#: src/pages/dashboard/index.tsx:562
+#: src/pages/dashboard/index.tsx:578
 #: src/pages/dashboard/mcp-dashboard.tsx:234
 #: src/pages/mcp-logs/detail-dialog.tsx:103
-#: src/pages/mcp-logs/index.tsx:258
-#: src/pages/mcp-logs/index.tsx:319
+#: src/pages/mcp-logs/index.tsx:260
+#: src/pages/mcp-logs/index.tsx:321
 #: src/pages/request-logs/detail-dialog.tsx:331
 #: src/pages/request-logs/index.tsx:480
 msgid "Virtual Key"
@@ -2460,7 +2479,7 @@ msgstr "Virtual key disabled"
 msgid "Virtual key enabled"
 msgstr "Virtual key enabled"
 
-#: src/pages/dashboard/index.tsx:736
+#: src/pages/dashboard/index.tsx:760
 #: src/pages/dashboard/mcp-dashboard.tsx:491
 msgid "Virtual Keys"
 msgstr "Virtual Keys"

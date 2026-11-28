@@ -14,6 +14,7 @@ use crate::core::{
         request_logs::{self, Status},
     },
     ilike_expr, ilike_id, ilike_query,
+    request_log::output_tps,
     statistics::{
         EffectiveGrain, SeriesGroupBy, StatisticsLatency, StatisticsLatencyStats, StatisticsMetrics,
     },
@@ -27,6 +28,25 @@ const SUCCESS_REQUESTS: &str = "COUNT(*) FILTER (WHERE request_logs.status_code 
 const TOTAL_TOKENS: &str = "COALESCE(SUM(request_logs.total_tokens), 0)";
 const COST: &str = "COALESCE(SUM(request_logs.cost), 0::numeric)";
 const REQUESTS: &str = "COUNT(*)";
+/// Output duration of one request: streaming requests use `output_ms`, while
+/// non-streaming requests also include the wait for the first chunk. Keep this
+/// aligned with `request_log::Model::output_tps`.
+const OUTPUT_DURATION: &str = "request_logs.output_ms + CASE WHEN request_logs.stream THEN 0 \
+     ELSE request_logs.ttft_ms END";
+
+/// Rows that can contribute to an output TPS aggregate.
+fn timed_output_filter() -> String {
+    format!("({OUTPUT_DURATION}) > 0 AND request_logs.output_tokens > 0")
+}
+
+/// Aggregate output TPS used to order grouped statistics.
+fn output_tps_expr() -> SimpleExpr {
+    let timed = timed_output_filter();
+    Expr::cust(format!(
+        "COALESCE((SUM(request_logs.output_tokens) FILTER (WHERE {timed}))::float8 \
+         / NULLIF(SUM({OUTPUT_DURATION}) FILTER (WHERE {timed}), 0), 0)"
+    ))
+}
 
 fn completed_range(from: DateTime<Utc>, to: DateTime<Utc>) -> Condition {
     Condition::all()
@@ -37,6 +57,7 @@ fn completed_range(from: DateTime<Utc>, to: DateTime<Utc>) -> Condition {
 
 /// Append the shared aggregate columns to a grouped or ungrouped query.
 fn select_metrics(mut query: Select<request_logs::Entity>) -> Select<request_logs::Entity> {
+    let timed = timed_output_filter();
     query = query
         .column_as(Expr::cust("COUNT(*)"), "requests")
         .column_as(Expr::cust(SUCCESS_REQUESTS), "success_requests")
@@ -51,6 +72,18 @@ fn select_metrics(mut query: Select<request_logs::Entity>) -> Select<request_log
         .column_as(
             Expr::cust("COALESCE(SUM(request_logs.output_tokens), 0)"),
             "output_tokens",
+        )
+        .column_as(
+            Expr::cust(format!(
+                "COALESCE(SUM(request_logs.output_tokens) FILTER (WHERE {timed}), 0)"
+            )),
+            "timed_output_tokens",
+        )
+        .column_as(
+            Expr::cust(format!(
+                "COALESCE(SUM({OUTPUT_DURATION}) FILTER (WHERE {timed}), 0)"
+            )),
+            "timed_output_ms",
         )
         .column_as(Expr::cust(TOTAL_TOKENS), "total_tokens")
         .column_as(Expr::cust(COST), "cost");
@@ -130,6 +163,10 @@ pub(super) struct MetricsRow {
     input_tokens: i64,
     cached_tokens: i64,
     output_tokens: i64,
+    /// Output tokens and milliseconds of completed requests with a positive
+    /// output duration, used for `output_tps`.
+    timed_output_tokens: i64,
+    timed_output_ms: i64,
     total_tokens: i64,
     cost: Decimal,
     #[sea_orm(nested(prefix = ""))]
@@ -145,6 +182,7 @@ impl MetricsRow {
             input_tokens: self.input_tokens,
             cached_tokens: self.cached_tokens,
             output_tokens: self.output_tokens,
+            output_tps: output_tps(self.timed_output_tokens, self.timed_output_ms),
             total_tokens: self.total_tokens,
             cost: Amount::from_decimal(self.cost),
             latency: self.latency.into_latency(),
@@ -242,11 +280,12 @@ pub(super) fn parse_sorts<T>(
 
 /// Parse the `sort` parameter into whitelisted aggregate orderings. Unknown
 /// fields are ignored; an empty result means no ordering at all.
-fn group_sorts(sort: Option<&str>) -> Vec<(&'static str, Order)> {
+fn group_sorts(sort: Option<&str>) -> Vec<(SimpleExpr, Order)> {
     parse_sorts(sort, |name| match name {
-        "requests" => Some(REQUESTS),
-        "total_tokens" => Some(TOTAL_TOKENS),
-        "cost" => Some(COST),
+        "requests" => Some(Expr::cust(REQUESTS)),
+        "total_tokens" => Some(Expr::cust(TOTAL_TOKENS)),
+        "cost" => Some(Expr::cust(COST)),
+        "output_tps" | "tps" => Some(output_tps_expr()),
         _ => None,
     })
 }
@@ -259,7 +298,7 @@ fn apply_group_sort(
     let sorts = group_sorts(sort);
     let has_sort = !sorts.is_empty();
     for (expr, order) in sorts {
-        query = query.order_by(Expr::cust(expr), order);
+        query = query.order_by(expr, order);
     }
     if has_sort {
         // Keep pagination deterministic when the requested sort has ties.
@@ -462,6 +501,8 @@ mod tests {
         assert!(sql.contains("COUNT(*) FILTER (WHERE request_logs.status_code >= 200"));
         assert!(sql.contains("COALESCE(SUM(request_logs.total_tokens), 0)"));
         assert!(sql.contains("COALESCE(SUM(request_logs.cost), 0::numeric)"));
+        assert!(sql.contains("AS \"timed_output_tokens\""));
+        assert!(sql.contains("AS \"timed_output_ms\""));
         assert!(sql.contains("AVG(request_logs.queue_ms)::float8"));
         assert!(sql.contains("AVG(request_logs.ttft_ms)::float8"));
         assert!(sql.contains("AVG(request_logs.total_ms)::float8"));
@@ -548,6 +589,31 @@ mod tests {
             sql.contains("COALESCE(SUM(request_logs.total_tokens), 0) ASC"),
             "{sql}"
         );
+
+        let sql = group_page_query(
+            GroupDimension::UPSTREAM,
+            &filter(from, to, None, Some("-output_tps")),
+        )
+        .build(DbBackend::Postgres)
+        .sql;
+        assert!(
+            sql.contains("ORDER BY COALESCE((SUM(request_logs.output_tokens) FILTER"),
+            "{sql}"
+        );
+        assert!(sql.contains("NULLIF(SUM(request_logs.output_ms"), "{sql}");
+        assert!(sql.contains(" DESC"), "{sql}");
+
+        let sql = group_page_query(
+            GroupDimension::UPSTREAM,
+            &filter(from, to, None, Some("tps")),
+        )
+        .build(DbBackend::Postgres)
+        .sql;
+        assert!(
+            sql.contains("ORDER BY COALESCE((SUM(request_logs.output_tokens) FILTER"),
+            "{sql}"
+        );
+        assert!(sql.contains(" ASC"), "{sql}");
 
         let sql = group_page_query(
             GroupDimension::UPSTREAM,
@@ -643,6 +709,8 @@ mod tests {
             ("input_tokens".to_owned(), Value::BigInt(Some(100))),
             ("cached_tokens".to_owned(), Value::BigInt(Some(20))),
             ("output_tokens".to_owned(), Value::BigInt(Some(30))),
+            ("timed_output_tokens".to_owned(), Value::BigInt(Some(30))),
+            ("timed_output_ms".to_owned(), Value::BigInt(Some(3000))),
             ("total_tokens".to_owned(), Value::BigInt(Some(130))),
             (
                 "cost".to_owned(),
@@ -682,6 +750,7 @@ mod tests {
         assert_eq!(metrics.input_tokens, 100);
         assert_eq!(metrics.cached_tokens, 20);
         assert_eq!(metrics.output_tokens, 30);
+        assert_eq!(metrics.output_tps, Some(10.0));
         assert_eq!(metrics.total_tokens, 130);
         assert_eq!(metrics.cost.to_string(), "12.34");
         assert_eq!(metrics.latency.queue.avg_ms, Some(1.0));
@@ -708,6 +777,8 @@ mod tests {
             ("input_tokens".to_owned(), Value::BigInt(Some(10))),
             ("cached_tokens".to_owned(), Value::BigInt(Some(2))),
             ("output_tokens".to_owned(), Value::BigInt(Some(5))),
+            ("timed_output_tokens".to_owned(), Value::BigInt(Some(5))),
+            ("timed_output_ms".to_owned(), Value::BigInt(Some(2500))),
             ("total_tokens".to_owned(), Value::BigInt(Some(17))),
             (
                 "cost".to_owned(),
@@ -754,6 +825,7 @@ mod tests {
         assert_eq!(name.as_deref(), Some("openai-a"));
         assert_eq!(metrics.requests, 4);
         assert_eq!(metrics.success_rate, Some(0.75));
+        assert_eq!(metrics.output_tps, Some(2.0));
         assert_eq!(metrics.total_tokens, 17);
         assert_eq!(metrics.cost.to_string(), "0.25");
         assert_eq!(metrics.latency.ttft.p50_ms, Some(15.0));

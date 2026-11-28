@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type ComponentType,
+  type ReactNode,
 } from "react"
 
 import {
@@ -29,12 +30,14 @@ import {
 } from "@/components/ui/tooltip"
 import {
   formatAmount,
+  formatDecimal,
   formatInteger,
   formatLatency,
   formatLatencyOrDash,
   formatLatencyPercentiles,
   formatPercent,
   formatTokenCount,
+  formatTpsOrDash,
 } from "@/lib/format.ts"
 import { sumMoney } from "@/lib/money.ts"
 import { cn } from "@/lib/utils"
@@ -79,6 +82,7 @@ const TREND_METRICS = [
   "requests",
   "success",
   "tokens",
+  "tps",
   "queue",
   "ttft",
   "total",
@@ -112,6 +116,12 @@ function useTrendMetrics(currency: string | undefined) {
         value: (point) => point.total_tokens,
         format: (value) => (value == null ? "—" : formatInteger(locale, value)),
         axis: (value) => formatTokenCount(locale, value),
+      },
+      tps: {
+        label: t`TPS`,
+        value: (point) => point.output_tps,
+        format: (value) => formatTpsOrDash(locale, value),
+        axis: (value) => formatDecimal(locale, value),
       },
       queue: {
         label: t`Queue time`,
@@ -154,6 +164,53 @@ function useTrendMetrics(currency: string | undefined) {
   return { metrics, items }
 }
 
+/** Card shell for a vertical stack of summary rows. */
+function SummaryCard({ children }: { children: ReactNode }) {
+  return (
+    <Card>
+      <CardContent className="flex flex-col gap-1">{children}</CardContent>
+    </Card>
+  )
+}
+
+/** One label/value summary row, optionally with hover details. */
+function StatRow({
+  label,
+  value,
+  detail,
+  className,
+}: {
+  label: ReactNode
+  value: ReactNode
+  detail?: ReactNode
+  className?: string
+}) {
+  const content = (
+    <>
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="font-mono text-lg font-semibold tabular-nums">
+        {value}
+      </span>
+    </>
+  )
+  const rowClass = cn(
+    "flex w-full items-baseline justify-between gap-2",
+    detail && "cursor-help",
+    className
+  )
+  if (!detail) {
+    return <div className={rowClass}>{content}</div>
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<div className={rowClass} />}>
+        {content}
+      </TooltipTrigger>
+      <TooltipContent>{detail}</TooltipContent>
+    </Tooltip>
+  )
+}
+
 /** One timing line: average, with percentiles on hover. */
 function TimingRow({
   label,
@@ -164,29 +221,17 @@ function TimingRow({
 }) {
   const { i18n } = useLingui()
   const locale = i18n.locale
-  const latency = (ms: number | null | undefined) =>
-    formatLatencyOrDash(locale, ms)
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <div className="flex w-full cursor-help items-baseline justify-between gap-2" />
-        }
-      >
-        <span className="text-xs text-muted-foreground">{label}</span>
-        <span className="font-mono text-lg font-semibold tabular-nums">
-          {latency(stats?.avg_ms)}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>
-        {formatLatencyPercentiles(
-          locale,
-          stats?.p50_ms,
-          stats?.p95_ms,
-          stats?.p99_ms
-        )}
-      </TooltipContent>
-    </Tooltip>
+    <StatRow
+      label={label}
+      value={formatLatencyOrDash(locale, stats?.avg_ms)}
+      detail={formatLatencyPercentiles(
+        locale,
+        stats?.p50_ms,
+        stats?.p95_ms,
+        stats?.p99_ms
+      )}
+    />
   )
 }
 
@@ -194,13 +239,11 @@ function TimingRow({
 function TimingCard({ stats }: { stats?: StatisticsLatency }) {
   const { t } = useLingui()
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-1">
-        <TimingRow label={t`Queue time`} stats={stats?.queue} />
-        <TimingRow label={t`TTFT`} stats={stats?.ttft} />
-        <TimingRow label={t`Total duration`} stats={stats?.total} />
-      </CardContent>
-    </Card>
+    <SummaryCard>
+      <TimingRow label={t`Queue time`} stats={stats?.queue} />
+      <TimingRow label={t`TTFT`} stats={stats?.ttft} />
+      <TimingRow label={t`Total duration`} stats={stats?.total} />
+    </SummaryCard>
   )
 }
 
@@ -218,6 +261,40 @@ function TokenValue({ locale, value }: { locale: string; value: number }) {
       </TooltipTrigger>
       <TooltipContent>{exact}</TooltipContent>
     </Tooltip>
+  )
+}
+
+/** Total tokens, their split, and throughput in one card. */
+function TokenCard({ item }: { item?: StatisticsMetrics }) {
+  const { i18n, t } = useLingui()
+  const locale = i18n.locale
+  return (
+    <SummaryCard>
+      <StatRow
+        label={t`TPS`}
+        value={formatTpsOrDash(locale, item?.output_tps)}
+      />
+      <StatRow
+        className="mt-1"
+        label={t`Tokens`}
+        value={
+          item ? <TokenValue locale={locale} value={item.total_tokens} /> : "—"
+        }
+      />
+      <div className="text-xs text-muted-foreground">
+        {item ? (
+          <>
+            {t`Input`} <TokenValue locale={locale} value={item.input_tokens} />{" "}
+            · {t`Cached`}{" "}
+            <TokenValue locale={locale} value={item.cached_tokens} /> ·{" "}
+            {t`Output`}{" "}
+            <TokenValue locale={locale} value={item.output_tokens} />
+          </>
+        ) : (
+          "—"
+        )}
+      </div>
+    </SummaryCard>
   )
 }
 
@@ -356,6 +433,21 @@ const RankedListCard = memo(function RankedListCard({
       headerClassName: "w-20 pl-2 text-right",
       cellClassName: "pl-2 text-right tabular-nums",
       render: (item) => <TokenBreakdown locale={locale} item={item} />,
+    },
+    {
+      key: "tps",
+      header: (
+        <SortHeader
+          active={sortKey === "output_tps"}
+          ascending={ascending}
+          onClick={() => toggleSort("output_tps")}
+        >
+          {t`TPS`}
+        </SortHeader>
+      ),
+      headerClassName: "w-24 pl-2 text-right",
+      cellClassName: "pl-2 text-right tabular-nums",
+      render: (item) => formatTpsOrDash(locale, item.output_tps),
     },
     {
       key: "cost",
@@ -691,28 +783,7 @@ const LlmDashboard = memo(function LlmDashboard({
               : formatPercent(locale, data.success_rate)
           }
         />
-        <MetricCard
-          title={t`Tokens`}
-          value={
-            data ? (
-              <TokenValue locale={locale} value={data.total_tokens} />
-            ) : (
-              "—"
-            )
-          }
-          detail={
-            data && (
-              <>
-                {t`Input`}{" "}
-                <TokenValue locale={locale} value={data.input_tokens} /> ·{" "}
-                {t`Cached`}{" "}
-                <TokenValue locale={locale} value={data.cached_tokens} /> ·{" "}
-                {t`Output`}{" "}
-                <TokenValue locale={locale} value={data.output_tokens} />
-              </>
-            )
-          }
-        />
+        <TokenCard item={data} />
         <TimingCard stats={data?.latency} />
         <MetricCard
           title={t`Cost`}

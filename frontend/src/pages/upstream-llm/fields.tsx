@@ -99,6 +99,12 @@ function parseSeconds(value: string) {
   return parsePositiveInt(value, MAX_INT32)
 }
 
+/** Default model-list URL; empty while the base URL is still empty. */
+function modelsEndpointUrl(base: string) {
+  const trimmed = base.trim().replace(/\/+$/, "")
+  return trimmed === "" ? "" : `${trimmed}/models`
+}
+
 /** Parsed and validated draft values shared by both payload builders. */
 function parseDraft(draft: UpstreamLlmDraft) {
   const idleTimeout = parseSeconds(draft.idleTimeout)
@@ -329,32 +335,36 @@ export function UpstreamLlmFields({
   const { t } = useLingui()
   const id = useId()
   const [showApiKey, setShowApiKey] = useState(false)
+  // Dialog-local override of the derived Model URL; never submitted. Changing
+  // an endpoint or base resets it so the URL follows the configured base again.
+  const [modelsUrlOverride, setModelsUrlOverride] = useState<string | null>(
+    null
+  )
   const needsOpenAI = draft.endpoints.some(
     (endpoint) => endpointProvider(endpoint) === "openai"
   )
   const needsAnthropic = draft.endpoints.includes("anthropic.messages")
-  // Endpoint used for Auto-fetch: a declared protocol wins and a mixed
-  // upstream uses OpenAI; before any endpoint is picked, fall back to
-  // whichever base is filled in. The backend appends `/models` to the base.
-  const modelFetchEndpoint: UpstreamLlmEndpoint | null = needsOpenAI
-    ? "openai.chat_completions"
-    : needsAnthropic
-      ? "anthropic.messages"
-      : draft.openaiBase.trim() !== ""
-        ? "openai.chat_completions"
-        : draft.anthropicBase.trim() !== ""
-          ? "anthropic.messages"
-          : null
+  // Auto-fetch prefers a declared protocol with a base, then any filled base.
   const modelFetchBase =
-    modelFetchEndpoint === "anthropic.messages"
-      ? draft.anthropicBase
-      : draft.openaiBase
+    [
+      needsOpenAI ? draft.openaiBase : "",
+      needsAnthropic ? draft.anthropicBase : "",
+      draft.openaiBase,
+      draft.anthropicBase,
+    ].find((base) => base.trim() !== "") ?? ""
+  const modelsUrl = modelsUrlOverride ?? modelsEndpointUrl(modelFetchBase)
   const currency = useBillingCurrency()
   const pricingValid = useMemo(
     () => pricingDraftValid(draft.pricing),
     [draft.pricing]
   )
   const quotaValid = useMemo(() => quotaDraftValid(draft.quota), [draft.quota])
+
+  /** Endpoint/base changes invalidate a manual Model URL override. */
+  function changeModelSource(patch: Partial<UpstreamLlmDraft>) {
+    setModelsUrlOverride(null)
+    onChange(patch)
+  }
 
   return (
     <Tabs defaultValue="basic">
@@ -394,7 +404,7 @@ export function UpstreamLlmFields({
           </FormRow>
           <EndpointsField
             value={draft.endpoints}
-            onChange={(endpoints) => onChange({ endpoints })}
+            onChange={(endpoints) => changeModelSource({ endpoints })}
           />
           <FormRow
             htmlFor={`${id}-openai-base`}
@@ -411,7 +421,9 @@ export function UpstreamLlmFields({
               placeholder="https://api.openai.com/v1"
               aria-required={needsOpenAI}
               value={draft.openaiBase}
-              onChange={(e) => onChange({ openaiBase: e.target.value })}
+              onChange={(e) =>
+                changeModelSource({ openaiBase: e.target.value })
+              }
             />
           </FormRow>
           <FormRow
@@ -429,7 +441,35 @@ export function UpstreamLlmFields({
               placeholder="https://api.anthropic.com"
               aria-required={needsAnthropic}
               value={draft.anthropicBase}
-              onChange={(e) => onChange({ anthropicBase: e.target.value })}
+              onChange={(e) =>
+                changeModelSource({ anthropicBase: e.target.value })
+              }
+            />
+          </FormRow>
+          <FormRow
+            htmlFor={`${id}-models-url`}
+            label={<Trans>Model URL</Trans>}
+            muted
+            hint={{
+              label: t`Model URL`,
+              content: (
+                <span className="flex flex-col gap-1">
+                  <Trans>
+                    Full URL queried by Auto-fetch; defaults to the selected
+                    base plus /models.
+                  </Trans>
+                  <Trans>This value is not saved.</Trans>
+                </span>
+              ),
+            }}
+          >
+            <Input
+              id={`${id}-models-url`}
+              className="font-mono text-xs text-muted-foreground"
+              maxLength={MAX_BASE_URL_LENGTH}
+              placeholder="https://api.openai.com/v1/models"
+              value={modelsUrl}
+              onChange={(e) => setModelsUrlOverride(e.target.value)}
             />
           </FormRow>
           <FormRow htmlFor={`${id}-api-key`} label={<Trans>API Key</Trans>}>
@@ -516,17 +556,12 @@ export function UpstreamLlmFields({
             />
           </div>
           <ModelField
-            // The fetched schemas belong to one endpoint + base; remount to
-            // abort an in-flight fetch and reset its state when either
-            // changes.
-            key={`${modelFetchEndpoint ?? ""}\u0000${modelFetchBase}`}
             id={`${id}-model`}
             schema={draft.modelSchema}
             onChange={(modelSchema) =>
               onChange({ modelSchema, modelSchemaDirty: true })
             }
-            endpoint={modelFetchEndpoint}
-            base={modelFetchBase}
+            url={modelsUrl}
             apiKey={draft.apiKey}
           />
         </FieldGroup>

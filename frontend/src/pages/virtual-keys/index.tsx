@@ -403,7 +403,7 @@ export function VirtualKeysPage() {
               <TableHead>
                 <Trans>Key</Trans>
               </TableHead>
-              <TableHead className="w-28">
+              <TableHead className="w-32">
                 <Trans>Quota</Trans>
               </TableHead>
               <TableHead className="w-24">

@@ -41,6 +41,7 @@ struct BusinessSnapshot {
     input_tokens: i64,
     cached_tokens: i64,
     output_tokens: i64,
+    output_tps: Option<f64>,
     cost: f64,
     currency: String,
 }
@@ -124,6 +125,7 @@ async fn collect_business(sauron: &Sauron) -> Result<BusinessSnapshot> {
         input_tokens: summary.metrics.input_tokens,
         cached_tokens: summary.metrics.cached_tokens,
         output_tokens: summary.metrics.output_tokens,
+        output_tps: summary.metrics.output_tps,
         cost: f64::try_from(summary.metrics.cost.decimal())?,
         currency: summary.currency,
     })
@@ -239,6 +241,14 @@ fn encode(snapshot: &Snapshot) -> Result<Vec<u8>> {
         success_ratio.set(ratio);
         registry.register(Box::new(success_ratio))?;
     }
+    if let Some(tps) = snapshot.business.output_tps {
+        let output_tps = Gauge::new(
+            "sauron_gateway_output_tps_24h",
+            "Output tokens per second in the last 24 hours",
+        )?;
+        output_tps.set(tps);
+        registry.register(Box::new(output_tps))?;
+    }
 
     let process_gauges: [(&str, &str, i64); 3] = [
         (
@@ -297,6 +307,7 @@ mod tests {
                 input_tokens: 100,
                 cached_tokens: 20,
                 output_tokens: 30,
+                output_tps: Some(12.5),
                 cost: 1.25,
                 currency: "CNY".to_owned(),
             },
@@ -324,6 +335,7 @@ mod tests {
         assert!(body.contains("sauron_gateway_output_tokens_24h 30"));
         assert!(body.contains("sauron_gateway_cost_24h{currency=\"CNY\"} 1.25"));
         assert!(body.contains("sauron_gateway_success_ratio 0.9"));
+        assert!(body.contains("sauron_gateway_output_tps_24h 12.5"));
         assert!(body.contains("sauron_build_info{version=\"1.0.0\"} 1"));
         assert!(body.contains("sauron_uptime_seconds 60"));
         assert!(body.contains("sauron_tokio_workers 4"));

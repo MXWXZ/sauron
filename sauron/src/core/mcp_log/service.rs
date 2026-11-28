@@ -107,14 +107,25 @@ fn list_condition(filter: McpLogListQuery) -> Condition {
     }
 }
 
+/// `TRUE` as a SQL literal so `IS NOT` does not bind it as a parameter.
+fn true_literal() -> Expr {
+    Expr::Constant(Value::Bool(Some(true)))
+}
+
 /// Predicate of a successful tool call: a 2xx HTTP status, no JSON-RPC error,
-/// a tool result not marked `isError`, and no recorded error text.
+/// a tool result not marked `isError`, and no recorded error text. A missing
+/// `tool_is_error` (the client disconnected before a result arrived) is not an
+/// error.
 pub(crate) fn success_condition() -> SimpleExpr {
     mcp_logs::Column::HttpCode
         .is_not_null()
         .and(mcp_logs::Column::HttpCode.between(200, 299))
         .and(mcp_logs::Column::JsonrpcCode.is_null())
-        .and(mcp_logs::Column::ToolIsError.eq(false))
+        .and(
+            mcp_logs::Column::ToolIsError
+                .into_expr()
+                .is_not(true_literal()),
+        )
         .and(mcp_logs::Column::Error.is_null())
 }
 
@@ -125,7 +136,7 @@ fn error_condition(expected: bool) -> SimpleExpr {
     let success = success_condition();
     if expected {
         // `IS NOT $n` is invalid PostgreSQL, so the literal must not be bound.
-        success.is_not(Expr::Constant(Value::Bool(Some(true))))
+        success.is_not(true_literal())
     } else {
         success
     }
@@ -191,7 +202,7 @@ mod tests {
             r#""http_code" IS NOT NULL"#,
             r#""http_code" BETWEEN"#,
             r#""jsonrpc_code" IS NULL"#,
-            r#""tool_is_error" = FALSE"#,
+            r#""tool_is_error" IS NOT TRUE"#,
             r#""error" IS NULL"#,
         ] {
             assert!(success.contains(expected), "missing {expected}: {success}");
@@ -206,7 +217,7 @@ mod tests {
             r#""http_code" IS NOT NULL"#,
             r#""http_code" BETWEEN"#,
             r#""jsonrpc_code" IS NULL"#,
-            r#""tool_is_error" = FALSE"#,
+            r#""tool_is_error" IS NOT TRUE"#,
             r#""error" IS NULL"#,
         ] {
             assert!(error.contains(expected), "missing {expected}: {error}");
@@ -228,8 +239,8 @@ mod tests {
 
         assert!(sql.contains("IS NOT TRUE"), "{sql}");
         assert!(!sql.contains("IS NOT $"), "{sql}");
-        // 200, 299 and FALSE; TRUE and the NULL checks are literals.
-        assert_eq!(values.0.len(), 3, "{sql}");
+        // 200 and 299; TRUE and the NULL checks are literals.
+        assert_eq!(values.0.len(), 2, "{sql}");
     }
 
     #[test]

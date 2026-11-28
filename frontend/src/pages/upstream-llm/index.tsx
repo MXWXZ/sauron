@@ -454,7 +454,7 @@ export function UpstreamLlmsPage() {
               <TableHead className="w-20">
                 <Trans>Status</Trans>
               </TableHead>
-              <TableHead className="w-28">
+              <TableHead className="w-32">
                 <Trans>Usage</Trans>
               </TableHead>
               <TableHead className="w-24">

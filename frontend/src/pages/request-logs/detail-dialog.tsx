@@ -28,6 +28,7 @@ import {
   formatDateTimeSeconds,
   formatInteger,
   formatLatency,
+  formatTpsOrDash,
 } from "@/lib/format.ts"
 import { statusCodeVariant } from "@/lib/status-code.ts"
 import { cn } from "@/lib/utils"
@@ -399,9 +400,14 @@ export const RequestLogDetailDialog = memo(function RequestLogDetailDialog({
 
                 <DetailSection title={t`Usage`}>
                   <UsageBar log={log} />
-                  <DetailField label={t`Cost`}>
-                    <MoneyValue amount={log.cost} currency={currency} />
-                  </DetailField>
+                  <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+                    <DetailField label={t`Cost`}>
+                      <MoneyValue amount={log.cost} currency={currency} />
+                    </DetailField>
+                    <DetailField label={t`TPS`}>
+                      {formatTpsOrDash(i18n.locale, log.output_tps)}
+                    </DetailField>
+                  </div>
                 </DetailSection>
 
                 {log.losses !== null && log.losses.length > 0 && (

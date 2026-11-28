@@ -287,16 +287,14 @@ export function upstreamLlmDetailQuery(id: string) {
 
 /** Schema-fetch payload accepted by `POST /upstream-llms/schema`. */
 export type UpstreamLlmSchemaInput = {
-  /** Any endpoint declared by the upstream; its protocol picks the API. */
-  endpoint: UpstreamLlmEndpoint
-  /** Base URL for that protocol; the backend appends `/models`. */
-  base: string
+  /** Full URL of the upstream model-list endpoint. */
+  url: string
   api_key: string
 }
 
 /**
- * Discover every model exposed by the upstream's `/models` endpoint. Failures
- * are not toasted here; the caller shows the backend detail reason.
+ * Discover every model exposed by the upstream's model-list URL. Failures are
+ * not toasted here; the caller shows the backend detail reason.
  */
 export function fetchUpstreamLlmModels(
   values: UpstreamLlmSchemaInput,

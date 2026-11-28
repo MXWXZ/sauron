@@ -79,8 +79,9 @@ const TONE_BARS: Record<LogTone, string> = {
 type EntityPicker = "upstream" | "virtualKey"
 
 /**
- * A call succeeds only with a 2xx HTTP status, no JSON-RPC error and a tool
- * result that is not marked `isError`; mirroring the backend filter.
+ * A call succeeds only with a 2xx HTTP status, no JSON-RPC error, no
+ * transport/storage error and a tool result that is not marked `isError`;
+ * mirroring the backend filter.
  */
 function logTone(log: McpLogData): LogTone {
   const success =
@@ -88,7 +89,8 @@ function logTone(log: McpLogData): LogTone {
     log.http_code >= 200 &&
     log.http_code <= 299 &&
     log.jsonrpc_code === null &&
-    log.tool_is_error === false
+    log.tool_is_error !== true &&
+    log.error === null
   return success ? "success" : "error"
 }
 

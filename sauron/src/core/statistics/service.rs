@@ -376,6 +376,7 @@ where
 /// charts do not get gaps.
 fn zero_filled_metrics(mut metrics: StatisticsMetrics) -> StatisticsMetrics {
     metrics.success_rate = Some(metrics.success_rate.unwrap_or(0.0));
+    metrics.output_tps = Some(metrics.output_tps.unwrap_or(0.0));
     metrics.latency.queue.zero_fill();
     metrics.latency.ttft.zero_fill();
     metrics.latency.total.zero_fill();
@@ -745,6 +746,7 @@ mod tests {
     fn normal_series_metrics_use_zero_for_missing_values() {
         let metrics = zero_filled_metrics(StatisticsMetrics::default());
         assert_eq!(metrics.success_rate, Some(0.0));
+        assert_eq!(metrics.output_tps, Some(0.0));
         assert_eq!(metrics.latency.queue.avg_ms, Some(0.0));
         assert_eq!(metrics.latency.ttft.p95_ms, Some(0.0));
         assert_eq!(metrics.latency.total.p99_ms, Some(0.0));
@@ -755,6 +757,7 @@ mod tests {
         };
         let json = serde_json::to_value(&point).unwrap();
         assert_eq!(json["success_rate"], 0.0);
+        assert_eq!(json["output_tps"], 0.0);
         assert_eq!(json["latency"]["queue"]["avg_ms"], 0.0);
         assert_eq!(json["latency"]["ttft"]["p50_ms"], 0.0);
         assert_eq!(json["latency"]["total"]["p99_ms"], 0.0);

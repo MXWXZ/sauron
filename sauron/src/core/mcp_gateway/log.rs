@@ -143,6 +143,8 @@ impl ToolCallResult {
                     .and_then(Value::as_bool)
                     .unwrap_or(false),
             );
+        } else {
+            self.error = Some("JSON-RPC response has no result or error".to_owned());
         }
         true
     }
@@ -156,6 +158,8 @@ pub(super) struct ToolCallLog {
     result: ToolCallResult,
     observed: bool,
     logged: bool,
+    /// The client dropped the response before the upstream stream ended.
+    client_disconnect: bool,
 }
 
 impl ToolCallLog {
@@ -167,6 +171,7 @@ impl ToolCallLog {
             result: ToolCallResult::default(),
             observed: false,
             logged: false,
+            client_disconnect: false,
         }
     }
 
@@ -190,6 +195,12 @@ impl ToolCallLog {
         self.observed |= self.result.observe(value, self.expected_id.as_ref());
     }
 
+    /// The client dropped the response before the upstream stream ended, so a
+    /// missing response is expected rather than an error.
+    pub(super) fn mark_client_disconnect(&mut self) {
+        self.client_disconnect = true;
+    }
+
     pub(super) fn has_jsonrpc_error(&self) -> bool {
         self.result.jsonrpc_code.is_some()
     }
@@ -209,7 +220,8 @@ impl ToolCallLog {
             return;
         }
         self.logged = true;
-        if self.expects_response()
+        if !self.client_disconnect
+            && self.expects_response()
             && !self.observed
             && self
                 .http_code
@@ -244,6 +256,19 @@ mod tests {
         result.observe(&value, expected_id.as_ref());
         result
     }
+
+    #[test]
+    fn records_a_matching_response_without_result_or_error() {
+        let mut result = ToolCallResult::default();
+        let value = serde_json::json!({"jsonrpc": "2.0", "id": 1});
+        assert!(result.observe(&value, Some(&serde_json::json!(1))));
+        assert_eq!(
+            result.error.as_deref(),
+            Some("JSON-RPC response has no result or error")
+        );
+        assert_eq!(result.tool_is_error, None);
+    }
+
     #[test]
     fn observes_jsonrpc_errors() {
         let result = observe(

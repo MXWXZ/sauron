@@ -307,10 +307,9 @@ impl UpstreamLlmUpdateReqData {
 /// Schema fetch payload accepted by `POST /upstream-llms/schema`.
 #[derive(Debug, Validate, Deserialize)]
 pub struct UpstreamLlmSchemaReqData {
-    /// Gateway endpoint whose provider determines the model listing API.
-    pub endpoint: Endpoint,
+    /// Full URL of the upstream model-list endpoint.
     #[validate(length(min = 1, max = MAX_URL_LEN))]
-    pub base: String,
+    pub url: String,
     /// API key; may be empty.
     #[serde(default)]
     pub api_key: String,

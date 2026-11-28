@@ -48,7 +48,7 @@ import {
   formatInteger,
   formatLatency,
   formatTokenCount,
-  formatTokensPerSecond,
+  formatTpsOrDash,
 } from "@/lib/format.ts"
 import { useDebouncedValue } from "@/lib/use-debounced-value.ts"
 import { refreshNow } from "@/lib/use-now.ts"
@@ -243,10 +243,6 @@ const RequestLogTableRow = memo(function RequestLogTableRow({
   onOpen: (id: string) => void
 }) {
   const tone = logTone(log)
-  const tokensPerSecond =
-    log.output_tokens !== null && log.output_ms !== null && log.output_ms > 0
-      ? formatTokensPerSecond(locale, log.output_tokens, log.output_ms)
-      : null
   const hasUsage =
     log.input_tokens !== null ||
     log.cached_tokens !== null ||
@@ -311,7 +307,7 @@ const RequestLogTableRow = memo(function RequestLogTableRow({
       </TableCell>
       <TableCell className="w-32">
         <span className="flex flex-col items-center">
-          <span>{tokensPerSecond ?? "—"}</span>
+          <span>{formatTpsOrDash(locale, log.output_tps)}</span>
           <span className="text-xs text-muted-foreground">
             {log.total_ms === null ? "—" : formatLatency(locale, log.total_ms)}
             <span className="text-muted-foreground"> / </span>

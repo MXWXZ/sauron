@@ -9,6 +9,7 @@ const integerFormats = new Map<string, Intl.NumberFormat>()
 const decimalFormats = new Map<string, Intl.NumberFormat>()
 const latencySecondFormats = new Map<string, Intl.NumberFormat>()
 const percentFormats = new Map<string, Intl.NumberFormat>()
+const wholePercentFormats = new Map<string, Intl.NumberFormat>()
 const amountFormats = new Map<string, Intl.NumberFormat>()
 
 /** Get the cached formatter for `locale`, building it on first use. */
@@ -155,6 +156,19 @@ export function formatPercent(locale: string, value: number) {
   ).format(value)
 }
 
+/** Ratio as a whole percentage, e.g. 0.982 → "98%". */
+export function formatPercentWhole(locale: string, value: number) {
+  return cached(
+    wholePercentFormats,
+    locale,
+    () =>
+      new Intl.NumberFormat(locale, {
+        style: "percent",
+        maximumFractionDigits: 0,
+      })
+  ).format(value)
+}
+
 /**
  * Decimal amount rounded half-up to two fraction digits, e.g. "12.345" →
  * "12.35"; the exact decimal string is rounded before formatting.
@@ -224,14 +238,10 @@ export function formatLatencyPercentiles(
   )} · P99 ${formatLatencyOrDash(locale, p99)}`
 }
 
-/**
- * Output token rate, e.g. 123 tokens over 2000 ms → "61.5 t/s". The unit
- * stays literal `t/s` in every locale.
- */
-export function formatTokensPerSecond(
+/** Output token rate, or an em dash when the value is missing. */
+export function formatTpsOrDash(
   locale: string,
-  tokens: number,
-  ms: number
+  value: number | null | undefined
 ) {
-  return `${formatDecimal(locale, tokens / (ms / 1000))} t/s`
+  return value == null ? "—" : `${formatDecimal(locale, value)} t/s`
 }

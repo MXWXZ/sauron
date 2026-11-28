@@ -13,7 +13,8 @@ export const STATISTICS_RANGES = [
 
 export type StatisticsRange = (typeof STATISTICS_RANGES)[number]
 
-export type StatisticsGroupSort = "requests" | "cost" | "total_tokens"
+export type StatisticsGroupSort =
+  "requests" | "cost" | "total_tokens" | "output_tps"
 
 export type StatisticsGroupOrder = "asc" | "desc"
 
@@ -44,6 +45,8 @@ export type StatisticsMetrics = {
   cached_tokens: number
   output_tokens: number
   total_tokens: number
+  /** Output tokens per second over completed requests; null when none. */
+  output_tps: number | null
   /** Decimal string in the billing currency. */
   cost: string
   latency: StatisticsLatency

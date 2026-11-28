@@ -773,9 +773,6 @@ struct CompletionStream<S> {
     status_code: i32,
     sse: bool,
     conversion: Conversion,
-    /// Whether the current error is an upstream failure (counted towards the
-    /// breaker); a client disconnect leaves this false.
-    count_failure: bool,
     error: Option<String>,
     usage: UsageParser,
     /// Protocol converter for non-native streams; `None` for native streams.
@@ -823,7 +820,6 @@ impl<S> CompletionStream<S> {
             status_code,
             sse,
             conversion,
-            count_failure: false,
             error: None,
             usage: UsageParser::new(conversion.upstream),
             converter,
@@ -839,7 +835,6 @@ impl<S> CompletionStream<S> {
     fn conversion_error(&mut self, err: impl std::fmt::Display) -> Bytes {
         let message = format!("protocol conversion failed: {err}");
         self.error = Some(message.clone());
-        self.count_failure = true;
         self.upstream_done = true;
         sse_error_event(self.conversion.request, &message)
     }
@@ -856,18 +851,14 @@ impl<S> CompletionStream<S> {
             self.completion.log.add_losses(converter.take_losses());
         }
         let status_code = self.status_code;
-        let count_failure = self.count_failure;
         let error = self.error.take();
-        let cache_session = error.is_none();
-        let attempt = match (&error, count_failure) {
-            (None, _) => route_cache::UpstreamAttempt::Success,
-            (Some(error), true) => route_cache::UpstreamAttempt::Failure {
+        let attempt = match &error {
+            Some(error) => route_cache::UpstreamAttempt::Failure {
                 error: error.clone(),
             },
-            (Some(error), false) => route_cache::UpstreamAttempt::ClientDisconnect {
-                error: error.clone(),
-            },
+            None => route_cache::UpstreamAttempt::Success,
         };
+        let cache_session = error.is_none();
         let session = self.completion.session.take();
         let mut upstream = std::mem::take(&mut self.completion.upstream);
         let log = self.completion.log.clone();
@@ -1004,7 +995,6 @@ where
                 }
                 Poll::Ready(Some(Err(err))) => {
                     this.error = Some(error_chain(&err));
-                    this.count_failure = true;
                     this.upstream_done = true;
                     if this.sse {
                         // Turn the broken stream into a protocol error event
@@ -1052,9 +1042,6 @@ where
 
 impl<S> Drop for CompletionStream<S> {
     fn drop(&mut self) {
-        if !self.done && self.error.is_none() {
-            self.error = Some("response body was dropped before completion".to_owned());
-        }
         self.complete();
     }
 }

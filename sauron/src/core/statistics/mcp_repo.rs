@@ -383,7 +383,7 @@ mod tests {
         assert!(sql.contains("COUNT(*) AS \"requests\""));
         assert!(sql.contains("COUNT(*) FILTER (WHERE \"mcp_logs\".\"http_code\" IS NOT NULL"));
         assert!(sql.contains("\"mcp_logs\".\"jsonrpc_code\" IS NULL"));
-        assert!(sql.contains("\"mcp_logs\".\"tool_is_error\" = $"));
+        assert!(sql.contains("\"mcp_logs\".\"tool_is_error\" IS NOT TRUE"));
         assert!(sql.contains("\"mcp_logs\".\"error\" IS NULL"));
         assert!(sql.contains("AVG(mcp_logs.duration_ms)::float8"));
         assert!(sql.contains("AS \"latency_p50_ms\""));

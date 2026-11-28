@@ -335,8 +335,10 @@ where
         let (request_cached, response_cached) = tokio::join!(request_cached, response_cached);
         request_body = merge_body(request_body, request_cached);
         response_body = merge_body(response_body, response_cached);
+        let output_tps = log.output_tps();
         Ok(Some(RequestLogDetailRespData {
             log,
+            output_tps,
             request_body,
             response_body,
         }))

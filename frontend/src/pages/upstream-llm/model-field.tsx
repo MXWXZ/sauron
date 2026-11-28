@@ -1,7 +1,7 @@
 import { msg } from "@lingui/core/macro"
 import { Trans, useLingui } from "@lingui/react/macro"
 import { Sparkles } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { ModelSchemaField } from "@/components/model-schema/model-schema-field.tsx"
 import type {
@@ -13,47 +13,50 @@ import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import { apiErrorDetail } from "@/lib/api"
 import { useAbortableFetch } from "@/lib/use-abortable-fetch.ts"
-import { fetchUpstreamLlmModels, type UpstreamLlmEndpoint } from "./api.ts"
+import { fetchUpstreamLlmModels } from "./api.ts"
 import { AutoFetchDialog } from "./auto-fetch-dialog.tsx"
 
 /**
  * Model badge box plus Auto-fetch, which asks the backend to query the
- * upstream's `/models` endpoint and merges picked entries into the schema.
+ * configured model-list URL and merges picked entries into the schema.
  */
 export function ModelField({
   id,
   schema,
   onChange,
-  endpoint,
-  base,
+  url,
   apiKey,
 }: {
   id: string
   schema: ModelSchemas
   onChange: (schema: ModelSchemas) => void
-  /** Declared endpoint whose protocol picks the model-list API. */
-  endpoint: UpstreamLlmEndpoint | null
-  /** Base URL of the selected protocol; the backend appends `/models`. */
-  base: string
+  /** Full URL of the model-list endpoint used by Auto-fetch. */
+  url: string
   apiKey: string
 }) {
   const { i18n } = useLingui()
   const { fetching, run } = useAbortableFetch()
   /** Provider models waiting for the user to pick which ones to add. */
   const [fetched, setFetched] = useState<ModelSchema[] | null>(null)
+  // Ignore a response whose URL was edited while the request was in flight.
+  const urlRef = useRef(url)
+  useEffect(() => {
+    urlRef.current = url
+  }, [url])
   // The key may be empty (providers without authentication); the backend then
   // sends no credential and the provider decides whether to accept it.
-  const canFetch = endpoint !== null && base.trim() !== "" && !fetching
+  const canFetch = url.trim() !== "" && !fetching
 
   async function handleFetch() {
-    if (!canFetch || endpoint === null) {
+    if (!canFetch) {
       return
     }
+    const requestedUrl = url
     try {
       const response = await run((signal) =>
-        fetchUpstreamLlmModels({ endpoint, base, api_key: apiKey }, signal)
+        fetchUpstreamLlmModels({ url: requestedUrl, api_key: apiKey }, signal)
       )
-      if (response === null) {
+      if (response === null || urlRef.current !== requestedUrl) {
         return
       }
       const models = Object.values(response.data.model_schema)
