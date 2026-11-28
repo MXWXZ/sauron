@@ -51,6 +51,10 @@ msgstr "{selectedCount} selected"
 msgid "A model with this ID already exists."
 msgstr "A model with this ID already exists."
 
+#: src/pages/settings/settings-form.tsx:451
+msgid "A new random token will replace the current value. The old token stops working after you save."
+msgstr "A new random token will replace the current value. The old token stops working after you save."
+
 #: src/pages/router-policy/index.tsx:399
 #: src/pages/upstream-llm/index.tsx:472
 #: src/pages/upstream-mcp/index.tsx:427
@@ -101,7 +105,7 @@ msgstr "Add router policies"
 msgid "Add selected"
 msgstr "Add selected"
 
-#: src/pages/settings/settings-form.tsx:396
+#: src/pages/settings/settings-form.tsx:509
 msgid "All users have been signed out."
 msgstr "All users have been signed out."
 
@@ -187,15 +191,19 @@ msgstr "Back to home"
 msgid "Basic info"
 msgstr "Basic info"
 
+#: src/pages/settings/settings-form.tsx:403
+msgid "Bearer token for the /metrics endpoint. Leave empty to disable the endpoint; it returns 404 while disabled."
+msgstr "Bearer token for the /metrics endpoint. Leave empty to disable the endpoint; it returns 404 while disabled."
+
 #: src/pages/request-logs/detail-dialog.tsx:91
 msgid "Body not captured (request data logging is disabled)."
 msgstr "Body not captured (request data logging is disabled)."
 
-#: src/pages/settings/settings-form.tsx:57
+#: src/pages/settings/settings-form.tsx:60
 msgid "bytes"
 msgstr "bytes"
 
-#: src/pages/settings/settings-form.tsx:395
+#: src/pages/settings/settings-form.tsx:508
 msgid "Cache cleared"
 msgstr "Cache cleared"
 
@@ -232,7 +240,7 @@ msgstr "Cached Tokens"
 msgid "Cancel"
 msgstr "Cancel"
 
-#: src/pages/settings/settings-form.tsx:473
+#: src/pages/settings/settings-form.tsx:586
 msgid "CEL cache size"
 msgstr "CEL cache size"
 
@@ -252,7 +260,7 @@ msgstr "Checking CEL expression"
 msgid "Clear"
 msgstr "Clear"
 
-#: src/pages/settings/settings-form.tsx:436
+#: src/pages/settings/settings-form.tsx:549
 msgid "Clear all caches?"
 msgstr "Clear all caches?"
 
@@ -260,9 +268,9 @@ msgstr "Clear all caches?"
 msgid "Clear all models"
 msgstr "Clear all models"
 
-#: src/pages/settings/settings-form.tsx:414
-#: src/pages/settings/settings-form.tsx:429
-#: src/pages/settings/settings-form.tsx:438
+#: src/pages/settings/settings-form.tsx:527
+#: src/pages/settings/settings-form.tsx:542
+#: src/pages/settings/settings-form.tsx:551
 msgid "Clear cache"
 msgstr "Clear cache"
 
@@ -367,6 +375,10 @@ msgstr "Copy OpenAI base URL"
 msgid "Copy session ID"
 msgstr "Copy session ID"
 
+#: src/pages/settings/settings-form.tsx:434
+msgid "Copy token"
+msgstr "Copy token"
+
 #: src/pages/dashboard/index.tsx:135
 #: src/pages/dashboard/index.tsx:368
 #: src/pages/dashboard/index.tsx:593
@@ -399,7 +411,7 @@ msgstr "Created At"
 msgid "Crosses midnight; weekdays refer to the start day."
 msgstr "Crosses midnight; weekdays refer to the start day."
 
-#: src/pages/settings/settings-form.tsx:327
+#: src/pages/settings/settings-form.tsx:350
 msgid "Currency"
 msgstr "Currency"
 
@@ -409,7 +421,7 @@ msgstr "Currency"
 msgid "Daily"
 msgstr "Daily"
 
-#: src/pages/settings/settings-form.tsx:408
+#: src/pages/settings/settings-form.tsx:521
 msgid "Danger zone"
 msgstr "Danger zone"
 
@@ -421,7 +433,7 @@ msgstr "Dashboard"
 msgid "Dashboard view"
 msgstr "Dashboard view"
 
-#: src/pages/settings/settings-form.tsx:52
+#: src/pages/settings/settings-form.tsx:55
 msgid "days"
 msgstr "days"
 
@@ -645,7 +657,7 @@ msgstr "Endpoint"
 msgid "Endpoints"
 msgstr "Endpoints"
 
-#: src/pages/settings/settings-form.tsx:335
+#: src/pages/settings/settings-form.tsx:358
 msgid "Enter 1 to 16 characters."
 msgstr "Enter 1 to 16 characters."
 
@@ -674,19 +686,19 @@ msgstr "Enter a time from 00:00 to 23:59."
 msgid "Enter a time from 00:00 to 24:00."
 msgstr "Enter a time from 00:00 to 24:00."
 
-#: src/pages/settings/settings-form.tsx:484
+#: src/pages/settings/settings-form.tsx:597
 msgid "Enter a whole number of at least {MIN_MAX_CEL_ITEMS}."
 msgstr "Enter a whole number of at least {MIN_MAX_CEL_ITEMS}."
 
-#: src/pages/settings/settings-form.tsx:504
+#: src/pages/settings/settings-form.tsx:617
 msgid "Enter a whole number of at least {MIN_MAX_REQUEST_BODY_BUFFER} bytes."
 msgstr "Enter a whole number of at least {MIN_MAX_REQUEST_BODY_BUFFER} bytes."
 
-#: src/pages/settings/settings-form.tsx:536
+#: src/pages/settings/settings-form.tsx:649
 msgid "Enter a whole number of at least {MIN_SESSION_TTL} seconds."
 msgstr "Enter a whole number of at least {MIN_SESSION_TTL} seconds."
 
-#: src/pages/settings/settings-form.tsx:464
+#: src/pages/settings/settings-form.tsx:577
 msgid "Enter a whole number of at least {MIN_TOKEN_TTL} seconds."
 msgstr "Enter a whole number of at least {MIN_TOKEN_TTL} seconds."
 
@@ -797,7 +809,15 @@ msgstr "Filter or add"
 msgid "Format JSON"
 msgstr "Format JSON"
 
-#: src/pages/settings/settings-form.tsx:60
+#: src/pages/settings/settings-form.tsx:452
+msgid "Generate"
+msgstr "Generate"
+
+#: src/pages/settings/settings-form.tsx:437
+msgid "Generate random token"
+msgstr "Generate random token"
+
+#: src/pages/settings/settings-form.tsx:63
 msgid "GiB"
 msgstr "GiB"
 
@@ -834,6 +854,10 @@ msgstr "Hide key"
 msgid "Hide password"
 msgstr "Hide password"
 
+#: src/pages/settings/settings-form.tsx:429
+msgid "Hide token"
+msgstr "Hide token"
+
 #: src/pages/upstream-mcp/headers-field.tsx:116
 msgid "Hide value"
 msgstr "Hide value"
@@ -842,19 +866,19 @@ msgstr "Hide value"
 msgid "Hour"
 msgstr "Hour"
 
-#: src/pages/settings/settings-form.tsx:51
+#: src/pages/settings/settings-form.tsx:54
 msgid "hours"
 msgstr "hours"
 
-#: src/pages/settings/settings-form.tsx:458
+#: src/pages/settings/settings-form.tsx:571
 msgid "How long a login token stays valid."
 msgstr "How long a login token stays valid."
 
-#: src/pages/settings/settings-form.tsx:527
+#: src/pages/settings/settings-form.tsx:640
 msgid "How long an upstream route stays sticky for a session."
 msgstr "How long an upstream route stays sticky for a session."
 
-#: src/pages/settings/settings-form.tsx:475
+#: src/pages/settings/settings-form.tsx:588
 msgid "How many compiled CEL programs are kept in the cache."
 msgstr "How many compiled CEL programs are kept in the cache."
 
@@ -923,15 +947,15 @@ msgstr "Integration guide"
 msgid "Invalid JSON."
 msgstr "Invalid JSON."
 
-#: src/pages/settings/settings-form.tsx:417
+#: src/pages/settings/settings-form.tsx:530
 msgid "Invalidate every cached value, including all login tokens."
 msgstr "Invalidate every cached value, including all login tokens."
 
-#: src/pages/settings/settings-form.tsx:479
+#: src/pages/settings/settings-form.tsx:592
 msgid "items"
 msgstr "items"
 
-#: src/pages/settings/settings-form.tsx:518
+#: src/pages/settings/settings-form.tsx:631
 msgid "Keep the raw request content in the request logs."
 msgstr "Keep the raw request content in the request logs."
 
@@ -945,7 +969,7 @@ msgstr "key"
 msgid "Key"
 msgstr "Key"
 
-#: src/pages/settings/settings-form.tsx:58
+#: src/pages/settings/settings-form.tsx:61
 msgid "KiB"
 msgstr "KiB"
 
@@ -1008,7 +1032,7 @@ msgstr "Load (avg/peak)"
 msgid "Loading..."
 msgstr "Loading..."
 
-#: src/pages/settings/settings-form.tsx:516
+#: src/pages/settings/settings-form.tsx:629
 msgid "Log request data"
 msgstr "Log request data"
 
@@ -1016,7 +1040,7 @@ msgstr "Log request data"
 msgid "Login"
 msgstr "Login"
 
-#: src/pages/settings/settings-form.tsx:457
+#: src/pages/settings/settings-form.tsx:570
 msgid "Login token TTL"
 msgstr "Login token TTL"
 
@@ -1095,7 +1119,15 @@ msgstr "MCP tools removed from this virtual key"
 msgid "Metric"
 msgstr "Metric"
 
-#: src/pages/settings/settings-form.tsx:59
+#: src/pages/settings/settings-form.tsx:661
+msgid "Metrics"
+msgstr "Metrics"
+
+#: src/pages/settings/settings-form.tsx:401
+msgid "Metrics token"
+msgstr "Metrics token"
+
+#: src/pages/settings/settings-form.tsx:62
 msgid "MiB"
 msgstr "MiB"
 
@@ -1103,7 +1135,7 @@ msgstr "MiB"
 msgid "Minute"
 msgstr "Minute"
 
-#: src/pages/settings/settings-form.tsx:50
+#: src/pages/settings/settings-form.tsx:53
 msgid "minutes"
 msgstr "minutes"
 
@@ -1329,6 +1361,10 @@ msgstr "Non-streaming"
 msgid "Normal"
 msgstr "Normal"
 
+#: src/pages/settings/settings-form.tsx:422
+msgid "Not configured"
+msgstr "Not configured"
+
 #: src/pages/upstream-llm/view-dialog.tsx:237
 #: src/pages/upstream-llm/view-dialog.tsx:250
 #: src/pages/upstream-llm/view-dialog.tsx:263
@@ -1391,7 +1427,7 @@ msgstr "Page not found"
 msgid "Page number"
 msgstr "Page number"
 
-#: src/pages/settings/settings-form.tsx:452
+#: src/pages/settings/settings-form.tsx:565
 msgid "Parameter settings"
 msgstr "Parameter settings"
 
@@ -1604,6 +1640,10 @@ msgstr "Remove selected MCP tools"
 msgid "Remove selected router policies"
 msgstr "Remove selected router policies"
 
+#: src/pages/settings/settings-form.tsx:450
+msgid "Replace metrics token?"
+msgstr "Replace metrics token?"
+
 #: src/pages/dashboard/integration-guide.tsx:85
 msgid "Replace the placeholder with the upstream MCP name."
 msgstr "Replace the placeholder with the upstream MCP name."
@@ -1617,7 +1657,7 @@ msgstr "Request"
 msgid "Request body"
 msgstr "Request body"
 
-#: src/pages/settings/settings-form.tsx:492
+#: src/pages/settings/settings-form.tsx:605
 msgid "Request data buffer"
 msgstr "Request data buffer"
 
@@ -1639,7 +1679,7 @@ msgstr "Request failed with status {status}"
 msgid "Request log"
 msgstr "Request log"
 
-#: src/pages/settings/settings-form.tsx:494
+#: src/pages/settings/settings-form.tsx:607
 msgid "Request log records are buffered and written to the database once this size is reached."
 msgstr "Request log records are buffered and written to the database once this size is reached."
 
@@ -1772,7 +1812,7 @@ msgstr "Routing"
 #: src/components/model-schema/model-schema-dialog.tsx:435
 #: src/pages/router-policy/edit-dialog.tsx:130
 #: src/pages/router-policy/option-picker-dialog.tsx:167
-#: src/pages/settings/settings-form.tsx:198
+#: src/pages/settings/settings-form.tsx:221
 #: src/pages/upstream-llm/edit-dialog.tsx:126
 #: src/pages/upstream-mcp/edit-dialog.tsx:127
 #: src/pages/virtual-keys/edit-dialog.tsx:135
@@ -1853,7 +1893,7 @@ msgstr "Search upstream MCPs"
 msgid "Search virtual keys"
 msgstr "Search virtual keys"
 
-#: src/pages/settings/settings-form.tsx:49
+#: src/pages/settings/settings-form.tsx:52
 #: src/pages/upstream-llm/fields.tsx:467
 #: src/pages/upstream-llm/fields.tsx:478
 #: src/pages/upstream-llm/fields.tsx:502
@@ -1918,6 +1958,10 @@ msgstr "Select virtual key"
 msgid "Send"
 msgstr "Send"
 
+#: src/pages/settings/settings-form.tsx:411
+msgid "Send it as the Bearer token when scraping /metrics."
+msgstr "Send it as the Bearer token when scraping /metrics."
+
 #: src/lib/api.ts:142
 msgid "Session expired, please sign in again"
 msgstr "Session expired, please sign in again"
@@ -1931,7 +1975,7 @@ msgstr "Session expired, please sign in again"
 msgid "Session ID"
 msgstr "Session ID"
 
-#: src/pages/settings/settings-form.tsx:525
+#: src/pages/settings/settings-form.tsx:638
 msgid "Session TTL"
 msgstr "Session TTL"
 
@@ -1950,6 +1994,10 @@ msgstr "Show key"
 #: src/pages/login/login-form.tsx:112
 msgid "Show password"
 msgstr "Show password"
+
+#: src/pages/settings/settings-form.tsx:429
+msgid "Show token"
+msgstr "Show token"
 
 #: src/pages/upstream-mcp/headers-field.tsx:116
 msgid "Show value"
@@ -2061,7 +2109,7 @@ msgstr "The provider returned no model entries."
 msgid "The Streamable HTTP endpoint of the MCP server."
 msgstr "The Streamable HTTP endpoint of the MCP server."
 
-#: src/pages/settings/settings-form.tsx:437
+#: src/pages/settings/settings-form.tsx:550
 msgid "This clears every cached value, including login tokens. All users, including you, will be signed out immediately."
 msgstr "This clears every cached value, including login tokens. All users, including you, will be signed out immediately."
 
@@ -2218,11 +2266,11 @@ msgstr "TTFT"
 msgid "Unexpected server response"
 msgstr "Unexpected server response"
 
-#: src/pages/settings/settings-form.tsx:295
+#: src/pages/settings/settings-form.tsx:318
 msgid "Unit"
 msgstr "Unit"
 
-#: src/pages/settings/settings-form.tsx:329
+#: src/pages/settings/settings-form.tsx:352
 msgid "Unit label for prices and quotas; existing amounts are not converted."
 msgstr "Unit label for prices and quotas; existing amounts are not converted."
 

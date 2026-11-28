@@ -17,6 +17,9 @@ export type SettingsData = {
   billing: {
     currency: string
   }
+  metrics: {
+    token: string
+  }
 }
 
 /** Minimum `token_ttl` accepted by the backend, in seconds. */
@@ -86,6 +89,7 @@ export type SettingsUpdateInput = {
   cache?: Partial<SettingsData["cache"]>
   request?: Partial<SettingsData["request"]>
   billing?: Partial<SettingsData["billing"]>
+  metrics?: Partial<SettingsData["metrics"]>
   flush_cache?: boolean
 }
 

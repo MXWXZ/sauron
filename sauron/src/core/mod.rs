@@ -204,6 +204,7 @@ pub mod entity;
 pub mod gateway;
 pub mod mcp_gateway;
 pub mod mcp_log;
+pub mod metrics;
 pub mod request_log;
 pub mod route_cache;
 pub mod router_policy;
@@ -507,12 +508,18 @@ pub fn new_api() -> Vec<Router> {
     ]
 }
 
-/// Gateway routes mounted at the application root, authenticated by virtual
-/// keys; LLM endpoints are also mounted with the `/v1` prefix. `/mcp/{name}`
-/// forwards Streamable HTTP MCP traffic to the named upstream MCP.
+/// Gateway routes mounted at the application root. LLM endpoints and
+/// `/mcp/{name}` are authenticated by virtual keys; LLM endpoints are also
+/// mounted with the `/v1` prefix. `/metrics` uses the dedicated token from the
+/// `metrics.token` setting instead.
 pub fn new_gateway_api() -> Vec<Router> {
     let user = new_user_checker();
     let mut routers = Vec::new();
+    routers.push(Router {
+        path: "/metrics".into(),
+        route: web::get().to(metrics::api::get_metrics),
+        checker: Some(Rc::new(metrics::MetricsChecker)),
+    });
     push_gateway_routes(&mut routers, &user, "/openai", "models", || {
         web::get().to(gateway::api::list_models)
     });

@@ -259,27 +259,40 @@ struct AuthChecker {
     level: UserLevel,
 }
 
+/// Extract the login token from `Authorization: Bearer <token>`, falling back
+/// to the `x-api-key` header when it is absent or malformed.
+pub(crate) fn extract_token(headers: &header::HeaderMap) -> Option<&str> {
+    headers
+        .get(AUTH_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| {
+            let (scheme, token) = value.split_once(' ')?;
+            scheme.eq_ignore_ascii_case("Bearer").then_some(token)
+        })
+        .or_else(|| {
+            headers
+                .get(API_KEY_HEADER)
+                .and_then(|value| value.to_str().ok())
+        })
+        .filter(|token| !token.is_empty())
+}
+
+/// Build an unauthorized error that advertises the Bearer scheme per RFC 6750.
+pub(crate) fn unauthorized_bearer(message: &'static str) -> actix_web::Error {
+    let mut err = ErrorUnauthorized(message);
+    err.add_response_mapper(|mut res| {
+        res.headers_mut().insert(
+            header::WWW_AUTHENTICATE,
+            header::HeaderValue::from_static("Bearer"),
+        );
+        res
+    });
+    err
+}
+
 impl AuthChecker {
     fn new(level: UserLevel) -> Self {
         Self { level }
-    }
-
-    /// Extract the login token from `Authorization: Bearer <token>`, falling
-    /// back to the `x-api-key` header when it is absent or malformed.
-    fn extract_token(headers: &header::HeaderMap) -> Option<&str> {
-        headers
-            .get(AUTH_HEADER)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| {
-                let (scheme, token) = value.split_once(' ')?;
-                scheme.eq_ignore_ascii_case("Bearer").then_some(token)
-            })
-            .or_else(|| {
-                headers
-                    .get(API_KEY_HEADER)
-                    .and_then(|value| value.to_str().ok())
-            })
-            .filter(|token| !token.is_empty())
     }
 
     /// Parse the token, look it up and store the result as [`Request`],
@@ -287,7 +300,7 @@ impl AuthChecker {
     async fn check_token(req: &mut ServiceRequest) -> Result<UserLevel> {
         let sauron = req.app_data::<Data<Sauron>>().unwrap();
         let global = req.app_data::<Data<GlobalState>>().unwrap();
-        let token = Self::extract_token(req.headers());
+        let token = extract_token(req.headers());
         let span = Span::current();
         let mut req_ext = Request {
             token: TokenCache {
@@ -323,16 +336,7 @@ impl Checker for AuthChecker {
         if self.level == UserLevel::Guest || self.level == level {
             Ok(())
         } else if level == UserLevel::Guest {
-            // RFC 6750 (Bearer): advertise the scheme on 401 responses.
-            let mut err = ErrorUnauthorized("authentication required");
-            err.add_response_mapper(|mut res| {
-                res.headers_mut().insert(
-                    header::WWW_AUTHENTICATE,
-                    header::HeaderValue::from_static("Bearer"),
-                );
-                res
-            });
-            Err(err)
+            Err(unauthorized_bearer("authentication required"))
         } else {
             Err(ErrorForbidden("permission denied"))
         }
@@ -362,7 +366,7 @@ pub fn new_api() -> Vec<Router> {
 mod tests {
     use actix_cloud::actix_web::http::header::{HeaderMap, HeaderName, HeaderValue};
 
-    use super::AuthChecker;
+    use super::extract_token;
 
     fn header_map(pairs: &[(&str, &str)]) -> HeaderMap {
         let mut headers = HeaderMap::new();
@@ -378,35 +382,32 @@ mod tests {
     #[test]
     fn extracts_bearer_token() {
         let headers = header_map(&[("authorization", "Bearer token")]);
-        assert_eq!(AuthChecker::extract_token(&headers), Some("token"));
+        assert_eq!(extract_token(&headers), Some("token"));
         let headers = header_map(&[("authorization", "bearer token")]);
-        assert_eq!(AuthChecker::extract_token(&headers), Some("token"));
+        assert_eq!(extract_token(&headers), Some("token"));
     }
 
     #[test]
     fn falls_back_to_api_key() {
         let headers = header_map(&[("x-api-key", "key")]);
-        assert_eq!(AuthChecker::extract_token(&headers), Some("key"));
+        assert_eq!(extract_token(&headers), Some("key"));
         let headers = header_map(&[("authorization", "Basic token"), ("x-api-key", "key")]);
-        assert_eq!(AuthChecker::extract_token(&headers), Some("key"));
+        assert_eq!(extract_token(&headers), Some("key"));
     }
 
     #[test]
     fn prefers_authorization() {
         let headers = header_map(&[("authorization", "Bearer token"), ("x-api-key", "key")]);
-        assert_eq!(AuthChecker::extract_token(&headers), Some("token"));
+        assert_eq!(extract_token(&headers), Some("token"));
     }
 
     #[test]
     fn rejects_empty_tokens() {
         assert_eq!(
-            AuthChecker::extract_token(&header_map(&[("authorization", "Bearer ")])),
+            extract_token(&header_map(&[("authorization", "Bearer ")])),
             None
         );
-        assert_eq!(
-            AuthChecker::extract_token(&header_map(&[("x-api-key", "")])),
-            None
-        );
-        assert_eq!(AuthChecker::extract_token(&HeaderMap::new()), None);
+        assert_eq!(extract_token(&header_map(&[("x-api-key", "")])), None);
+        assert_eq!(extract_token(&HeaderMap::new()), None);
     }
 }

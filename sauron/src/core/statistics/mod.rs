@@ -2,7 +2,7 @@ pub mod api;
 mod mcp_repo;
 mod repo;
 pub(crate) mod sampler;
-mod scheduler_repo;
+pub(crate) mod scheduler_repo;
 pub mod service;
 
 use actix_cloud::chrono::{DateTime, Utc};

@@ -11,8 +11,9 @@ use sea_orm::{DatabaseTransaction, TransactionTrait, prelude::*};
 use crate::core::setting::{
     ADMIN_PASSWORD_KEY, ADMIN_USERNAME_KEY, ADMIN_USERNAME_MAX_LEN, AUTH_TOKEN_TTL, AuthSettings,
     BILLING_CURRENCY, BillingSettings, CACHE_MAX_CEL_ITEMS, CACHE_MAX_REQUEST_BODY_BUFFER,
-    CacheSettings, DEFAULT_BILLING_CURRENCY, DEFAULTS, REQUEST_LOG_DATA, REQUEST_SESSION_TTL,
-    RequestSettings, SettingDef, SettingMeta, SettingValue, SettingsRespData, repo::SettingRepo,
+    CacheSettings, DEFAULT_BILLING_CURRENCY, DEFAULTS, METRICS_TOKEN, MetricsSettings,
+    REQUEST_LOG_DATA, REQUEST_SESSION_TTL, RequestSettings, SettingDef, SettingMeta, SettingValue,
+    SettingsRespData, repo::SettingRepo,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -144,6 +145,9 @@ where
                 } else {
                     currency
                 },
+            },
+            metrics: MetricsSettings {
+                token: Self::parse_map(&settings, METRICS_TOKEN.key)?,
             },
         })
     }

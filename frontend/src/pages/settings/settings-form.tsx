@@ -2,16 +2,19 @@ import type { MessageDescriptor } from "@lingui/core"
 import { msg } from "@lingui/core/macro"
 import { Trans, useLingui } from "@lingui/react/macro"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Trash2 } from "lucide-react"
+import { Dices, EyeIcon, EyeOffIcon, Trash2 } from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 
 import { ConfirmDialog } from "@/components/confirm-dialog.tsx"
+import { CopyButton } from "@/components/copy-button.tsx"
+import { IconButton } from "@/components/icon-button.tsx"
 import { Button } from "@/components/ui/button"
 import { FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
   InputGroup,
   InputGroupAddon,
+  InputGroupButton,
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group"
@@ -65,6 +68,26 @@ type UnitOption = {
   /** Base units per unit: seconds for durations, bytes for sizes. */
   factor: number
   label: MessageDescriptor
+}
+
+/** 32 random alphanumeric characters for a new metrics bearer token. */
+function randomMetricsToken() {
+  const alphabet =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+  const token: string[] = []
+  while (token.length < 32) {
+    for (const byte of crypto.getRandomValues(new Uint8Array(32))) {
+      // Reject the top values so the modulo is unbiased.
+      if (byte >= 248) {
+        continue
+      }
+      token.push(alphabet[byte % alphabet.length])
+      if (token.length === 32) {
+        break
+      }
+    }
+  }
+  return token.join("")
 }
 
 /** Largest unit that divides `value` evenly, defaulting to the smallest one. */
@@ -347,6 +370,96 @@ function CurrencySettingRow({ value }: { value: string }) {
   )
 }
 
+/** Password-style metrics token with reveal and random generation. */
+function MetricsTokenSettingRow({ value }: { value: string }) {
+  const { t } = useLingui()
+  const mutation = useUpdateSettings()
+  const [draft, setDraft] = useState(value)
+  const [revealed, setRevealed] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const canSave = draft !== value
+
+  function generate() {
+    setDraft(randomMetricsToken())
+    setRevealed(true)
+  }
+
+  function handleGenerate() {
+    // Replacing a non-empty token will invalidate existing scrapers; generate
+    // only after the administrator confirms.
+    if (value !== "" || draft !== "") {
+      setConfirmOpen(true)
+      return
+    }
+    generate()
+  }
+
+  return (
+    <>
+      <SettingRowFrame
+        id="metrics-token"
+        title={<Trans>Metrics token</Trans>}
+        description={
+          <Trans>
+            Bearer token for the /metrics endpoint. Leave empty to disable the
+            endpoint; it returns 404 while disabled.
+          </Trans>
+        }
+        canSave={canSave}
+        pending={mutation.isPending}
+        hint={
+          <Trans>Send it as the Bearer token when scraping /metrics.</Trans>
+        }
+        onSubmit={() => mutation.mutate({ metrics: { token: draft } })}
+      >
+        <InputGroup className="w-52 sm:w-96">
+          <InputGroupInput
+            id="metrics-token"
+            className="font-mono text-xs"
+            type={revealed ? "text" : "password"}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={t`Not configured`}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+          <InputGroupAddon align="inline-end">
+            <InputGroupButton
+              size="icon-xs"
+              aria-label={revealed ? t`Hide token` : t`Show token`}
+              onClick={() => setRevealed((current) => !current)}
+            >
+              {revealed ? <EyeOffIcon /> : <EyeIcon />}
+            </InputGroupButton>
+            {draft !== "" && <CopyButton text={draft} label={t`Copy token`} />}
+            <IconButton
+              icon={Dices}
+              label={t`Generate random token`}
+              variant="ghost"
+              size="icon-xs"
+              type="button"
+              disabled={mutation.isPending}
+              onClick={handleGenerate}
+            />
+          </InputGroupAddon>
+        </InputGroup>
+      </SettingRowFrame>
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={t`Replace metrics token?`}
+        description={t`A new random token will replace the current value. The old token stops working after you save.`}
+        confirmLabel={t`Generate`}
+        loading={false}
+        onConfirm={() => {
+          generate()
+          setConfirmOpen(false)
+        }}
+      />
+    </>
+  )
+}
+
 /** Boolean row: toggling saves immediately and reflects the cached value. */
 function SwitchSettingRow({
   id,
@@ -541,6 +654,14 @@ export function SettingsForm({ settings }: { settings: SettingsData }) {
             payload={(session_ttl) => ({ request: { session_ttl } })}
           />
           <CurrencySettingRow value={settings.billing.currency} />
+        </div>
+      </section>
+      <section className="flex flex-col gap-3">
+        <h2 className="text-2xl font-semibold tracking-tight">
+          <Trans>Metrics</Trans>
+        </h2>
+        <div className="divide-y rounded-lg border">
+          <MetricsTokenSettingRow value={settings.metrics.token} />
         </div>
       </section>
       <DangerZone />

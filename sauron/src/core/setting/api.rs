@@ -14,7 +14,7 @@ use crate::{
     api::Sauron,
     core::setting::{
         AUTH_TOKEN_TTL, BILLING_CURRENCY, CACHE_MAX_CEL_ITEMS, CACHE_MAX_REQUEST_BODY_BUFFER,
-        REQUEST_LOG_DATA, REQUEST_SESSION_TTL, SettingsReqData,
+        METRICS_TOKEN, REQUEST_LOG_DATA, REQUEST_SESSION_TTL, SettingsReqData,
         service::{SettingService, invalidate_cached},
     },
     finish_data, finish_err,
@@ -39,6 +39,7 @@ pub async fn update_settings(
     let log_data = data.request.log_data;
     let session_ttl = data.request.session_ttl;
     let currency = data.billing.currency;
+    let metrics_token = data.metrics.token;
 
     if let Some(value) = max_request_body_buffer
         && value >= sauron.config.cache.max_size
@@ -75,6 +76,9 @@ pub async fn update_settings(
     if let Some(currency) = &currency {
         values.billing.currency = service.set(&BILLING_CURRENCY, currency.clone()).await?;
     }
+    if let Some(token) = &metrics_token {
+        values.metrics.token = service.set(&METRICS_TOKEN, token.clone()).await?;
+    }
     tx.commit().await?;
     sauron.cel.set_max(values.cache.max_cel_items);
     if log_data.is_some() {
@@ -85,6 +89,9 @@ pub async fn update_settings(
     }
     if session_ttl.is_some() {
         invalidate_cached(&global.memorydb, &REQUEST_SESSION_TTL).await?;
+    }
+    if metrics_token.is_some() {
+        invalidate_cached(&global.memorydb, &METRICS_TOKEN).await?;
     }
     if flush_cache == Some(true) {
         global.memorydb.flush().await?;
@@ -97,6 +104,7 @@ pub async fn update_settings(
         log_data = ?log_data,
         session_ttl = ?session_ttl,
         currency = ?currency,
+        metrics_token_updated = metrics_token.is_some(),
         flush_cache = ?flush_cache,
         "update settings"
     );

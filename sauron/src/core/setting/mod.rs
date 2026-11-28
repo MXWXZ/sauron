@@ -131,8 +131,15 @@ pub static REQUEST_LOG_DATA: SettingDef<bool> = SettingDef {
 /// Gateway session route cache TTL.
 pub static REQUEST_SESSION_TTL: SettingDef<Duration> = SettingDef {
     key: "request.session_ttl",
-    default: Duration::from_secs(3600 * 24 * 7),
+    default: Duration::from_secs(3600 * 24),
     cache_key: Some("setting:request.session_ttl"),
+};
+
+/// Dedicated bearer token for the `/metrics` endpoint; empty disables it.
+pub static METRICS_TOKEN: SettingDef<String> = SettingDef {
+    key: "metrics.token",
+    default: String::new(),
+    cache_key: Some("setting:metrics.token"),
 };
 
 /// Default currency label of prices and quotas.
@@ -154,6 +161,7 @@ pub static DEFAULTS: &[&dyn SettingMeta] = &[
     &REQUEST_LOG_DATA,
     &REQUEST_SESSION_TTL,
     &BILLING_CURRENCY,
+    &METRICS_TOKEN,
 ];
 
 /// Settings returned to the frontend.
@@ -167,6 +175,8 @@ pub struct SettingsRespData {
     pub request: RequestSettings,
     /// Billing settings.
     pub billing: BillingSettings,
+    /// Metrics endpoint settings.
+    pub metrics: MetricsSettings,
 }
 
 /// Authentication settings.
@@ -201,6 +211,13 @@ pub struct BillingSettings {
     pub currency: String,
 }
 
+/// Metrics endpoint settings.
+#[derive(Debug, Serialize)]
+pub struct MetricsSettings {
+    /// Bearer token required by `/metrics`; empty disables the endpoint.
+    pub token: String,
+}
+
 /// Settings accepted by `PUT /settings`.
 ///
 /// All fields are optional; omitted fields keep their current value.
@@ -219,6 +236,9 @@ pub struct SettingsReqData {
     /// Billing settings.
     #[validate(nested)]
     pub billing: BillingSettingsPatch,
+    /// Metrics endpoint settings.
+    #[validate(nested)]
+    pub metrics: MetricsSettingsPatch,
     /// Invalidate every service cache after applying the update.
     pub flush_cache: Option<bool>,
 }
@@ -261,4 +281,13 @@ pub struct BillingSettingsPatch {
     /// Currency label of prices and quotas.
     #[validate(length(min = 1, max = 16))]
     pub currency: Option<String>,
+}
+
+/// Update to the metrics endpoint settings.
+#[derive(Debug, Default, Validate, Deserialize)]
+#[serde(default)]
+pub struct MetricsSettingsPatch {
+    /// Bearer token required by `/metrics`; an empty value disables the
+    /// endpoint.
+    pub token: Option<String>,
 }

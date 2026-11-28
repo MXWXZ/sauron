@@ -27,7 +27,7 @@ pub(super) struct TotalsRow {
 
 /// One upstream row of the live scheduler view.
 #[derive(Debug, FromQueryResult)]
-pub(super) struct UpstreamRow {
+pub(crate) struct UpstreamRow {
     pub id: HyUuid,
     pub name: String,
     pub enable: bool,
@@ -71,7 +71,7 @@ where
 
 /// List upstreams matching the `q` search; ordering and pagination happen in
 /// memory because they depend on live scheduler state.
-pub(super) async fn upstreams<C>(db: &C, q: Option<&str>) -> Result<Vec<UpstreamRow>>
+pub(crate) async fn upstreams<C>(db: &C, q: Option<&str>) -> Result<Vec<UpstreamRow>>
 where
     C: ConnectionTrait,
 {
