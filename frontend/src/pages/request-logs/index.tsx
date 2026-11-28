@@ -57,7 +57,7 @@ import { cn } from "@/lib/utils"
 import {
   MAX_PAGE_SIZE,
   REQUEST_LOG_STATUSES,
-  emptyRequestLogFilters,
+  defaultRequestLogFilters,
   getModelFilterOptions,
   getRequestLogs,
   modelFilterOptionsQueryKey,
@@ -343,10 +343,10 @@ export function RequestLogsPage() {
   const { i18n } = useLingui()
   const currency = useBillingCurrency()
   const [page, setPage] = useState(1)
-  const [size, setSize] = useState(10)
+  const [size, setSize] = useState(50)
   const [autoRefresh, setAutoRefresh] = useState(false)
   const [filters, setFilters] = useState<RequestLogFilters>(
-    emptyRequestLogFilters
+    defaultRequestLogFilters
   )
   const [sort, setSort] = useState<RequestLogSort | null>(null)
   // Exact-match text filters: typing is debounced, clearing applies at once.
@@ -384,10 +384,6 @@ export function RequestLogsPage() {
     refreshNow()
   }, [query.dataUpdatedAt])
 
-  const filtersActive = Object.values(queryFilters).some((value) =>
-    Array.isArray(value) ? value.length > 0 : value !== null && value !== ""
-  )
-
   const errorOptions: MultiSelectFilterOption<"true" | "false">[] = useMemo(
     () => [
       {
@@ -406,7 +402,7 @@ export function RequestLogsPage() {
   }
 
   function resetFilters() {
-    setFilters(emptyRequestLogFilters())
+    setFilters(defaultRequestLogFilters())
     setSessionDraft("")
     setClientIpDraft("")
     setPage(1)
@@ -513,14 +509,12 @@ export function RequestLogsPage() {
             aria-label={i18n._(msg`Client IP`)}
           />
           <div className="ml-auto flex items-center gap-2">
-            {filtersActive && (
-              <IconButton
-                icon={RotateCcw}
-                label={i18n._(msg`Reset filters`)}
-                onClick={resetFilters}
-                variant="ghost"
-              />
-            )}
+            <IconButton
+              icon={RotateCcw}
+              label={i18n._(msg`Reset filters`)}
+              onClick={resetFilters}
+              variant="ghost"
+            />
             <AutoRefreshControls
               autoRefresh={autoRefresh}
               onAutoRefreshChange={setAutoRefresh}

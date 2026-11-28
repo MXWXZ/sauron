@@ -20,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { cn } from "@/lib/utils"
 
 function getPageNumbers(
   current: number,
@@ -44,6 +45,9 @@ function getPageNumbers(
   }
   return result
 }
+
+/** Content-sized page link shared by the active and inactive page buttons. */
+const PAGE_LINK_CLASS = "h-8 w-auto min-w-8 px-2 tabular-nums"
 
 function CurrentPageInput({
   page,
@@ -78,7 +82,10 @@ function CurrentPageInput({
           if (e.key === "Enter") commit()
           else if (e.key === "Escape") setEditing(false)
         }}
-        className="h-8 w-8 px-0 text-center"
+        style={{
+          width: `calc(${Math.max(2, String(totalPages).length)}ch + 1rem)`,
+        }}
+        className="h-8 min-w-8 px-2 text-center tabular-nums"
       />
     )
   }
@@ -86,6 +93,7 @@ function CurrentPageInput({
   return (
     <PaginationLink
       isActive
+      className={PAGE_LINK_CLASS}
       onClick={() => {
         setValue(String(page))
         setEditing(true)
@@ -116,7 +124,7 @@ export function PaginationControl({
   onPageChange: (page: number) => void
   /** Called when the page size changes; only used while the selector shows. */
   onSizeChange?: (size: number) => void
-  /** Dialog mode: fixed size, no selector, Previous/Next only. */
+  /** Compact mode: fixed size, no selector, Previous/Next only. */
   compact?: boolean
 }) {
   const { i18n } = useLingui()
@@ -144,7 +152,7 @@ export function PaginationControl({
   }
 
   return (
-    <div className="flex items-center justify-between">
+    <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex items-center gap-2 text-sm whitespace-nowrap">
         {!compact && (
           <>
@@ -201,7 +209,7 @@ export function PaginationControl({
                 <PaginationItem key={p}>
                   <PaginationLink
                     onClick={() => onPageChange(p)}
-                    className="cursor-pointer"
+                    className={cn(PAGE_LINK_CLASS, "cursor-pointer")}
                   >
                     {p}
                   </PaginationLink>

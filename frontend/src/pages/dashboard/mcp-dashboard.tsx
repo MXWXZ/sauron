@@ -1,4 +1,4 @@
-import { useLingui } from "@lingui/react/macro"
+import { Trans, useLingui } from "@lingui/react/macro"
 import { useQuery } from "@tanstack/react-query"
 import { memo, useMemo, useState } from "react"
 
@@ -19,6 +19,10 @@ import {
   formatTokenCount,
 } from "@/lib/format.ts"
 import { useDebouncedValue } from "@/lib/use-debounced-value.ts"
+import { ToolSchemaDialog } from "../upstream-mcp/tool-schema-dialog.tsx"
+import { upstreamMcpDetailQuery } from "../upstream-mcp/api.ts"
+import { ViewUpstreamMcpDialog } from "../upstream-mcp/view-dialog.tsx"
+import { ViewVirtualKeyDialog } from "../virtual-keys/view-dialog.tsx"
 import {
   mcpStatisticsGroupsQuery,
   mcpStatisticsSeriesQuery,
@@ -38,6 +42,7 @@ import {
   RankedTableCard,
   SortHeader,
   StatisticsRangeControls,
+  useRankedPage,
   useStatisticsTimeRange,
   type RankedColumn,
 } from "./shared.tsx"
@@ -274,6 +279,59 @@ function McpTrendDialogBody({
   )
 }
 
+/** Loads one tool's schema for its dashboard detail dialog. */
+function ToolDetailDialog({
+  mcpId,
+  toolName,
+  onClose,
+}: {
+  mcpId: string
+  toolName: string
+  onClose: () => void
+}) {
+  const { data, isError, isPending } = useQuery({
+    ...upstreamMcpDetailQuery(mcpId),
+    // Tool schemas only change when the upstream MCP is edited.
+    staleTime: 5 * 60_000,
+  })
+  const tool = data?.tools[toolName]
+  const handleOpenChange = (open: boolean) => {
+    if (!open) {
+      onClose()
+    }
+  }
+  if (tool) {
+    return (
+      <ToolSchemaDialog
+        open
+        onOpenChange={handleOpenChange}
+        name={toolName}
+        tool={tool}
+      />
+    )
+  }
+  return (
+    <Dialog open onOpenChange={handleOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="font-mono text-sm break-all">
+            {toolName}
+          </DialogTitle>
+        </DialogHeader>
+        <p className="py-8 text-center text-sm text-muted-foreground">
+          {isPending ? (
+            <Trans>Loading...</Trans>
+          ) : isError ? (
+            <Trans>Failed to load tool details.</Trans>
+          ) : (
+            <Trans>Tool not found.</Trans>
+          )}
+        </p>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 /** Ranked MCP upstream, virtual-key or tool usage with a name filter. */
 const McpRankedListCard = memo(function McpRankedListCard({
   title,
@@ -289,25 +347,33 @@ const McpRankedListCard = memo(function McpRankedListCard({
   const { i18n, t } = useLingui()
   const locale = i18n.locale
   const [filter, setFilter] = useState("")
-  const [sortKey, setSortKey] = useState<McpStatisticsGroupSort>("requests")
+  const [sortKey, setSortKey] = useState<McpStatisticsGroupSort>("success_rate")
   const [ascending, setAscending] = useState(false)
   const [trendTarget, setTrendTarget] = useState<McpStatisticsGroup | null>(
     null
   )
   const [trendOpen, setTrendOpen] = useState(false)
+  const [detailTarget, setDetailTarget] = useState<McpStatisticsGroup | null>(
+    null
+  )
   const groupBy = MCP_GROUP_BY[endpoint]
   const q = useDebouncedValue(filter.trim())
+  const { page, setPage } = useRankedPage(
+    JSON.stringify([timeRange, q, sortKey, ascending])
+  )
   const query = useQuery({
     ...mcpStatisticsGroupsQuery(
       timeRange,
       endpoint,
       q,
       sortKey,
-      ascending ? "asc" : "desc"
+      ascending ? "asc" : "desc",
+      page
     ),
     refetchInterval,
   })
   const items = query.data?.items
+  const total = query.data?.total
   const rows = items ?? []
 
   function toggleSort(key: McpStatisticsGroupSort) {
@@ -342,10 +408,7 @@ const McpRankedListCard = memo(function McpRankedListCard({
           <button
             type="button"
             className="block w-full text-left underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-            onClick={(event) => {
-              event.stopPropagation()
-              openTrend(item)
-            }}
+            onClick={() => setDetailTarget(item)}
           >
             <TruncatedTooltip text={item.name ?? "—"} />
           </button>
@@ -403,6 +466,9 @@ const McpRankedListCard = memo(function McpRankedListCard({
     },
   ]
 
+  const detailId = detailTarget?.id ?? null
+  const detailTool = detailTarget?.tool ?? null
+
   return (
     <RankedTableCard
       title={title}
@@ -417,28 +483,60 @@ const McpRankedListCard = memo(function McpRankedListCard({
       }
       onRowClick={openTrend}
       rowClickable={drillable}
+      pagination={{ page, total, onPageChange: setPage }}
       dialog={
-        <Dialog
-          open={trendOpen}
-          onOpenChange={setTrendOpen}
-          onOpenChangeComplete={(open) => {
-            if (!open) {
-              setTrendTarget(null)
-            }
-          }}
-        >
-          <DialogContent className="sm:max-w-3xl">
-            {trendTarget && (
-              <McpTrendDialogBody
-                key={`${trendTarget.id ?? ""}-${trendTarget.tool ?? ""}`}
-                target={trendTarget}
-                groupBy={groupBy}
-                initialTimeRange={timeRange}
-                refetchInterval={refetchInterval}
-              />
-            )}
-          </DialogContent>
-        </Dialog>
+        <>
+          <Dialog
+            open={trendOpen}
+            onOpenChange={setTrendOpen}
+            onOpenChangeComplete={(open) => {
+              if (!open) {
+                setTrendTarget(null)
+              }
+            }}
+          >
+            <DialogContent className="sm:max-w-3xl">
+              {trendTarget && (
+                <McpTrendDialogBody
+                  key={`${trendTarget.id ?? ""}-${trendTarget.tool ?? ""}`}
+                  target={trendTarget}
+                  groupBy={groupBy}
+                  initialTimeRange={timeRange}
+                  refetchInterval={refetchInterval}
+                />
+              )}
+            </DialogContent>
+          </Dialog>
+          {detailId !== null && endpoint === "upstreams" && (
+            <ViewUpstreamMcpDialog
+              open
+              onOpenChange={(open) => {
+                if (!open) {
+                  setDetailTarget(null)
+                }
+              }}
+              mcpId={detailId}
+            />
+          )}
+          {detailId !== null && endpoint === "virtual-keys" && (
+            <ViewVirtualKeyDialog
+              open
+              onOpenChange={(open) => {
+                if (!open) {
+                  setDetailTarget(null)
+                }
+              }}
+              vkId={detailId}
+            />
+          )}
+          {detailId !== null && detailTool !== null && endpoint === "tools" && (
+            <ToolDetailDialog
+              mcpId={detailId}
+              toolName={detailTool}
+              onClose={() => setDetailTarget(null)}
+            />
+          )}
+        </>
       }
     />
   )

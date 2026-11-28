@@ -38,7 +38,7 @@ import { refreshNow } from "@/lib/use-now.ts"
 import { cn } from "@/lib/utils"
 import {
   MAX_PAGE_SIZE,
-  emptyMcpLogFilters,
+  defaultMcpLogFilters,
   getMcpLogs,
   getToolFilterOptions,
   mcpLogsQueryKey,
@@ -153,9 +153,9 @@ const McpLogTableRow = memo(function McpLogTableRow({
 export function McpLogsPage() {
   const { i18n } = useLingui()
   const [page, setPage] = useState(1)
-  const [size, setSize] = useState(10)
+  const [size, setSize] = useState(50)
   const [autoRefresh, setAutoRefresh] = useState(false)
-  const [filters, setFilters] = useState<McpLogFilters>(emptyMcpLogFilters)
+  const [filters, setFilters] = useState<McpLogFilters>(defaultMcpLogFilters)
   const [sort, setSort] = useState<McpLogSort | null>(null)
   // Exact-match text filters: typing is debounced, clearing applies at once.
   const [sessionDraft, setSessionDraft] = useState("")
@@ -191,10 +191,6 @@ export function McpLogsPage() {
     refreshNow()
   }, [query.dataUpdatedAt])
 
-  const filtersActive = Object.values(queryFilters).some((value) =>
-    Array.isArray(value) ? value.length > 0 : value !== null && value !== ""
-  )
-
   const errorOptions: MultiSelectFilterOption<"true" | "false">[] = useMemo(
     () => [
       {
@@ -213,7 +209,7 @@ export function McpLogsPage() {
   }
 
   function resetFilters() {
-    setFilters(emptyMcpLogFilters())
+    setFilters(defaultMcpLogFilters())
     setSessionDraft("")
     setClientIpDraft("")
     setPage(1)
@@ -285,14 +281,12 @@ export function McpLogsPage() {
             aria-label={i18n._(msg`Client IP`)}
           />
           <div className="ml-auto flex items-center gap-2">
-            {filtersActive && (
-              <IconButton
-                icon={RotateCcw}
-                label={i18n._(msg`Reset filters`)}
-                onClick={resetFilters}
-                variant="ghost"
-              />
-            )}
+            <IconButton
+              icon={RotateCcw}
+              label={i18n._(msg`Reset filters`)}
+              onClick={resetFilters}
+              variant="ghost"
+            />
             <AutoRefreshControls
               autoRefresh={autoRefresh}
               onAutoRefreshChange={setAutoRefresh}

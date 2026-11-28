@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react/macro"
 import { ArrowDown, ArrowUp } from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 
+import { PaginationControl } from "@/components/pagination-control.tsx"
 import { TimeRangeFilter } from "@/components/time-range-picker.tsx"
 import {
   Card,
@@ -12,8 +13,10 @@ import {
 } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { isInteractiveTarget } from "@/lib/dom.ts"
 import { cn } from "@/lib/utils"
 import {
+  STATISTICS_GROUP_PAGE_SIZE,
   STATISTICS_RANGES,
   type StatisticsRange,
   type StatisticsTimeRange,
@@ -28,6 +31,17 @@ export type RankedColumn<T> = {
   render: (row: T) => ReactNode
 }
 
+/**
+ * Page state for a ranked list; changing any query input (range, search,
+ * sort) restarts from page 1 without an effect.
+ */
+export function useRankedPage(resetKey: string) {
+  const [state, setState] = useState({ key: resetKey, page: 1 })
+  const page = state.key === resetKey ? state.page : 1
+  const setPage = (next: number) => setState({ key: resetKey, page: next })
+  return { page, setPage }
+}
+
 /** Search header, table shell and drill-down dialog shared by ranked cards. */
 export function RankedTableCard<T>({
   title,
@@ -40,6 +54,7 @@ export function RankedTableCard<T>({
   rowKey,
   onRowClick,
   rowClickable,
+  pagination,
   dialog,
 }: {
   title: string
@@ -54,6 +69,12 @@ export function RankedTableCard<T>({
   onRowClick?: (row: T) => void
   /** Rows without a drill-down keep the default cursor and no click handler. */
   rowClickable?: (row: T) => boolean
+  pagination?: {
+    page: number
+    /** Omitted until the first response supplies the filtered total. */
+    total?: number
+    onPageChange: (page: number) => void
+  }
   dialog?: ReactNode
 }) {
   const { t } = useLingui()
@@ -94,9 +115,31 @@ export function RankedTableCard<T>({
                     className={cn(
                       "border-b last:border-0",
                       clickable &&
-                        "cursor-pointer transition-colors hover:bg-muted/50"
+                        "cursor-pointer transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
                     )}
-                    onClick={clickable ? () => onRowClick(row) : undefined}
+                    tabIndex={clickable ? 0 : undefined}
+                    onClick={
+                      clickable
+                        ? (event) => {
+                            if (!isInteractiveTarget(event.target)) {
+                              onRowClick?.(row)
+                            }
+                          }
+                        : undefined
+                    }
+                    onKeyDown={
+                      clickable
+                        ? (event) => {
+                            if (
+                              (event.key === "Enter" || event.key === " ") &&
+                              !isInteractiveTarget(event.target)
+                            ) {
+                              event.preventDefault()
+                              onRowClick?.(row)
+                            }
+                          }
+                        : undefined
+                    }
                   >
                     {columns.map((column) => (
                       <td
@@ -115,6 +158,17 @@ export function RankedTableCard<T>({
             <p className="py-4 text-center text-sm text-muted-foreground">
               {loading ? "—" : t`No data`}
             </p>
+          )}
+          {pagination && pagination.total !== undefined && (
+            <div className="border-t pt-2">
+              <PaginationControl
+                page={pagination.page}
+                size={STATISTICS_GROUP_PAGE_SIZE}
+                total={pagination.total}
+                onPageChange={pagination.onPageChange}
+                compact
+              />
+            </div>
           )}
         </CardContent>
       </Card>

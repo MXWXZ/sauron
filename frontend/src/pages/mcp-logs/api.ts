@@ -1,4 +1,5 @@
 import { apiRequest } from "@/lib/api"
+import { lastHourRange } from "@/lib/time-range.ts"
 import { getUpstreamMcps, upstreamMcpsQueryRoot } from "../upstream-mcp/api.ts"
 
 /** One MCP log list row. */
@@ -56,15 +57,14 @@ export type McpLogQuery = McpLogFilters & {
   clientIp: string
 }
 
-/** Fresh all-empty filter state. */
-export function emptyMcpLogFilters(): McpLogFilters {
+/** Default filter state: every category, restricted to the last hour. */
+export function defaultMcpLogFilters(): McpLogFilters {
   return {
     error: [],
     tool: [],
     upstream: null,
     virtualKey: null,
-    from: null,
-    to: null,
+    ...lastHourRange(),
   }
 }
 

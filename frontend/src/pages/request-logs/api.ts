@@ -1,4 +1,5 @@
 import { apiRequest } from "@/lib/api"
+import { lastHourRange } from "@/lib/time-range.ts"
 import { getRouterPolicies } from "../router-policy/api.ts"
 import type { UpstreamLlmEndpoint } from "../upstream-llm/api.ts"
 
@@ -136,8 +137,8 @@ export type RequestLogQuery = RequestLogFilters & {
   clientIp: string
 }
 
-/** Fresh all-empty filter state. */
-export function emptyRequestLogFilters(): RequestLogFilters {
+/** Default filter state: every category, restricted to the last hour. */
+export function defaultRequestLogFilters(): RequestLogFilters {
   return {
     status: [],
     error: [],
@@ -148,8 +149,7 @@ export function emptyRequestLogFilters(): RequestLogFilters {
     virtualKey: null,
     upstream: null,
     policy: null,
-    from: null,
-    to: null,
+    ...lastHourRange(),
   }
 }
 

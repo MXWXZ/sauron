@@ -29,6 +29,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import { TruncatedTooltip } from "@/components/truncated-tooltip.tsx"
 import { useGroupedSelection } from "@/lib/use-grouped-selection.ts"
+import { cn } from "@/lib/utils"
 import {
   allUpstreamMcpsQueryKey,
   getAllUpstreamMcps,
@@ -63,17 +64,19 @@ function ToolRows({
           <li key={tool}>
             <button
               type="button"
-              className={
-                selected
-                  ? "flex w-full items-center gap-2 bg-muted py-1.5 pr-3 pl-12 text-left text-xs"
-                  : "flex w-full items-center gap-2 py-1.5 pr-3 pl-12 text-left text-xs hover:bg-muted/60"
-              }
+              className={cn(
+                "grid w-full min-w-0 items-center gap-2 overflow-hidden py-1.5 pr-3 pl-12 text-left text-xs",
+                description
+                  ? "grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]"
+                  : "grid-cols-[minmax(0,1fr)_auto]",
+                selected ? "bg-muted" : "hover:bg-muted/60"
+              )}
               aria-pressed={selected}
               onClick={() => onToggle(tool)}
             >
-              <span className="min-w-0 flex-1 truncate font-mono">{tool}</span>
+              <span className="min-w-0 truncate font-mono">{tool}</span>
               {description && (
-                <span className="min-w-0 flex-[2] overflow-hidden text-muted-foreground">
+                <span className="min-w-0 overflow-hidden text-muted-foreground">
                   <TruncatedTooltip text={description} />
                 </span>
               )}
@@ -208,13 +211,13 @@ export function AddVirtualKeyMcpToolsDialog({
       }}
       disablePointerDismissal
     >
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="overflow-x-hidden sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
             <Trans>Add MCP tools</Trans>
           </DialogTitle>
         </DialogHeader>
-        <div className="flex flex-col gap-3 py-2">
+        <div className="flex min-w-0 flex-col gap-3 py-2">
           <InputGroup>
             <InputGroupAddon>
               <Search />

@@ -18,8 +18,8 @@ export type StatisticsGroupSort =
 
 export type StatisticsGroupOrder = "asc" | "desc"
 
-/** Rows requested from the ranked statistics endpoints. */
-const GROUP_PAGE_SIZE = 5
+/** Page size of the dashboard ranked lists. */
+export const STATISTICS_GROUP_PAGE_SIZE = 5
 
 /** Latency statistics of one duration, in milliseconds. */
 export type StatisticsLatencyStats = {
@@ -200,12 +200,13 @@ function rankedListQueryOptions<T>(
   timeRange: StatisticsTimeRange | null,
   q: string,
   sort: string,
-  order: StatisticsGroupOrder
+  order: StatisticsGroupOrder,
+  page: number
 ) {
   return statisticsQueryOptions<T>(queryKey, path, {
     ...(timeRange ? windowParams(timeRange) : {}),
-    page: 1,
-    size: GROUP_PAGE_SIZE,
+    page,
+    size: STATISTICS_GROUP_PAGE_SIZE,
     q: q || undefined,
     sort: `${order === "asc" ? "+" : "-"}${sort}`,
   })
@@ -265,7 +266,8 @@ export function statisticsGroupsQuery(
   endpoint: "upstreams" | "virtual-keys",
   q: string,
   sort: StatisticsGroupSort,
-  order: StatisticsGroupOrder
+  order: StatisticsGroupOrder,
+  page: number
 ) {
   return rankedListQueryOptions<StatisticsGroupList>(
     [
@@ -275,12 +277,14 @@ export function statisticsGroupsQuery(
       q,
       sort,
       order,
+      page,
     ],
     `/statistics/requests/${endpoint}`,
     timeRange,
     q,
     sort,
-    order
+    order,
+    page
   )
 }
 
@@ -378,7 +382,8 @@ export function mcpStatisticsGroupsQuery(
   endpoint: "upstreams" | "virtual-keys" | "tools",
   q: string,
   sort: McpStatisticsGroupSort,
-  order: StatisticsGroupOrder
+  order: StatisticsGroupOrder,
+  page: number
 ) {
   return rankedListQueryOptions<McpStatisticsGroupList>(
     [
@@ -389,12 +394,14 @@ export function mcpStatisticsGroupsQuery(
       q,
       sort,
       order,
+      page,
     ],
     `/statistics/mcps/${endpoint}`,
     timeRange,
     q,
     sort,
-    order
+    order,
+    page
   )
 }
 
@@ -479,15 +486,17 @@ export function schedulerSummaryQuery() {
 export function schedulerUpstreamsQuery(
   q: string,
   sort: SchedulerUpstreamSort,
-  order: StatisticsGroupOrder
+  order: StatisticsGroupOrder,
+  page: number
 ) {
   return rankedListQueryOptions<SchedulerUpstreamList>(
-    [...statisticsQueryRoot, "scheduler", "upstreams", q, sort, order],
+    [...statisticsQueryRoot, "scheduler", "upstreams", q, sort, order, page],
     "/statistics/scheduler/upstreams",
     null,
     q,
     sort,
-    order
+    order,
+    page
   )
 }
 

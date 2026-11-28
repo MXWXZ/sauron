@@ -68,6 +68,7 @@ import {
   RankedTableCard,
   SortHeader,
   StatisticsRangeControls,
+  useRankedPage,
   useStatisticsTimeRange,
   type RankedColumn,
 } from "./shared.tsx"
@@ -76,6 +77,8 @@ import {
   ViewSwitch,
   type DashboardView,
 } from "./view-switch.tsx"
+import { ViewUpstreamLlmDialog } from "../upstream-llm/view-dialog.tsx"
+import { ViewVirtualKeyDialog } from "../virtual-keys/view-dialog.tsx"
 
 /** Metric order shown by the trend chart tabs. */
 const TREND_METRICS = [
@@ -354,20 +357,26 @@ const RankedListCard = memo(function RankedListCard({
   const [ascending, setAscending] = useState(false)
   const [trendTarget, setTrendTarget] = useState<StatisticsGroup | null>(null)
   const [trendOpen, setTrendOpen] = useState(false)
+  const [detailId, setDetailId] = useState<string | null>(null)
   const groupBy: StatisticsSeriesGroupBy =
     endpoint === "upstreams" ? "upstream" : "virtual_key"
   const q = useDebouncedValue(filter.trim())
+  const { page, setPage } = useRankedPage(
+    JSON.stringify([timeRange, q, sortKey, ascending])
+  )
   const query = useQuery({
     ...statisticsGroupsQuery(
       timeRange,
       endpoint,
       q,
       sortKey,
-      ascending ? "asc" : "desc"
+      ascending ? "asc" : "desc",
+      page
     ),
     refetchInterval,
   })
   const items = query.data?.items
+  const total = query.data?.total
   const currency = query.data?.currency
   const rows = items ?? []
 
@@ -385,24 +394,30 @@ const RankedListCard = memo(function RankedListCard({
     setTrendOpen(true)
   }
 
+  function openDetail(item: StatisticsGroup) {
+    if (item.id !== null) {
+      setDetailId(item.id)
+    }
+  }
+
   const columns: RankedColumn<StatisticsGroup>[] = [
     {
       key: "name",
       header: t`Name`,
       headerClassName: "pr-2 text-left",
       cellClassName: "pr-2",
-      render: (item) => (
-        <button
-          type="button"
-          className="block w-full text-left underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-          onClick={(event) => {
-            event.stopPropagation()
-            openTrend(item)
-          }}
-        >
+      render: (item) =>
+        item.id !== null ? (
+          <button
+            type="button"
+            className="block w-full text-left underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+            onClick={() => openDetail(item)}
+          >
+            <TruncatedTooltip text={item.name ?? fallbackName ?? "—"} />
+          </button>
+        ) : (
           <TruncatedTooltip text={item.name ?? fallbackName ?? "—"} />
-        </button>
-      ),
+        ),
     },
     {
       key: "requests",
@@ -477,29 +492,54 @@ const RankedListCard = memo(function RankedListCard({
       loading={items === undefined}
       rowKey={(item) => item.id ?? "unrouted"}
       onRowClick={openTrend}
+      pagination={{ page, total, onPageChange: setPage }}
       dialog={
-        <Dialog
-          open={trendOpen}
-          onOpenChange={setTrendOpen}
-          onOpenChangeComplete={(open) => {
-            if (!open) {
-              setTrendTarget(null)
-            }
-          }}
-        >
-          <DialogContent className="sm:max-w-3xl">
-            {trendTarget && (
-              <TrendDialogBody
-                key={trendTarget.id ?? "unrouted"}
-                target={trendTarget}
-                groupBy={groupBy}
-                initialTimeRange={timeRange}
-                refetchInterval={refetchInterval}
-                fallbackName={fallbackName}
-              />
-            )}
-          </DialogContent>
-        </Dialog>
+        <>
+          <Dialog
+            open={trendOpen}
+            onOpenChange={setTrendOpen}
+            onOpenChangeComplete={(open) => {
+              if (!open) {
+                setTrendTarget(null)
+              }
+            }}
+          >
+            <DialogContent className="sm:max-w-3xl">
+              {trendTarget && (
+                <TrendDialogBody
+                  key={trendTarget.id ?? "unrouted"}
+                  target={trendTarget}
+                  groupBy={groupBy}
+                  initialTimeRange={timeRange}
+                  refetchInterval={refetchInterval}
+                  fallbackName={fallbackName}
+                />
+              )}
+            </DialogContent>
+          </Dialog>
+          {detailId !== null && endpoint === "upstreams" && (
+            <ViewUpstreamLlmDialog
+              open
+              onOpenChange={(open) => {
+                if (!open) {
+                  setDetailId(null)
+                }
+              }}
+              llmId={detailId}
+            />
+          )}
+          {detailId !== null && endpoint === "virtual-keys" && (
+            <ViewVirtualKeyDialog
+              open
+              onOpenChange={(open) => {
+                if (!open) {
+                  setDetailId(null)
+                }
+              }}
+              vkId={detailId}
+            />
+          )}
+        </>
       }
     />
   )

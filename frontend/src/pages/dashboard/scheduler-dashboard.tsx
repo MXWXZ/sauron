@@ -34,9 +34,11 @@ import {
   RankedTableCard,
   SortHeader,
   StatisticsRangeControls,
+  useRankedPage,
   useStatisticsTimeRange,
   type RankedColumn,
 } from "./shared.tsx"
+import { ViewUpstreamLlmDialog } from "../upstream-llm/view-dialog.tsx"
 
 const NUMERIC_CELL = "pl-2 text-right tabular-nums"
 
@@ -325,16 +327,21 @@ const SchedulerUpstreamCard = memo(function SchedulerUpstreamCard({
   const { i18n, t } = useLingui()
   const locale = i18n.locale
   const [filter, setFilter] = useState("")
-  const [sortKey, setSortKey] = useState<SchedulerUpstreamSort>("in_flight")
+  const [sortKey, setSortKey] = useState<SchedulerUpstreamSort>("load")
   const [ascending, setAscending] = useState(false)
   const [trendTarget, setTrendTarget] = useState<SchedulerUpstream | null>(null)
   const [trendOpen, setTrendOpen] = useState(false)
+  const [detailId, setDetailId] = useState<string | null>(null)
   const q = useDebouncedValue(filter.trim())
+  const { page, setPage } = useRankedPage(
+    JSON.stringify([q, sortKey, ascending])
+  )
   const query = useQuery({
-    ...schedulerUpstreamsQuery(q, sortKey, ascending ? "asc" : "desc"),
+    ...schedulerUpstreamsQuery(q, sortKey, ascending ? "asc" : "desc", page),
     refetchInterval,
   })
   const items = query.data?.items
+  const total = query.data?.total
   const rows = items ?? []
 
   function toggleSort(key: SchedulerUpstreamSort) {
@@ -378,10 +385,7 @@ const SchedulerUpstreamCard = memo(function SchedulerUpstreamCard({
               "min-w-0 flex-1 text-left underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
               !item.enable && "text-muted-foreground"
             )}
-            onClick={(event) => {
-              event.stopPropagation()
-              openTrend(item)
-            }}
+            onClick={() => setDetailId(item.id)}
           >
             <TruncatedTooltip text={item.name} />
           </button>
@@ -437,27 +441,41 @@ const SchedulerUpstreamCard = memo(function SchedulerUpstreamCard({
       loading={items === undefined}
       rowKey={(item) => item.id}
       onRowClick={openTrend}
+      pagination={{ page, total, onPageChange: setPage }}
       dialog={
-        <Dialog
-          open={trendOpen}
-          onOpenChange={setTrendOpen}
-          onOpenChangeComplete={(open) => {
-            if (!open) {
-              setTrendTarget(null)
-            }
-          }}
-        >
-          <DialogContent className="sm:max-w-3xl">
-            {trendTarget && (
-              <SchedulerTrendDialogBody
-                key={trendTarget.id}
-                target={trendTarget}
-                initialTimeRange={initialTrendRange}
-                refetchInterval={refetchInterval}
-              />
-            )}
-          </DialogContent>
-        </Dialog>
+        <>
+          <Dialog
+            open={trendOpen}
+            onOpenChange={setTrendOpen}
+            onOpenChangeComplete={(open) => {
+              if (!open) {
+                setTrendTarget(null)
+              }
+            }}
+          >
+            <DialogContent className="sm:max-w-3xl">
+              {trendTarget && (
+                <SchedulerTrendDialogBody
+                  key={trendTarget.id}
+                  target={trendTarget}
+                  initialTimeRange={initialTrendRange}
+                  refetchInterval={refetchInterval}
+                />
+              )}
+            </DialogContent>
+          </Dialog>
+          {detailId !== null && (
+            <ViewUpstreamLlmDialog
+              open
+              onOpenChange={(open) => {
+                if (!open) {
+                  setDetailId(null)
+                }
+              }}
+              llmId={detailId}
+            />
+          )}
+        </>
       }
     />
   )
