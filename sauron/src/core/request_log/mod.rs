@@ -238,6 +238,11 @@ pub struct RequestLogListQuery {
     pub to: Option<DateTime<Utc>>,
     /// Whether the root has a recorded error.
     pub error: Option<bool>,
+    /// Whether the root was converted from another protocol, that is its
+    /// client and upstream endpoints differ.
+    pub converted: Option<bool>,
+    /// Whether the root recorded conversion losses.
+    pub losses: Option<bool>,
     /// Keep only roots whose client-requested model is in the list.
     pub model: Option<Vec<String>>,
     pub virtual_key_id: Option<HyUuid>,
@@ -309,6 +314,21 @@ impl RequestLogListQuery {
         }
         if let Some(expected) = self.error
             && log.error.is_some() != expected
+        {
+            return false;
+        }
+        if let Some(expected) = self.converted {
+            let converted = log
+                .request_endpoint
+                .as_deref()
+                .zip(log.upstream_endpoint.as_deref())
+                .is_some_and(|(request, upstream)| request != upstream);
+            if converted != expected {
+                return false;
+            }
+        }
+        if let Some(expected) = self.losses
+            && log.losses.is_some() != expected
         {
             return false;
         }
@@ -508,6 +528,28 @@ mod tests {
         );
         assert!(
             RequestLogListQuery {
+                converted: Some(false),
+                losses: Some(false),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+        assert!(
+            !RequestLogListQuery {
+                converted: Some(true),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+        assert!(
+            !RequestLogListQuery {
+                losses: Some(true),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+        assert!(
+            RequestLogListQuery {
                 model: Some(vec!["m".into()]),
                 virtual_key_id: Some(log.virtual_key_id),
                 upstream_llm_id: log.upstream_llm_id,
@@ -627,6 +669,66 @@ mod tests {
     }
 
     #[test]
+    fn matches_conversion_and_loss_filters() {
+        let mut log = model();
+        // Equal endpoints are native, missing ones never count as converted.
+        assert!(
+            RequestLogListQuery {
+                converted: Some(false),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+        log.request_endpoint = None;
+        assert!(
+            RequestLogListQuery {
+                converted: Some(false),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+
+        log.request_endpoint = Some("anthropic.messages".into());
+        log.upstream_endpoint = Some("openai.chat_completions".into());
+        assert!(
+            RequestLogListQuery {
+                converted: Some(true),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+        assert!(
+            !RequestLogListQuery {
+                converted: Some(false),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+
+        log.losses = Some(ConversionLosses(vec![nazgul::Loss {
+            path: "/messages/0/content".to_owned(),
+            kind: nazgul::LossKind::Dropped,
+            description: "dropped".to_owned(),
+            value: None,
+        }]));
+        assert!(
+            RequestLogListQuery {
+                converted: Some(true),
+                losses: Some(true),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+        assert!(
+            !RequestLogListQuery {
+                losses: Some(false),
+                ..Default::default()
+            }
+            .matches(&log)
+        );
+    }
+
+    #[test]
     fn parses_sort_options() {
         let sort = |value: &str| RequestLogListQuery {
             sort: Some(value.into()),
@@ -649,7 +751,7 @@ mod tests {
                 "status[]=completed&status[]=queued&model[]=m&model[]=n\
                  &request_endpoint[]=anthropic.messages\
                  &upstream_endpoint[]=openai.chat_completions\
-                 &status_code[]=500&error=true\
+                 &status_code[]=500&error=true&converted=true&losses=false\
                  &from=2026-11-24T00:00:00Z&to=2026-11-25T00:00:00Z\
                  &sort=created_at&session_id=sid&client_ip=1.2.3.4\
                  &virtual_key_id=00000000-0000-4000-8000-000000000001",
@@ -667,6 +769,8 @@ mod tests {
         );
         assert_eq!(query.status_code, Some(vec![500]));
         assert_eq!(query.error, Some(true));
+        assert_eq!(query.converted, Some(true));
+        assert_eq!(query.losses, Some(false));
         assert!(query.from.is_some());
         assert!(query.to.is_some());
         assert!(query.virtual_key_id.is_some());

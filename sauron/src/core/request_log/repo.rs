@@ -7,7 +7,7 @@ use sea_orm::{
     ActiveValue::NotSet,
     ColumnTrait, Condition, DbErr, IntoActiveModel, QueryFilter, QueryOrder, QuerySelect,
     prelude::*,
-    sea_query::{NullOrdering, OnConflict, Order},
+    sea_query::{Expr, ExprTrait, NullOrdering, OnConflict, Order},
 };
 
 use crate::core::{
@@ -245,6 +245,28 @@ fn root_condition(filter: &RequestLogListQuery) -> Condition {
             request_logs::Column::Error.is_not_null()
         } else {
             request_logs::Column::Error.is_null()
+        });
+    }
+    if let Some(expected) = filter.converted {
+        let request = Expr::col(request_logs::Column::RequestEndpoint);
+        let upstream = Expr::col(request_logs::Column::UpstreamEndpoint);
+        cond = cond.add(if expected {
+            Condition::all()
+                .add(request_logs::Column::RequestEndpoint.is_not_null())
+                .add(request_logs::Column::UpstreamEndpoint.is_not_null())
+                .add(request.ne(upstream))
+        } else {
+            Condition::any()
+                .add(request_logs::Column::RequestEndpoint.is_null())
+                .add(request_logs::Column::UpstreamEndpoint.is_null())
+                .add(request.eq(upstream))
+        });
+    }
+    if let Some(expected) = filter.losses {
+        cond = cond.add(if expected {
+            request_logs::Column::Losses.is_not_null()
+        } else {
+            request_logs::Column::Losses.is_null()
         });
     }
     if let Some(models) = &filter.model {
@@ -627,6 +649,8 @@ mod tests {
             from: actix_cloud::chrono::DateTime::from_timestamp(1, 0),
             to: actix_cloud::chrono::DateTime::from_timestamp(2, 0),
             error: Some(true),
+            converted: Some(true),
+            losses: Some(true),
             model: Some(vec!["m".into()]),
             virtual_key_id: Some(uid(2)),
             upstream_llm_id: Some(uid(3)),
@@ -654,6 +678,15 @@ mod tests {
         assert!(sql.contains(r#""created_at" >="#), "{sql}");
         assert!(sql.contains(r#""created_at" <="#), "{sql}");
         assert!(sql.contains(r#""error" IS NOT NULL"#), "{sql}");
+        assert!(
+            sql.contains(r#""request_logs"."request_endpoint" IS NOT NULL"#),
+            "{sql}"
+        );
+        assert!(
+            sql.contains(r#""request_endpoint" <> "upstream_endpoint""#),
+            "{sql}"
+        );
+        assert!(sql.contains(r#""losses" IS NOT NULL"#), "{sql}");
         assert!(sql.contains(r#""model" IN"#), "{sql}");
         assert!(sql.contains(r#""virtual_key_id" = "#), "{sql}");
         assert!(sql.contains(r#""upstream_llm_id" = "#), "{sql}");

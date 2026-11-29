@@ -396,6 +396,35 @@ export function RequestLogsPage() {
     [i18n]
   )
 
+  const conversionOptions: MultiSelectFilterOption<"true" | "false">[] =
+    useMemo(
+      () => [
+        {
+          value: "true",
+          label: i18n._(msg`Converted`),
+          badgeVariant: "blue",
+        },
+        {
+          value: "false",
+          label: i18n._(msg`Not converted`),
+          badgeVariant: "gray",
+        },
+      ],
+      [i18n]
+    )
+
+  const lossOptions: MultiSelectFilterOption<"true" | "false">[] = useMemo(
+    () => [
+      {
+        value: "true",
+        label: i18n._(msg`With losses`),
+        badgeVariant: "amber",
+      },
+      { value: "false", label: i18n._(msg`No losses`), badgeVariant: "gray" },
+    ],
+    [i18n]
+  )
+
   function updateFilters(patch: Partial<RequestLogFilters>) {
     setFilters((prev) => ({ ...prev, ...patch }))
     setPage(1)
@@ -438,16 +467,24 @@ export function RequestLogsPage() {
             }
           />
           <MultiSelectFilter
-            label={i18n._(msg`Request Endpoint`)}
-            options={ENDPOINT_FILTER_OPTIONS}
-            selected={filters.requestEndpoint}
-            onChange={(values) => updateFilters({ requestEndpoint: values })}
+            label={i18n._(msg`Conversion`)}
+            options={conversionOptions}
+            selected={filters.converted.map((value) =>
+              value ? "true" : "false"
+            )}
+            onChange={(values) =>
+              updateFilters({
+                converted: values.map((value) => value === "true"),
+              })
+            }
           />
           <MultiSelectFilter
-            label={i18n._(msg`Upstream Endpoint`)}
-            options={ENDPOINT_FILTER_OPTIONS}
-            selected={filters.upstreamEndpoint}
-            onChange={(values) => updateFilters({ upstreamEndpoint: values })}
+            label={i18n._(msg`Losses`)}
+            options={lossOptions}
+            selected={filters.losses.map((value) => (value ? "true" : "false"))}
+            onChange={(values) =>
+              updateFilters({ losses: values.map((value) => value === "true") })
+            }
           />
           <CreatableMultiSelect
             label={i18n._(msg`Status Code`)}
@@ -460,6 +497,20 @@ export function RequestLogsPage() {
             }
             allowValue={(value) => /^[1-5]\d{2}$/.test(value)}
             badgeVariant={(value) => statusCodeVariant(Number(value))}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <MultiSelectFilter
+            label={i18n._(msg`Request Endpoint`)}
+            options={ENDPOINT_FILTER_OPTIONS}
+            selected={filters.requestEndpoint}
+            onChange={(values) => updateFilters({ requestEndpoint: values })}
+          />
+          <MultiSelectFilter
+            label={i18n._(msg`Upstream Endpoint`)}
+            options={ENDPOINT_FILTER_OPTIONS}
+            selected={filters.upstreamEndpoint}
+            onChange={(values) => updateFilters({ upstreamEndpoint: values })}
           />
           <SearchableMultiSelect
             label={i18n._(msg`Model`)}

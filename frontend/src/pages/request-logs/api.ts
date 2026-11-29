@@ -117,6 +117,10 @@ export type RequestLogFilters = {
   status: RequestLogStatus[]
   /** Empty = both; a single value sends `error=true|false`. */
   error: boolean[]
+  /** Empty = both; a single value sends `converted=true|false`. */
+  converted: boolean[]
+  /** Empty = both; a single value sends `losses=true|false`. */
+  losses: boolean[]
   /** Client-requested endpoints; empty = all. */
   requestEndpoint: UpstreamLlmEndpoint[]
   /** Endpoints forwarded to the upstream; empty = all. */
@@ -142,6 +146,8 @@ export function defaultRequestLogFilters(): RequestLogFilters {
   return {
     status: [],
     error: [],
+    converted: [],
+    losses: [],
     requestEndpoint: [],
     upstreamEndpoint: [],
     model: [],
@@ -184,6 +190,9 @@ export function getRequestLogs(
       // `error` is a single optional boolean; both (or neither) selected
       // means no restriction.
       error: filters.error.length === 1 ? filters.error[0] : undefined,
+      converted:
+        filters.converted.length === 1 ? filters.converted[0] : undefined,
+      losses: filters.losses.length === 1 ? filters.losses[0] : undefined,
       virtual_key_id: filters.virtualKey?.id,
       upstream_llm_id: filters.upstream?.id,
       router_policy_id: filters.policy?.id,
