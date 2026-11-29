@@ -407,13 +407,15 @@ export function mcpStatisticsGroupsQuery(
 
 /** Response of `GET /statistics/scheduler/summary`; a live snapshot. */
 export type SchedulerSummary = {
-  /** Occupied scheduler slots across all upstreams. */
-  in_flight: number
+  /** In-flight requests across all upstreams, including unlimited ones. */
+  total_in_flight: number
+  /** In-flight requests on upstreams with a concurrency limit. */
+  limited_in_flight: number
   /** Attempts waiting for a scheduler slot. */
   queued: number
   /** Sum of `max_concurrency` over all upstream LLMs. */
   total_concurrency: number
-  /** `in_flight / total_concurrency`; null when no upstream is limited. */
+  /** `limited_in_flight / total_concurrency`; null when no upstream is limited. */
   load: number | null
   /** Number of configured upstream LLMs. */
   upstreams: number

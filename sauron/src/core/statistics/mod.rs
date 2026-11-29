@@ -381,13 +381,16 @@ pub struct SchedulerStatisticsSeriesQuery {
 /// Response of `GET /statistics/scheduler/summary`.
 #[derive(Debug, Serialize)]
 pub struct SchedulerSummaryRespData {
-    /// Occupied scheduler slots across all upstreams.
-    pub in_flight: i64,
+    /// In-flight gateway attempts across all upstreams, including unlimited
+    /// ones.
+    pub total_in_flight: i64,
+    /// In-flight attempts of upstreams with a concurrency limit.
+    pub limited_in_flight: i64,
     /// Attempts waiting for a scheduler slot.
     pub queued: i64,
     /// Sum of `max_concurrency` over all upstream LLMs.
     pub total_concurrency: i64,
-    /// `in_flight / total_concurrency`; 0 when no upstream is limited.
+    /// `limited_in_flight / total_concurrency`; 0 when no upstream is limited.
     pub load: f64,
     /// Number of configured upstream LLMs.
     pub upstreams: u64,
@@ -403,6 +406,7 @@ pub struct SchedulerUpstreamRespData {
     pub enable: bool,
     /// `0` means unlimited.
     pub max_concurrency: i32,
+    /// In-flight gateway attempts of the upstream.
     pub in_flight: i64,
     pub queued: i64,
     /// `in_flight / max_concurrency`; 0 when the upstream is unlimited.

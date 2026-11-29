@@ -2,10 +2,11 @@
 //!
 //! Keys live under `scheduler:<upstream id>`: `state` is the arrival sequence
 //! and state version, `q:<seq>:<priority>:<id>` is a waiting attempt,
-//! `slot:<index>` is a slot semaphore (`incr == 1` acquires), and
-//! `lease:<index>:<priority>:<id>` marks a slot owner. Cross-instance ordering
-//! is best effort because MemoryDB has no compare-and-set; see the parent
-//! module for the algorithm.
+//! `slot:<index>` is a slot semaphore (`incr == 1` acquires),
+//! `lease:<index>:<priority>:<id>` marks a slot owner, and `flight:<id>` is the
+//! occupancy marker of an unlimited upstream. Cross-instance ordering is best
+//! effort because MemoryDB has no compare-and-set; see the parent module for
+//! the algorithm.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -394,6 +395,30 @@ pub(super) async fn release(
     }
 }
 
+/// Record one in-flight attempt of an unlimited upstream.
+///
+/// Unlimited upstreams never queue, so the marker is only an occupancy key for
+/// statistics; its TTL releases it when the owner crashes before its lease.
+/// Each attempt gets its own key so a late release can never delete the marker
+/// of another request.
+pub(super) async fn acquire_flight(
+    memorydb: &Arc<dyn MemoryDB>,
+    upstream_id: HyUuid,
+    lease: Duration,
+) -> Result<String, MemoryDBError> {
+    let key = flight_key(upstream_id, &HyUuid::new().to_string());
+    memorydb.set_ex(&key, "1", &lease).await?;
+    Ok(key)
+}
+
+/// Remove an occupancy marker acquired by [`acquire_flight`].
+pub(super) async fn release_flight(
+    memorydb: &Arc<dyn MemoryDB>,
+    flight_key: &str,
+) -> Result<(), MemoryDBError> {
+    memorydb.del(flight_key).await.map(|_| ())
+}
+
 /// Give every occupied slot key a TTL when it lost one.
 ///
 /// A process can die between acquiring a slot (`incr` creates the key without
@@ -446,7 +471,10 @@ pub(super) async fn repair_slots(
     Ok(repaired)
 }
 
-/// Count occupied slots and waiting attempts per upstream.
+/// Count in-flight attempts and waiting attempts per upstream.
+///
+/// In-flight attempts are occupied slots of limited upstreams plus the
+/// occupancy markers of unlimited ones.
 pub(super) async fn scan_stats(
     memorydb: &Arc<dyn MemoryDB>,
 ) -> Result<HashMap<HyUuid, SchedulerLoad>, MemoryDBError> {
@@ -462,7 +490,9 @@ pub(super) async fn scan_stats(
             queued: 0,
         });
         match parsed {
-            ParsedKey::Slot { .. } => load.in_flight = load.in_flight.saturating_add(1),
+            ParsedKey::Slot { .. } | ParsedKey::Flight => {
+                load.in_flight = load.in_flight.saturating_add(1);
+            }
             ParsedKey::Wait { .. } => load.queued = load.queued.saturating_add(1),
             _ => {}
         }
@@ -501,7 +531,9 @@ pub(super) async fn scan(
                     .and_modify(|known| *known = (*known).max(priority))
                     .or_insert(priority);
             }
-            Some((_, ParsedKey::State)) | Some((_, ParsedKey::Other)) => {}
+            Some((_, ParsedKey::State))
+            | Some((_, ParsedKey::Flight))
+            | Some((_, ParsedKey::Other)) => {}
             None => warn!(key = %key, "malformed scheduler key"),
         }
     }
@@ -526,6 +558,11 @@ pub(super) fn wait_key(upstream_id: HyUuid, seq: i64, priority: i32, id: &str) -
 /// Key of one slot counter.
 pub(super) fn slot_key(upstream_id: HyUuid, index: usize) -> String {
     format!("scheduler:{upstream_id}:slot:{index}")
+}
+
+/// Key of one in-flight request of an unlimited upstream.
+pub(super) fn flight_key(upstream_id: HyUuid, id: &str) -> String {
+    format!("scheduler:{upstream_id}:flight:{id}")
 }
 
 fn lease_key(upstream_id: HyUuid, index: usize, priority: i32, id: &str) -> String {
@@ -560,6 +597,8 @@ enum ParsedKey {
         index: usize,
         priority: i32,
     },
+    /// Occupancy marker of one in-flight request of an unlimited upstream.
+    Flight,
     /// A known prefix tag that this version does not understand.
     Other,
 }
@@ -587,6 +626,10 @@ fn parse_key(key: &str) -> Option<(HyUuid, ParsedKey)> {
             let priority = parts.next()?.parse().ok()?;
             parts.next()?;
             ParsedKey::Lease { index, priority }
+        }
+        "flight" => {
+            parts.next()?;
+            ParsedKey::Flight
         }
         _ => ParsedKey::Other,
     };

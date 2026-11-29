@@ -1,9 +1,11 @@
 //! Gateway request scheduler.
 //!
-//! Every upstream attempt acquires one of the upstream's `max_concurrency`
-//! slots (`0` = unlimited). With `N` slots, `N-1` are priority-ordered by
+//! Every attempt against an upstream with a concurrency limit acquires one of
+//! its `max_concurrency` slots. With `N` slots, `N-1` are priority-ordered by
 //! `(priority, arrival)` and the last is shared FIFO, preferring lower-priority
 //! waiters so low-priority traffic is not starved by same-priority leftovers.
+//! Unlimited upstreams (`0`) never queue; their attempts only record a TTL
+//! occupancy marker so statistics and metrics can report their in-flight count.
 //!
 //! State lives in the shared MemoryDB (`scheduler:<upstream>:*`) so instances
 //! coordinate; ordering is strongest within one process and best effort across
@@ -233,7 +235,8 @@ impl Drop for WaitGuard {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SchedulerLoad {
     pub upstream_id: HyUuid,
-    /// Occupied scheduler slots.
+    /// In-flight gateway attempts: occupied slots of a limited upstream and
+    /// tracked occupancy markers of an unlimited one.
     pub in_flight: i32,
     /// Attempts waiting for a scheduler slot.
     pub queued: i32,
@@ -244,12 +247,20 @@ pub(crate) struct SlotLease {
     inner: Option<SlotLeaseInner>,
 }
 
+/// What a lease holds in the shared scheduler state.
+enum LeaseKind {
+    /// A slot of a concurrency-limited upstream.
+    Slot { slot_key: String, lease_key: String },
+    /// Occupancy marker of an unlimited upstream; `None` when the marker
+    /// could not be written, which only affects statistics.
+    Flight { flight_key: Option<String> },
+}
+
 struct SlotLeaseInner {
     memorydb: Arc<dyn MemoryDB>,
     locals: Arc<Locals>,
     upstream_id: HyUuid,
-    slot_key: String,
-    lease_key: String,
+    kind: LeaseKind,
 }
 
 impl SlotLease {
@@ -264,8 +275,26 @@ impl SlotLease {
                 memorydb,
                 locals,
                 upstream_id,
-                slot_key: acquired.slot_key,
-                lease_key: acquired.lease_key,
+                kind: LeaseKind::Slot {
+                    slot_key: acquired.slot_key,
+                    lease_key: acquired.lease_key,
+                },
+            }),
+        }
+    }
+
+    fn unlimited(
+        memorydb: Arc<dyn MemoryDB>,
+        locals: Arc<Locals>,
+        upstream_id: HyUuid,
+        flight_key: Option<String>,
+    ) -> Self {
+        Self {
+            inner: Some(SlotLeaseInner {
+                memorydb,
+                locals,
+                upstream_id,
+                kind: LeaseKind::Flight { flight_key },
             }),
         }
     }
@@ -275,10 +304,11 @@ impl SlotLease {
 impl SlotLease {
     /// Slot index held by this lease.
     fn slot_index(&self) -> usize {
-        self.inner
-            .as_ref()
-            .expect("lease is present")
-            .slot_key
+        let inner = self.inner.as_ref().expect("lease is present");
+        let LeaseKind::Slot { slot_key, .. } = &inner.kind else {
+            panic!("lease does not hold a slot");
+        };
+        slot_key
             .rsplit(':')
             .next()
             .expect("slot key has an index")
@@ -289,7 +319,14 @@ impl SlotLease {
     /// Slot and lease keys of this acquisition.
     fn keys(&self) -> (&str, &str) {
         let inner = self.inner.as_ref().expect("lease is present");
-        (&inner.slot_key, &inner.lease_key)
+        let LeaseKind::Slot {
+            slot_key,
+            lease_key,
+        } = &inner.kind
+        else {
+            panic!("lease does not hold a slot");
+        };
+        (slot_key, lease_key)
     }
 }
 
@@ -298,18 +335,40 @@ impl Drop for SlotLease {
         let Some(inner) = self.inner.take() else {
             return;
         };
-        spawn_best_effort(async move {
-            let released = store::release(
-                &inner.memorydb,
-                inner.upstream_id,
-                &inner.slot_key,
-                &inner.lease_key,
-            )
-            .await;
-            if released {
-                inner.locals.notify(inner.upstream_id);
+        let SlotLeaseInner {
+            memorydb,
+            locals,
+            upstream_id,
+            kind,
+        } = inner;
+        match kind {
+            LeaseKind::Slot {
+                slot_key,
+                lease_key,
+            } => {
+                spawn_best_effort(async move {
+                    let released =
+                        store::release(&memorydb, upstream_id, &slot_key, &lease_key).await;
+                    if released {
+                        locals.notify(upstream_id);
+                    }
+                });
             }
-        });
+            LeaseKind::Flight {
+                flight_key: Some(flight_key),
+            } => {
+                spawn_best_effort(async move {
+                    if let Err(err) = store::release_flight(&memorydb, &flight_key).await {
+                        warn!(
+                            upstream = %upstream_id,
+                            error = %err,
+                            "failed to release scheduler occupancy"
+                        );
+                    }
+                });
+            }
+            LeaseKind::Flight { flight_key: None } => {}
+        }
     }
 }
 
@@ -357,16 +416,17 @@ impl Scheduler {
         });
     }
 
-    /// Wait for a slot of the requested upstream. Returns `Ok(None)` when the
-    /// upstream is unlimited; a storage failure rejects the request.
+    /// Wait for a slot of the requested upstream. Unlimited upstreams never
+    /// queue; their attempts only record an occupancy marker for statistics.
+    /// A storage failure rejects a limited request.
     pub(crate) async fn wait(
         &self,
         request: ScheduleRequest,
     ) -> Result<Option<SlotLease>, SchedulerError> {
-        let Some(layout) = store::SlotLayout::new(request.max_concurrency) else {
-            return Ok(None);
-        };
         let upstream_id = request.upstream_id;
+        let Some(layout) = store::SlotLayout::new(request.max_concurrency) else {
+            return Ok(Some(self.track_unlimited(upstream_id, request.lease).await));
+        };
         let priority = request.priority;
 
         // The state counter allocates the FIFO sequence and publishes changes;
@@ -486,6 +546,30 @@ impl Scheduler {
                 _ = tokio::time::sleep(self.timings.poll) => {}
             }
         }
+    }
+
+    /// Record one in-flight attempt of an unlimited upstream.
+    ///
+    /// The marker only feeds statistics and metrics, so a storage failure
+    /// degrades to an untracked request instead of rejecting it.
+    async fn track_unlimited(&self, upstream_id: HyUuid, lease: Duration) -> SlotLease {
+        let flight_key = match store::acquire_flight(&self.memorydb, upstream_id, lease).await {
+            Ok(key) => Some(key),
+            Err(err) => {
+                warn!(
+                    upstream = %upstream_id,
+                    error = %err,
+                    "failed to record unlimited upstream occupancy"
+                );
+                None
+            }
+        };
+        SlotLease::unlimited(
+            self.memorydb.clone(),
+            self.locals.clone(),
+            upstream_id,
+            flight_key,
+        )
     }
 
     /// Read the current state version.
@@ -637,7 +721,7 @@ mod tests {
     }
 
     #[actix_cloud::tokio::test]
-    async fn unlimited_concurrency_bypasses_the_scheduler() {
+    async fn unlimited_concurrency_skips_queueing_but_tracks_in_flight() {
         let memorydb = memory();
         let scheduler = scheduler(memorydb.clone());
         let upstream_id = HyUuid::new();
@@ -645,16 +729,37 @@ mod tests {
         let lease = scheduler
             .wait(request(upstream_id, 0, 0, Duration::from_secs(5)))
             .await
-            .unwrap();
+            .unwrap()
+            .expect("unlimited lease");
 
-        assert!(lease.is_none());
-        assert!(
-            memorydb
-                .keys(&format!("scheduler:{upstream_id}:*"))
-                .await
-                .unwrap()
-                .is_empty()
-        );
+        for kind in ["q", "slot", "lease"] {
+            assert!(
+                memorydb
+                    .keys(&format!("scheduler:{upstream_id}:{kind}:*"))
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
+        }
+        let loads = scheduler.stats().await.unwrap();
+        let load = loads.get(&upstream_id).expect("unlimited upstream load");
+        assert_eq!((load.in_flight, load.queued), (1, 0));
+
+        drop(lease);
+        tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                let loads = scheduler.stats().await.unwrap();
+                if loads
+                    .get(&upstream_id)
+                    .is_none_or(|load| load.in_flight == 0)
+                {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("unlimited occupancy was not released");
     }
 
     #[actix_cloud::tokio::test]
@@ -980,6 +1085,19 @@ mod tests {
             Err(err) => err,
         };
         assert!(matches!(err, SchedulerError::Storage(_)));
+    }
+
+    #[actix_cloud::tokio::test]
+    async fn unlimited_tracking_failure_does_not_reject_the_request() {
+        let memorydb: Arc<dyn MemoryDB> = Arc::new(DefaultBackend::new().max_bytes(Some(1)));
+        let scheduler = scheduler(memorydb);
+        let upstream_id = HyUuid::new();
+
+        let lease = scheduler
+            .wait(request(upstream_id, 0, 0, Duration::from_secs(5)))
+            .await
+            .expect("unlimited requests proceed without tracking");
+        assert!(lease.is_some());
     }
 
     #[actix_cloud::tokio::test]

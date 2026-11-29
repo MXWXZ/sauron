@@ -899,8 +899,9 @@ async fn resolve_route(
 }
 
 /// Current `queued + in_flight` scheduler load per upstream name, for the
-/// `optimize` CEL function; a failed read degrades to an idle map instead of
-/// failing routing.
+/// `optimize` CEL function. Only upstreams with a concurrency limit are
+/// included: unlimited ones are never queued and keep counting as idle. A
+/// failed read degrades to an idle map instead of failing routing.
 async fn scheduler_loads<C: sea_orm::ConnectionTrait>(
     sauron: &Sauron,
     cache: &RouteCacheService<'_, C>,
@@ -927,13 +928,13 @@ async fn scheduler_loads<C: sea_orm::ConnectionTrait>(
     let mut by_name = HashMap::with_capacity(loads.len());
     for (id, load, upstream) in loads {
         match upstream {
-            Ok(Some(upstream)) => {
+            Ok(Some(upstream)) if upstream.max_concurrency > 0 => {
                 by_name.insert(
                     upstream.name,
                     i64::from(load.in_flight) + i64::from(load.queued),
                 );
             }
-            Ok(None) => {}
+            Ok(Some(_)) | Ok(None) => {}
             Err(err) => {
                 warn!(
                     upstream = %id,

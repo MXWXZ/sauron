@@ -70,8 +70,9 @@ pub(super) struct ForwardRequest<'a> {
     /// Session route to cache once a streaming response completes without
     /// error.
     pub session: Option<SessionCache>,
-    /// Scheduler slot held by this attempt; released when the upstream output
-    /// ends (buffered return, or the end/drop of a streaming body).
+    /// Scheduler lease held by this attempt (a slot or an unlimited-upstream
+    /// occupancy marker); released when the upstream output ends (buffered
+    /// return, or the end/drop of a streaming body).
     pub lease: Option<SlotLease>,
 }
 
@@ -797,7 +798,7 @@ struct StreamCompletion {
     vkey_id: HyUuid,
     /// Quota configuration of the virtual key.
     vkey_quota: VirtualKeyQuota,
-    /// Scheduler slot of this attempt; released when the stream ends or is
+    /// Scheduler lease of this attempt; released when the stream ends or is
     /// dropped.
     lease: Option<SlotLease>,
 }

@@ -34,12 +34,12 @@ msgid "{0, plural, one {# tool} other {# tools}}"
 msgstr "{0, plural, other {# 个工具}}"
 
 #. placeholder {0}: data.unlimited_upstreams
-#: src/pages/dashboard/scheduler-dashboard.tsx:166
+#: src/pages/dashboard/scheduler-dashboard.tsx:188
 msgid "{0, plural, one {# unlimited upstream} other {# unlimited upstreams}}"
 msgstr "{0, plural, other {# 个不限并发上游}}"
 
 #. placeholder {0}: data.total_concurrency
-#: src/pages/dashboard/scheduler-dashboard.tsx:142
+#: src/pages/dashboard/scheduler-dashboard.tsx:164
 msgid "{0, plural, one {of # slot} other {of # slots}}"
 msgstr "{0, plural, other {共 # 个槽位}}"
 
@@ -551,8 +551,8 @@ msgid "Disable virtual key"
 msgstr "禁用密钥"
 
 #: src/components/enabled-filter.tsx:22
-#: src/pages/dashboard/scheduler-dashboard.tsx:300
-#: src/pages/dashboard/scheduler-dashboard.tsx:394
+#: src/pages/dashboard/scheduler-dashboard.tsx:322
+#: src/pages/dashboard/scheduler-dashboard.tsx:416
 #: src/pages/request-logs/filters.tsx:460
 #: src/pages/router-policy/view-dialog.tsx:112
 #: src/pages/upstream-llm/view-dialog.tsx:331
@@ -613,7 +613,7 @@ msgstr "编辑密钥"
 
 #: src/components/enabled-filter.tsx:19
 #: src/components/enabled-filter.tsx:22
-#: src/pages/dashboard/scheduler-dashboard.tsx:300
+#: src/pages/dashboard/scheduler-dashboard.tsx:322
 #: src/pages/request-logs/filters.tsx:436
 #: src/pages/request-logs/filters.tsx:460
 #: src/pages/router-policy/index.tsx:388
@@ -918,13 +918,13 @@ msgstr "导入"
 msgid "Import model schema"
 msgstr "导入模型 schema"
 
-#: src/pages/dashboard/scheduler-dashboard.tsx:69
-#: src/pages/dashboard/scheduler-dashboard.tsx:137
-#: src/pages/dashboard/scheduler-dashboard.tsx:402
+#: src/pages/dashboard/scheduler-dashboard.tsx:74
+#: src/pages/dashboard/scheduler-dashboard.tsx:142
+#: src/pages/dashboard/scheduler-dashboard.tsx:424
 msgid "In flight"
 msgstr "运行中"
 
-#: src/pages/dashboard/scheduler-dashboard.tsx:265
+#: src/pages/dashboard/scheduler-dashboard.tsx:287
 msgid "In flight (avg/peak)"
 msgstr "运行数（平均/峰值）"
 
@@ -1014,13 +1014,13 @@ msgstr "额度"
 msgid "LLM"
 msgstr "LLM"
 
-#: src/pages/dashboard/scheduler-dashboard.tsx:93
-#: src/pages/dashboard/scheduler-dashboard.tsx:157
-#: src/pages/dashboard/scheduler-dashboard.tsx:416
+#: src/pages/dashboard/scheduler-dashboard.tsx:98
+#: src/pages/dashboard/scheduler-dashboard.tsx:179
+#: src/pages/dashboard/scheduler-dashboard.tsx:438
 msgid "Load"
 msgstr "负载"
 
-#: src/pages/dashboard/scheduler-dashboard.tsx:281
+#: src/pages/dashboard/scheduler-dashboard.tsx:303
 msgid "Load (avg/peak)"
 msgstr "负载（平均/峰值）"
 
@@ -1061,8 +1061,8 @@ msgstr "损失"
 msgid "Lower values have a higher priority."
 msgstr "值越小优先级越高。"
 
-#: src/pages/dashboard/scheduler-dashboard.tsx:291
-#: src/pages/dashboard/scheduler-dashboard.tsx:424
+#: src/pages/dashboard/scheduler-dashboard.tsx:313
+#: src/pages/dashboard/scheduler-dashboard.tsx:446
 #: src/pages/upstream-llm/fields.tsx:547
 #: src/pages/upstream-llm/fields.tsx:548
 #: src/pages/upstream-llm/view-dialog.tsx:306
@@ -1202,7 +1202,7 @@ msgstr "上移时间段"
 #: src/components/model-schema/model-schema-dialog.tsx:339
 #: src/pages/dashboard/index.tsx:406
 #: src/pages/dashboard/mcp-dashboard.tsx:403
-#: src/pages/dashboard/scheduler-dashboard.tsx:377
+#: src/pages/dashboard/scheduler-dashboard.tsx:399
 #: src/pages/router-policy/fields.tsx:314
 #: src/pages/router-policy/index.tsx:368
 #: src/pages/router-policy/view-dialog.tsx:79
@@ -1273,7 +1273,7 @@ msgstr "新建虚拟密钥"
 msgid "Next"
 msgstr "下一页"
 
-#: src/pages/dashboard/scheduler-dashboard.tsx:148
+#: src/pages/dashboard/scheduler-dashboard.tsx:170
 msgid "No concurrency limit"
 msgstr "无并发限制"
 
@@ -1539,13 +1539,13 @@ msgstr "排队"
 msgid "Queue time"
 msgstr "排队时间"
 
-#: src/pages/dashboard/scheduler-dashboard.tsx:81
-#: src/pages/dashboard/scheduler-dashboard.tsx:153
-#: src/pages/dashboard/scheduler-dashboard.tsx:409
+#: src/pages/dashboard/scheduler-dashboard.tsx:86
+#: src/pages/dashboard/scheduler-dashboard.tsx:175
+#: src/pages/dashboard/scheduler-dashboard.tsx:431
 msgid "Queued"
 msgstr "排队中"
 
-#: src/pages/dashboard/scheduler-dashboard.tsx:273
+#: src/pages/dashboard/scheduler-dashboard.tsx:295
 msgid "Queued (avg/peak)"
 msgstr "排队数（平均/峰值）"
 
@@ -2048,7 +2048,7 @@ msgstr "开始"
 msgid "Start and end must differ."
 msgstr "开始与结束时间不能相同。"
 
-#: src/pages/dashboard/scheduler-dashboard.tsx:299
+#: src/pages/dashboard/scheduler-dashboard.tsx:321
 #: src/pages/request-logs/index.tsx:427
 #: src/pages/request-logs/index.tsx:543
 #: src/pages/router-policy/index.tsx:385
@@ -2245,6 +2245,10 @@ msgstr "共 {0} 条"
 msgid "Total duration"
 msgstr "总时长"
 
+#: src/pages/dashboard/scheduler-dashboard.tsx:151
+msgid "Total in flight across all upstreams / in flight on slot-limited upstreams."
+msgstr "所有上游的总在飞请求数 / 有槽位限制上游的在飞请求数。"
+
 #: src/pages/upstream-llm/fields.tsx:515
 #: src/pages/upstream-mcp/fields.tsx:238
 msgid "Total time limit for one request to the upstream."
@@ -2271,7 +2275,7 @@ msgstr "TPS"
 #: src/pages/dashboard/index.tsx:786
 #: src/pages/dashboard/mcp-dashboard.tsx:150
 #: src/pages/dashboard/mcp-dashboard.tsx:266
-#: src/pages/dashboard/scheduler-dashboard.tsx:108
+#: src/pages/dashboard/scheduler-dashboard.tsx:113
 msgid "Trend"
 msgstr "趋势"
 
@@ -2308,8 +2312,8 @@ msgstr "价格与额度的单位标签；不会换算历史金额。"
 msgid "Unknown"
 msgstr "未知"
 
-#: src/pages/dashboard/scheduler-dashboard.tsx:294
-#: src/pages/dashboard/scheduler-dashboard.tsx:429
+#: src/pages/dashboard/scheduler-dashboard.tsx:316
+#: src/pages/dashboard/scheduler-dashboard.tsx:451
 #: src/pages/upstream-llm/view-dialog.tsx:309
 msgid "Unlimited"
 msgstr "不限"
@@ -2340,7 +2344,7 @@ msgstr "上游健康状态"
 
 #: src/layouts/nav.ts:46
 #: src/pages/dashboard/index.tsx:697
-#: src/pages/dashboard/scheduler-dashboard.tsx:256
+#: src/pages/dashboard/scheduler-dashboard.tsx:278
 #: src/pages/request-logs/detail-dialog.tsx:381
 #: src/pages/request-logs/index.tsx:478
 msgid "Upstream LLM"
@@ -2404,8 +2408,8 @@ msgid "upstream: a single target matches exactly; multiple targets are tried in 
 msgstr "upstream：只有一项时精确匹配；多项时按顺序尝试，失败时回退。"
 
 #: src/pages/dashboard/index.tsx:847
-#: src/pages/dashboard/scheduler-dashboard.tsx:161
-#: src/pages/dashboard/scheduler-dashboard.tsx:436
+#: src/pages/dashboard/scheduler-dashboard.tsx:183
+#: src/pages/dashboard/scheduler-dashboard.tsx:458
 msgid "Upstreams"
 msgstr "上游"
 

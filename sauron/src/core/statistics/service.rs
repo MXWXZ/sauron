@@ -261,20 +261,27 @@ where
         })
     }
 
-    /// Summarize the live scheduler state; `loads` is the current
-    /// occupied-slot and waiting-attempt count per upstream.
+    /// Summarize the live scheduler state; `loads` is the current in-flight
+    /// and waiting-attempt count per upstream.
     pub async fn scheduler_summary(
         &self,
         loads: &HashMap<HyUuid, SchedulerLoad>,
     ) -> ServiceResult<SchedulerSummaryRespData> {
         let totals = scheduler_repo::totals(self.db).await?;
-        let in_flight = loads.values().map(|load| i64::from(load.in_flight)).sum();
+        let limits = scheduler_repo::concurrency_limits(self.db).await?;
+        let total_in_flight = loads.values().map(|load| i64::from(load.in_flight)).sum();
+        let limited_in_flight = loads
+            .iter()
+            .filter(|(id, _)| limits.get(*id).is_some_and(|max| *max > 0))
+            .map(|(_, load)| i64::from(load.in_flight))
+            .sum();
         let queued = loads.values().map(|load| i64::from(load.queued)).sum();
         Ok(SchedulerSummaryRespData {
-            in_flight,
+            total_in_flight,
+            limited_in_flight,
             queued,
             total_concurrency: totals.total_concurrency,
-            load: ratio(in_flight, totals.total_concurrency),
+            load: ratio(limited_in_flight, totals.total_concurrency),
             upstreams: totals.upstreams as u64,
             unlimited_upstreams: totals.unlimited_upstreams as u64,
         })

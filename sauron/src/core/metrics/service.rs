@@ -158,7 +158,7 @@ fn encode(snapshot: &Snapshot) -> Result<Vec<u8>> {
         ),
         (
             "sauron_upstream_in_flight",
-            "Occupied scheduler slots of the upstream",
+            "In-flight gateway requests of the upstream",
             |upstream| i64::from(upstream.in_flight),
         ),
         (

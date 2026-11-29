@@ -102,28 +102,22 @@ pub(super) async fn sample<C>(
 where
     C: ConnectionTrait,
 {
-    let upstreams = upstream_llms::Entity::find()
-        .select_only()
-        .column(upstream_llms::Column::Id)
-        .column(upstream_llms::Column::MaxConcurrency)
-        .into_model::<UpstreamSlot>()
-        .all(db)
-        .await?;
-    if upstreams.is_empty() {
+    let limits = concurrency_limits(db).await?;
+    if limits.is_empty() {
         return Ok(());
     }
-    let rows = upstreams
+    let rows = limits
         .into_iter()
-        .map(|upstream| {
+        .map(|(upstream_id, max_concurrency)| {
             let (in_flight, queued) = loads
-                .get(&upstream.id)
+                .get(&upstream_id)
                 .map_or((0, 0), |load| (load.in_flight, load.queued));
             scheduler_samples::ActiveModel {
                 id: Set(HyUuid::new()),
-                upstream_llm_id: Set(upstream.id),
+                upstream_llm_id: Set(upstream_id),
                 in_flight: Set(in_flight),
                 queued: Set(queued),
-                concurrency: Set(upstream.max_concurrency),
+                concurrency: Set(max_concurrency),
                 created_at: Set(at),
             }
         })
@@ -136,6 +130,24 @@ where
         .exec(db)
         .await?;
     Ok(())
+}
+
+/// Concurrency limit of every configured upstream; `0` means unlimited.
+pub(super) async fn concurrency_limits<C>(db: &C) -> Result<HashMap<HyUuid, i32>>
+where
+    C: ConnectionTrait,
+{
+    let rows = upstream_llms::Entity::find()
+        .select_only()
+        .column(upstream_llms::Column::Id)
+        .column(upstream_llms::Column::MaxConcurrency)
+        .into_model::<UpstreamSlot>()
+        .all(db)
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|upstream| (upstream.id, upstream.max_concurrency))
+        .collect())
 }
 
 #[derive(Debug, FromQueryResult)]

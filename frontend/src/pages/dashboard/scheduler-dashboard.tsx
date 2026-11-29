@@ -10,6 +10,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { formatDecimal, formatInteger, formatPercent } from "@/lib/format.ts"
 import { cn } from "@/lib/utils"
 import { useDebouncedValue } from "@/lib/use-debounced-value.ts"
@@ -135,7 +140,24 @@ const SchedulerSummaryCards = memo(function SchedulerSummaryCards({
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <MetricCard
         title={t`In flight`}
-        value={data ? formatInteger(locale, data.in_flight) : "—"}
+        value={
+          data ? (
+            <Tooltip>
+              <TooltipTrigger render={<span className="cursor-help" />}>
+                {formatInteger(locale, data.total_in_flight)} /{" "}
+                {formatInteger(locale, data.limited_in_flight)}
+              </TooltipTrigger>
+              <TooltipContent>
+                <Trans>
+                  Total in flight across all upstreams / in flight on
+                  slot-limited upstreams.
+                </Trans>
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            "—"
+          )
+        }
         detail={
           data &&
           (data.total_concurrency > 0 ? (
