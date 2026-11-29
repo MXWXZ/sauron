@@ -8,6 +8,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import {
+  ArrowRight,
   Eye,
   Pencil,
   Plus,
@@ -466,7 +467,19 @@ export function VirtualKeysPage() {
                     <TruncatedTooltip text={vk.name} />
                   </TableCell>
                   <TableCell>
-                    <span className="font-mono">{vk.priority}</span>
+                    <span className="inline-flex items-center gap-1 font-mono">
+                      {vk.priority}
+                      {vk.quota.over_limit === "degrade" &&
+                        vk.quota.degraded_priority !== null && (
+                          <>
+                            <ArrowRight
+                              className="size-3 text-muted-foreground"
+                              aria-hidden
+                            />
+                            {vk.quota.degraded_priority}
+                          </>
+                        )}
+                    </span>
                   </TableCell>
                   <TableCell>
                     <span className="flex items-center justify-center gap-1">
