@@ -530,7 +530,7 @@ export function RouterPoliciesPage() {
       />
 
       <CreateRouterPolicyDialog
-        key={createVersion}
+        key={`create-${createVersion}`}
         open={createOpen}
         onOpenChange={setCreateOpen}
         initialDraft={cloneSource ? cloneDraft(cloneSource) : undefined}
@@ -548,7 +548,7 @@ export function RouterPoliciesPage() {
 
       {editTarget && (
         <EditRouterPolicyDialog
-          key={editVersion}
+          key={`edit-${editVersion}`}
           open={editOpen}
           onOpenChange={setEditOpen}
           policy={editTarget}

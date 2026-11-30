@@ -563,7 +563,7 @@ export function UpstreamMcpsPage() {
       />
 
       <CreateUpstreamMcpDialog
-        key={createVersion}
+        key={`create-${createVersion}`}
         open={createOpen}
         onOpenChange={setCreateOpen}
         initialDraft={clonedDraft}
@@ -581,7 +581,7 @@ export function UpstreamMcpsPage() {
 
       {editTarget && (
         <EditUpstreamMcpDialog
-          key={editVersion}
+          key={`edit-${editVersion}`}
           open={editOpen}
           onOpenChange={setEditOpen}
           mcp={editTarget}

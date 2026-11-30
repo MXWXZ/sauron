@@ -621,7 +621,7 @@ export function UpstreamLlmsPage() {
       />
 
       <CreateUpstreamLlmDialog
-        key={createVersion}
+        key={`create-${createVersion}`}
         open={createOpen}
         onOpenChange={setCreateOpen}
         initialDraft={cloneSource ? cloneDraft(cloneSource) : undefined}
@@ -639,7 +639,7 @@ export function UpstreamLlmsPage() {
 
       {editTarget && (
         <EditUpstreamLlmDialog
-          key={editVersion}
+          key={`edit-${editVersion}`}
           open={editOpen}
           onOpenChange={setEditOpen}
           llm={editTarget}
@@ -649,7 +649,7 @@ export function UpstreamLlmsPage() {
 
       {testTarget && (
         <TestUpstreamLlmDialog
-          key={testVersion}
+          key={`test-${testVersion}`}
           open={testOpen}
           onOpenChange={setTestOpen}
           llm={testTarget}

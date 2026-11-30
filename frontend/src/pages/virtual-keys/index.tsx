@@ -566,7 +566,7 @@ export function VirtualKeysPage() {
       />
 
       <CreateVirtualKeyDialog
-        key={createVersion}
+        key={`create-${createVersion}`}
         open={createOpen}
         onOpenChange={setCreateOpen}
         onSuccess={handleCreated}
@@ -583,7 +583,7 @@ export function VirtualKeysPage() {
 
       {policiesTarget && (
         <VirtualKeyPoliciesDialog
-          key={policiesVersion}
+          key={`policies-${policiesVersion}`}
           open={policiesOpen}
           onOpenChange={setPoliciesOpen}
           vk={policiesTarget}
@@ -592,7 +592,7 @@ export function VirtualKeysPage() {
 
       {mcpToolsTarget && (
         <VirtualKeyMcpToolsDialog
-          key={mcpToolsVersion}
+          key={`mcp-tools-${mcpToolsVersion}`}
           open={mcpToolsOpen}
           onOpenChange={setMcpToolsOpen}
           vk={mcpToolsTarget}
@@ -601,7 +601,7 @@ export function VirtualKeysPage() {
 
       {editTarget && (
         <EditVirtualKeyDialog
-          key={editVersion}
+          key={`edit-${editVersion}`}
           open={editOpen}
           onOpenChange={setEditOpen}
           vk={editTarget}
