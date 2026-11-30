@@ -136,7 +136,7 @@ msgstr "API 密钥"
 msgid "Applied when a daily or monthly limit is reached."
 msgstr "达到每日或每月额度时生效。"
 
-#: src/components/time-range-picker.tsx:221
+#: src/components/time-range-picker.tsx:195
 msgid "Apply"
 msgstr "应用"
 
@@ -256,7 +256,7 @@ msgstr "CEL 表达式有效"
 msgid "Checking CEL expression"
 msgstr "正在检查 CEL 表达式"
 
-#: src/components/time-range-picker.tsx:213
+#: src/components/time-range-picker.tsx:187
 msgid "Clear"
 msgstr "清除"
 
@@ -275,7 +275,7 @@ msgid "Clear cache"
 msgstr "清理缓存"
 
 #: src/components/multi-select-filter.tsx:74
-#: src/components/time-range-picker.tsx:154
+#: src/components/time-range-picker.tsx:128
 #: src/pages/request-logs/filters.tsx:327
 msgid "Clear filters"
 msgstr "清除筛选"
@@ -646,7 +646,7 @@ msgstr "编辑密钥"
 msgid "Enabled"
 msgstr "启用"
 
-#: src/components/time-range-picker.tsx:207
+#: src/components/time-range-picker.tsx:181
 #: src/pages/upstream-llm/pricing-editor.tsx:135
 msgid "End"
 msgstr "结束"
@@ -985,16 +985,6 @@ msgstr "密钥"
 #: src/pages/settings/settings-form.tsx:61
 msgid "KiB"
 msgstr "KiB"
-
-#: src/components/time-range-picker.tsx:172
-#: src/pages/dashboard/shared.tsx:276
-msgid "Last 1 hour"
-msgstr "最近 1 小时"
-
-#: src/components/time-range-picker.tsx:173
-#: src/pages/dashboard/shared.tsx:277
-msgid "Last 12 hours"
-msgstr "最近 12 小时"
 
 #: src/pages/dashboard/mcp-dashboard.tsx:84
 #: src/pages/dashboard/mcp-dashboard.tsx:109
@@ -1474,6 +1464,31 @@ msgstr "通过"
 #: src/pages/login/login-form.tsx:98
 msgid "Password"
 msgstr "密码"
+
+#: src/components/time-range-picker.tsx:147
+#: src/pages/dashboard/shared.tsx:277
+msgid "Past 12h"
+msgstr "近 12 小时"
+
+#: src/components/time-range-picker.tsx:146
+#: src/pages/dashboard/shared.tsx:276
+msgid "Past 1h"
+msgstr "近 1 小时"
+
+#: src/components/time-range-picker.tsx:148
+#: src/pages/dashboard/shared.tsx:278
+msgid "Past 24h"
+msgstr "近 24 小时"
+
+#: src/components/time-range-picker.tsx:150
+#: src/pages/dashboard/shared.tsx:280
+msgid "Past 30d"
+msgstr "近 30 天"
+
+#: src/components/time-range-picker.tsx:149
+#: src/pages/dashboard/shared.tsx:279
+msgid "Past 7d"
+msgstr "近 7 天"
 
 #: src/pages/dashboard/metric-chart.tsx:238
 #: src/pages/dashboard/metric-chart.tsx:301
@@ -2053,7 +2068,7 @@ msgstr "按优先级排序"
 msgid "Sort by Time"
 msgstr "按时间排序"
 
-#: src/components/time-range-picker.tsx:199
+#: src/components/time-range-picker.tsx:173
 #: src/pages/upstream-llm/pricing-editor.tsx:127
 msgid "Start"
 msgstr "开始"
@@ -2141,11 +2156,6 @@ msgstr "MCP 服务器的 Streamable HTTP 端点。"
 msgid "This clears every cached value, including login tokens. All users, including you, will be signed out immediately."
 msgstr "这会清理所有缓存（包括登录令牌），所有用户（包括你）将立即被登出。"
 
-#: src/components/time-range-picker.tsx:176
-#: src/pages/dashboard/shared.tsx:280
-msgid "This month"
-msgstr "本月"
-
 #: src/pages/upstream-mcp/tool-schema-dialog.tsx:53
 msgid "This tool has no input schema."
 msgstr "该工具没有输入 Schema。"
@@ -2175,11 +2185,6 @@ msgstr "该密钥将不再被授权使用 {0} 个路由策略。"
 msgid "This virtual key will no longer be authorized to use the tools of {0} upstream MCPs."
 msgstr "该虚拟密钥将不再被授权使用 {0} 个上游 MCP 的工具。"
 
-#: src/components/time-range-picker.tsx:175
-#: src/pages/dashboard/shared.tsx:279
-msgid "This week"
-msgstr "本周"
-
 #: src/pages/mcp-logs/index.tsx:305
 #: src/pages/request-logs/index.tsx:584
 #: src/pages/upstream-llm/pricing-editor.tsx:122
@@ -2190,8 +2195,8 @@ msgstr "时间"
 msgid "Time periods"
 msgstr "时间段"
 
-#: src/components/time-range-picker.tsx:144
-#: src/components/time-range-picker.tsx:165
+#: src/components/time-range-picker.tsx:118
+#: src/components/time-range-picker.tsx:139
 #: src/pages/dashboard/shared.tsx:339
 msgid "Time range"
 msgstr "时间范围"
@@ -2203,11 +2208,6 @@ msgstr "次"
 #: src/pages/request-logs/detail-dialog.tsx:363
 msgid "Timing"
 msgstr "耗时"
-
-#: src/components/time-range-picker.tsx:174
-#: src/pages/dashboard/shared.tsx:278
-msgid "Today"
-msgstr "今天"
 
 #: src/pages/dashboard/index.tsx:118
 #: src/pages/dashboard/index.tsx:282

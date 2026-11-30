@@ -273,11 +273,11 @@ export function DialogMeta({
 function useRangeLabels() {
   const { t } = useLingui()
   return {
-    "1h": t`Last 1 hour`,
-    "12h": t`Last 12 hours`,
-    today: t`Today`,
-    week: t`This week`,
-    month: t`This month`,
+    "1h": t`Past 1h`,
+    "12h": t`Past 12h`,
+    "24h": t`Past 24h`,
+    "7d": t`Past 7d`,
+    "30d": t`Past 30d`,
   } satisfies Record<StatisticsRange, string>
 }
 

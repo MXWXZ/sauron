@@ -136,7 +136,7 @@ msgstr "API Key"
 msgid "Applied when a daily or monthly limit is reached."
 msgstr "Applied when a daily or monthly limit is reached."
 
-#: src/components/time-range-picker.tsx:221
+#: src/components/time-range-picker.tsx:195
 msgid "Apply"
 msgstr "Apply"
 
@@ -256,7 +256,7 @@ msgstr "CEL expression is valid"
 msgid "Checking CEL expression"
 msgstr "Checking CEL expression"
 
-#: src/components/time-range-picker.tsx:213
+#: src/components/time-range-picker.tsx:187
 msgid "Clear"
 msgstr "Clear"
 
@@ -275,7 +275,7 @@ msgid "Clear cache"
 msgstr "Clear cache"
 
 #: src/components/multi-select-filter.tsx:74
-#: src/components/time-range-picker.tsx:154
+#: src/components/time-range-picker.tsx:128
 #: src/pages/request-logs/filters.tsx:327
 msgid "Clear filters"
 msgstr "Clear filters"
@@ -646,7 +646,7 @@ msgstr "Edit virtual key"
 msgid "Enabled"
 msgstr "Enabled"
 
-#: src/components/time-range-picker.tsx:207
+#: src/components/time-range-picker.tsx:181
 #: src/pages/upstream-llm/pricing-editor.tsx:135
 msgid "End"
 msgstr "End"
@@ -985,16 +985,6 @@ msgstr "Key"
 #: src/pages/settings/settings-form.tsx:61
 msgid "KiB"
 msgstr "KiB"
-
-#: src/components/time-range-picker.tsx:172
-#: src/pages/dashboard/shared.tsx:276
-msgid "Last 1 hour"
-msgstr "Last 1 hour"
-
-#: src/components/time-range-picker.tsx:173
-#: src/pages/dashboard/shared.tsx:277
-msgid "Last 12 hours"
-msgstr "Last 12 hours"
 
 #: src/pages/dashboard/mcp-dashboard.tsx:84
 #: src/pages/dashboard/mcp-dashboard.tsx:109
@@ -1474,6 +1464,31 @@ msgstr "Passed"
 #: src/pages/login/login-form.tsx:98
 msgid "Password"
 msgstr "Password"
+
+#: src/components/time-range-picker.tsx:147
+#: src/pages/dashboard/shared.tsx:277
+msgid "Past 12h"
+msgstr "Past 12h"
+
+#: src/components/time-range-picker.tsx:146
+#: src/pages/dashboard/shared.tsx:276
+msgid "Past 1h"
+msgstr "Past 1h"
+
+#: src/components/time-range-picker.tsx:148
+#: src/pages/dashboard/shared.tsx:278
+msgid "Past 24h"
+msgstr "Past 24h"
+
+#: src/components/time-range-picker.tsx:150
+#: src/pages/dashboard/shared.tsx:280
+msgid "Past 30d"
+msgstr "Past 30d"
+
+#: src/components/time-range-picker.tsx:149
+#: src/pages/dashboard/shared.tsx:279
+msgid "Past 7d"
+msgstr "Past 7d"
 
 #: src/pages/dashboard/metric-chart.tsx:238
 #: src/pages/dashboard/metric-chart.tsx:301
@@ -2053,7 +2068,7 @@ msgstr "Sort by Priority"
 msgid "Sort by Time"
 msgstr "Sort by Time"
 
-#: src/components/time-range-picker.tsx:199
+#: src/components/time-range-picker.tsx:173
 #: src/pages/upstream-llm/pricing-editor.tsx:127
 msgid "Start"
 msgstr "Start"
@@ -2141,11 +2156,6 @@ msgstr "The Streamable HTTP endpoint of the MCP server."
 msgid "This clears every cached value, including login tokens. All users, including you, will be signed out immediately."
 msgstr "This clears every cached value, including login tokens. All users, including you, will be signed out immediately."
 
-#: src/components/time-range-picker.tsx:176
-#: src/pages/dashboard/shared.tsx:280
-msgid "This month"
-msgstr "This month"
-
 #: src/pages/upstream-mcp/tool-schema-dialog.tsx:53
 msgid "This tool has no input schema."
 msgstr "This tool has no input schema."
@@ -2175,11 +2185,6 @@ msgstr "This virtual key will no longer be authorized to use {0} router policies
 msgid "This virtual key will no longer be authorized to use the tools of {0} upstream MCPs."
 msgstr "This virtual key will no longer be authorized to use the tools of {0} upstream MCPs."
 
-#: src/components/time-range-picker.tsx:175
-#: src/pages/dashboard/shared.tsx:279
-msgid "This week"
-msgstr "This week"
-
 #: src/pages/mcp-logs/index.tsx:305
 #: src/pages/request-logs/index.tsx:584
 #: src/pages/upstream-llm/pricing-editor.tsx:122
@@ -2190,8 +2195,8 @@ msgstr "Time"
 msgid "Time periods"
 msgstr "Time periods"
 
-#: src/components/time-range-picker.tsx:144
-#: src/components/time-range-picker.tsx:165
+#: src/components/time-range-picker.tsx:118
+#: src/components/time-range-picker.tsx:139
 #: src/pages/dashboard/shared.tsx:339
 msgid "Time range"
 msgstr "Time range"
@@ -2203,11 +2208,6 @@ msgstr "times"
 #: src/pages/request-logs/detail-dialog.tsx:363
 msgid "Timing"
 msgstr "Timing"
-
-#: src/components/time-range-picker.tsx:174
-#: src/pages/dashboard/shared.tsx:278
-msgid "Today"
-msgstr "Today"
 
 #: src/pages/dashboard/index.tsx:118
 #: src/pages/dashboard/index.tsx:282

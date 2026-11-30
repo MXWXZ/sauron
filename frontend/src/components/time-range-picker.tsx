@@ -1,12 +1,4 @@
 import { useLingui } from "@lingui/react/macro"
-import {
-  endOfDay,
-  endOfMonth,
-  endOfWeek,
-  startOfDay,
-  startOfMonth,
-  startOfWeek,
-} from "date-fns"
 import { enUS, zhCN, type Locale as DateFnsLocale } from "date-fns/locale"
 import { CalendarDays, X } from "lucide-react"
 import { lazy, Suspense, useState } from "react"
@@ -112,24 +104,6 @@ export function TimeRangeFilter({
     setOpen(false)
   }
 
-  function selectToday() {
-    const now = new Date()
-    applyRange(startOfDay(now), endOfDay(now))
-  }
-
-  function selectThisWeek() {
-    const now = new Date()
-    applyRange(
-      startOfWeek(now, { locale: calendarLocale }),
-      endOfWeek(now, { locale: calendarLocale })
-    )
-  }
-
-  function selectThisMonth() {
-    const now = new Date()
-    applyRange(startOfMonth(now), endOfMonth(now))
-  }
-
   function selectLastHours(hours: number) {
     const end = new Date()
     applyRange(new Date(end.getTime() - hours * 3_600_000), end)
@@ -169,11 +143,11 @@ export function TimeRangeFilter({
         {showPresets && (
           <div className="flex flex-wrap items-center gap-2">
             {[
-              { label: t`Last 1 hour`, apply: () => selectLastHours(1) },
-              { label: t`Last 12 hours`, apply: () => selectLastHours(12) },
-              { label: t`Today`, apply: selectToday },
-              { label: t`This week`, apply: selectThisWeek },
-              { label: t`This month`, apply: selectThisMonth },
+              { label: t`Past 1h`, apply: () => selectLastHours(1) },
+              { label: t`Past 12h`, apply: () => selectLastHours(12) },
+              { label: t`Past 24h`, apply: () => selectLastHours(24) },
+              { label: t`Past 7d`, apply: () => selectLastHours(7 * 24) },
+              { label: t`Past 30d`, apply: () => selectLastHours(30 * 24) },
             ].map((preset) => (
               <Button
                 key={preset.label}

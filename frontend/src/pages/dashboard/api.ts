@@ -3,13 +3,7 @@ import { keepPreviousData, queryOptions } from "@tanstack/react-query"
 import { apiRequest } from "@/lib/api"
 
 /** Time presets accepted by the statistics endpoints. */
-export const STATISTICS_RANGES = [
-  "1h",
-  "12h",
-  "today",
-  "week",
-  "month",
-] as const
+export const STATISTICS_RANGES = ["1h", "12h", "24h", "7d", "30d"] as const
 
 export type StatisticsRange = (typeof STATISTICS_RANGES)[number]
 
@@ -113,19 +107,12 @@ function rangeWindow(range: StatisticsRange, now = new Date()) {
       return { from: new Date(now.getTime() - 3_600_000), to }
     case "12h":
       return { from: new Date(now.getTime() - 12 * 3_600_000), to }
-    case "today": {
-      const from = new Date(now)
-      from.setHours(0, 0, 0, 0)
-      return { from, to }
-    }
-    case "week": {
-      const from = new Date(now)
-      from.setDate(now.getDate() - ((now.getDay() + 6) % 7))
-      from.setHours(0, 0, 0, 0)
-      return { from, to }
-    }
-    case "month":
-      return { from: new Date(now.getFullYear(), now.getMonth(), 1), to }
+    case "24h":
+      return { from: new Date(now.getTime() - 24 * 3_600_000), to }
+    case "7d":
+      return { from: new Date(now.getTime() - 7 * 86_400_000), to }
+    case "30d":
+      return { from: new Date(now.getTime() - 30 * 86_400_000), to }
   }
 }
 
@@ -133,18 +120,18 @@ function rangeWindow(range: StatisticsRange, now = new Date()) {
 const PRESET_GRAINS: Record<StatisticsRange, StatisticsGrain> = {
   "1h": "m",
   "12h": "h",
-  today: "h",
-  week: "d",
-  month: "d",
+  "24h": "h",
+  "7d": "d",
+  "30d": "d",
 }
 
-/** Grain matching a custom window's span. */
+/** Custom windows: minute up to 1h, hourly below 7d, daily otherwise. */
 function grainForWindow(from: string, to: string): StatisticsGrain {
   const span = new Date(to).getTime() - new Date(from).getTime()
   if (span <= 3_600_000) {
     return "m"
   }
-  if (span <= 86_400_000) {
+  if (span < 7 * 86_400_000) {
     return "h"
   }
   return "d"
