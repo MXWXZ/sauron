@@ -597,18 +597,32 @@ fn summarize_failures(results: &[UpstreamLlmTestResult]) -> Option<String> {
 }
 
 /// Test an Anthropic token-counting upstream. The probe expects a positive
-/// `input_tokens` count instead of generated text.
+/// `input_tokens` count instead of generated text. Some Anthropic-compatible
+/// providers require `max_tokens` even on `count_tokens`, so a rejection of the
+/// standard body is retried with a placeholder value.
 async fn test_anthropic_count_tokens(
     upstream: &upstream_llms::Model,
     model: &str,
     prompt: &str,
 ) -> std::result::Result<(), String> {
-    let value = send_test_request(
+    let value = match send_test_request(
         upstream,
         Endpoint::AnthropicCountTokens,
         &messages_test_body(model, prompt, None),
     )
-    .await?;
+    .await
+    {
+        Ok(value) => value,
+        Err(err) if rejects_missing_max_tokens(&err) => {
+            send_test_request(
+                upstream,
+                Endpoint::AnthropicCountTokens,
+                &messages_test_body(model, prompt, Some(1)),
+            )
+            .await?
+        }
+        Err(err) => return Err(err),
+    };
     match value
         .get("input_tokens")
         .and_then(serde_json::Value::as_u64)
@@ -616,6 +630,12 @@ async fn test_anthropic_count_tokens(
         Some(tokens) if tokens > 0 => Ok(()),
         _ => Err(format!("missing or invalid input_tokens: {value}")),
     }
+}
+
+/// Whether `error` is a provider-specific rejection of a `count_tokens`
+/// request without `max_tokens`.
+fn rejects_missing_max_tokens(error: &str) -> bool {
+    error.contains("max_tokens must be greater than or equal to 0")
 }
 
 /// Test an OpenAI Chat Completions upstream.
@@ -756,9 +776,9 @@ mod tests {
 
     use super::{
         UpstreamLlmServiceError, UpstreamLlmTestResult, chat_text, endpoint_condition,
-        message_text, prune_model_endpoints, responses_text, summarize_failures, test_url,
-        validate_bases, validate_batch_names, validate_batch_patch, validate_model_endpoints,
-        validate_test_model,
+        message_text, prune_model_endpoints, rejects_missing_max_tokens, responses_text,
+        summarize_failures, test_url, validate_bases, validate_batch_names, validate_batch_patch,
+        validate_model_endpoints, validate_test_model,
     };
     use crate::core::{
         entity::{
@@ -1000,6 +1020,14 @@ mod tests {
             pruned,
             ModelEndpoints(BTreeMap::from([("m".to_owned(), endpoints)]))
         );
+    }
+
+    #[test]
+    fn detects_count_tokens_max_tokens_rejection() {
+        assert!(rejects_missing_max_tokens(
+            "status 400 Bad Request: {\"error\":\"max_tokens must be greater than or equal to 0\"}"
+        ));
+        assert!(!rejects_missing_max_tokens("status 500: boom"));
     }
 
     #[test]

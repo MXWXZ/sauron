@@ -1,3 +1,11 @@
+# 1.1.1
+
+## Changed
+- Virtual key router-policy and MCP-tool dialogs match the list's batch-delete button layout; Chinese translations use half-width parentheses.
+
+## Fixed
+- `count_tokens` self-tests now retry with a placeholder `max_tokens` for providers that require it.
+
 # 1.1.0
 
 ## New

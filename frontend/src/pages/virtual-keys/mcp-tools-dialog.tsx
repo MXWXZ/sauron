@@ -235,7 +235,6 @@ export function VirtualKeyMcpToolsDialog({
             {selectedCount > 0 && (
               <Button
                 variant="destructive"
-                size="sm"
                 onClick={() => {
                   setBatchRows(selectedRows)
                   setBatchOpen(true)

@@ -205,7 +205,6 @@ export function VirtualKeyPoliciesDialog({
             {selectedCount > 0 && (
               <Button
                 variant="destructive"
-                size="sm"
                 onClick={() => {
                   setBatchIds(selectedIds)
                   setBatchOpen(true)

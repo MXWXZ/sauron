@@ -177,7 +177,7 @@ msgstr "已授权"
 
 #: src/components/auto-refresh.tsx:35
 msgid "Auto refresh ({seconds}s)"
-msgstr "自动刷新（{seconds} 秒）"
+msgstr "自动刷新 ({seconds} 秒)"
 
 #: src/pages/upstream-llm/model-field.tsx:158
 msgid "Auto-fetch"
@@ -216,7 +216,7 @@ msgstr "用于 /metrics 端点的 Bearer 令牌。留空将禁用该端点；禁
 
 #: src/pages/request-logs/detail-dialog.tsx:92
 msgid "Body not captured (request data logging is disabled)."
-msgstr "未捕获请求体（请求数据日志已关闭）。"
+msgstr "未捕获请求体 (请求数据日志已关闭)。"
 
 #: src/pages/settings/settings-form.tsx:60
 msgid "bytes"
@@ -357,7 +357,7 @@ msgstr "有转换"
 
 #: src/pages/upstream-llm/status-cell.tsx:18
 msgid "Cooling down until {time} ({zone})"
-msgstr "冷却至 {time}（{zone}）"
+msgstr "冷却至 {time} ({zone})"
 
 #: src/components/copy-button.tsx:26
 msgid "Copied"
@@ -963,7 +963,7 @@ msgstr "运行中"
 
 #: src/pages/dashboard/scheduler-dashboard.tsx:287
 msgid "In flight (avg/peak)"
-msgstr "运行数（平均/峰值）"
+msgstr "运行数 (平均/峰值)"
 
 #: src/pages/dashboard/index.tsx:274
 #: src/pages/dashboard/index.tsx:307
@@ -1049,7 +1049,7 @@ msgstr "负载"
 
 #: src/pages/dashboard/scheduler-dashboard.tsx:303
 msgid "Load (avg/peak)"
-msgstr "负载（平均/峰值）"
+msgstr "负载 (平均/峰值)"
 
 #: src/pages/dashboard/mcp-dashboard.tsx:323
 #: src/pages/mcp-logs/index.tsx:336
@@ -1634,7 +1634,7 @@ msgstr "排队中"
 
 #: src/pages/dashboard/scheduler-dashboard.tsx:295
 msgid "Queued (avg/peak)"
-msgstr "排队数（平均/峰值）"
+msgstr "排队数 (平均/峰值)"
 
 #: src/pages/upstream-llm/fields.tsx:458
 #: src/pages/upstream-llm/view-dialog.tsx:226
@@ -1649,7 +1649,7 @@ msgstr "额度冷却"
 
 #: src/pages/upstream-llm/status-cell.tsx:37
 msgid "Quota cooldown until {time} ({zone})"
-msgstr "额度冷却至 {time}（{zone}）"
+msgstr "额度冷却至 {time} ({zone})"
 
 #: src/pages/router-policy/policy-label.tsx:31
 msgid "random: picks one target with probability proportional to its weight."
@@ -1699,7 +1699,7 @@ msgstr "移除"
 #: src/pages/virtual-keys/mcp-tools-dialog.tsx:245
 #: src/pages/virtual-keys/policies-dialog.tsx:215
 msgid "Remove ({selectedCount})"
-msgstr "移除（{selectedCount}）"
+msgstr "移除 ({selectedCount})"
 
 #: src/components/model-schema/model-badges.tsx:88
 msgid "Remove {model}"
@@ -2222,7 +2222,7 @@ msgstr "MCP 服务器的 Streamable HTTP 端点。"
 
 #: src/pages/settings/settings-form.tsx:550
 msgid "This clears every cached value, including login tokens. All users, including you, will be signed out immediately."
-msgstr "这会清理所有缓存（包括登录令牌），所有用户（包括你）将立即被登出。"
+msgstr "这会清理所有缓存 (包括登录令牌)，所有用户 (包括你) 将立即被登出。"
 
 #: src/pages/upstream-mcp/tool-schema-dialog.tsx:53
 msgid "This tool has no input schema."
