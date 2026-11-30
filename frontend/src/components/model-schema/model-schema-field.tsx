@@ -25,6 +25,7 @@ export function ModelSchemaField({
   emptyLabel,
   actions,
   help,
+  badgeAction,
 }: {
   id: string
   schema: ModelSchemas
@@ -39,6 +40,8 @@ export function ModelSchemaField({
   actions?: ReactNode
   /** Help control shown next to the field label. */
   help?: ReactNode
+  /** Extra per-badge action rendered before the remove button. */
+  badgeAction?: (model: string) => ReactNode
 }) {
   const { i18n } = useLingui()
   const [editorOpen, setEditorOpen] = useState(false)
@@ -89,6 +92,7 @@ export function ModelSchemaField({
               <ModelBadges
                 models={models}
                 onEdit={openEditor}
+                badgeAction={badgeAction}
                 onRemove={(model) => {
                   const next = { ...schema }
                   delete next[model]

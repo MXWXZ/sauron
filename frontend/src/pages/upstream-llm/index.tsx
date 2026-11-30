@@ -18,7 +18,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 
 import { ConfirmDialog } from "@/components/confirm-dialog.tsx"
 import { EnabledFilter } from "@/components/enabled-filter.tsx"
@@ -334,6 +334,12 @@ export function UpstreamLlmsPage() {
     setResetOpen(true)
   }
 
+  // Build the clone draft once per cloned row, not on every page render.
+  const clonedDraft = useMemo(
+    () => (cloneSource ? cloneDraft(cloneSource) : undefined),
+    [cloneSource]
+  )
+
   /** Any filter change restarts from page 1 and drops the page-scoped
    *  selection. */
   function changeEndpointFilter(values: UpstreamLlmEndpoint[]) {
@@ -624,7 +630,7 @@ export function UpstreamLlmsPage() {
         key={`create-${createVersion}`}
         open={createOpen}
         onOpenChange={setCreateOpen}
-        initialDraft={cloneSource ? cloneDraft(cloneSource) : undefined}
+        initialDraft={clonedDraft}
         onSuccess={handleCreated}
       />
 

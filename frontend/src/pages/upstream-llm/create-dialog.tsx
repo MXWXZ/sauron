@@ -29,6 +29,7 @@ import {
 const EMPTY_DRAFT: UpstreamLlmDraft = {
   name: "",
   endpoints: [],
+  modelEndpoints: {},
   modelSchema: {},
   modelSchemaDirty: false,
   openaiBase: "",

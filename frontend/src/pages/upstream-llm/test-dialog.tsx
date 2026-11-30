@@ -30,8 +30,8 @@ import {
 import { EndpointBadge } from "./provider-badge.tsx"
 
 /**
- * Test dialog: picks one model and tests every declared endpoint, showing the
- * per-endpoint results in place and staying open for another try.
+ * Test dialog: picks one model and tests every endpoint effective for it,
+ * showing the per-endpoint results in place and staying open for another try.
  */
 export function TestUpstreamLlmDialog({
   open,

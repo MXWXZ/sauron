@@ -8,7 +8,7 @@ use crate::core::{
     entity::{
         ModelSchemas,
         billing::{Pricing, Quota, QuotaRespData, QuotaUsage},
-        upstream_llms::{self, Endpoint, Endpoints},
+        upstream_llms::{self, Endpoint, Endpoints, ModelEndpoints},
     },
     upstream_health::UpstreamHealth,
     upstream_limit,
@@ -40,9 +40,9 @@ impl From<upstream_limit::LimitState> for UpstreamLimitRespData {
     }
 }
 
-/// Upstream LLM list item: omits credentials, bases, pricing, retry settings
-/// and `updated_at`, and returns only the model ids (`models`). `quota` is
-/// merged with current usage.
+/// Upstream LLM list item: omits credentials, bases, pricing, retry settings,
+/// `model_endpoints` and `updated_at`, and returns only the model ids
+/// (`models`). `quota` is merged with current usage.
 #[derive(Debug, Serialize)]
 pub struct UpstreamLlmListRespData {
     pub id: HyUuid,
@@ -99,8 +99,10 @@ impl UpstreamLlmListRespData {
 pub struct UpstreamLlmRespData {
     pub id: HyUuid,
     pub name: String,
-    /// Gateway endpoints supported by the upstream.
+    /// Gateway endpoints supported by the upstream by default.
     pub endpoints: Endpoints,
+    /// Per-model endpoint overrides; models absent here use `endpoints`.
+    pub model_endpoints: ModelEndpoints,
     /// Base URL of the OpenAI-compatible endpoints.
     pub openai_base: String,
     /// Base URL of the Anthropic-compatible `messages` endpoint.
@@ -146,6 +148,7 @@ impl UpstreamLlmRespData {
             id: upstream.id,
             name: upstream.name,
             endpoints: upstream.endpoints,
+            model_endpoints: upstream.model_endpoints,
             openai_base: upstream.openai_base,
             anthropic_base: upstream.anthropic_base,
             api_key: upstream.api_key,
@@ -211,8 +214,11 @@ pub struct UpstreamLlmCreateReqData {
     #[validate(length(min = 1, max = MAX_LEN))]
     #[validate(custom(function = "crate::core::validate_upstream_name"))]
     pub name: String,
-    /// Gateway endpoints supported by the upstream.
+    /// Gateway endpoints supported by the upstream by default.
     pub endpoints: Endpoints,
+    /// Per-model endpoint overrides; models absent here use `endpoints`.
+    #[serde(default)]
+    pub model_endpoints: ModelEndpoints,
     /// Model schemas supported by the upstream.
     #[validate(custom(function = "crate::core::validate_model_schema"))]
     pub model_schema: ModelSchemas,
@@ -259,8 +265,10 @@ pub struct UpstreamLlmUpdateReqData {
     #[validate(length(min = 1, max = MAX_LEN))]
     #[validate(custom(function = "crate::core::validate_upstream_name"))]
     pub name: Option<String>,
-    /// Gateway endpoints supported by the upstream.
+    /// Gateway endpoints supported by the upstream by default.
     pub endpoints: Option<Endpoints>,
+    /// Per-model endpoint overrides; omitted keeps the current value.
+    pub model_endpoints: Option<ModelEndpoints>,
     /// Model schemas supported by the upstream.
     #[validate(custom(function = "crate::core::validate_model_schema"))]
     pub model_schema: Option<ModelSchemas>,
@@ -301,6 +309,16 @@ impl UpstreamLlmUpdateReqData {
     /// Whether this payload changes nothing.
     pub fn is_noop(&self) -> bool {
         self == &Self::default()
+    }
+
+    /// Whether this payload changes endpoint configuration that must be
+    /// validated against the stored row.
+    fn touches_endpoint_config(&self) -> bool {
+        self.endpoints.is_some()
+            || self.model_endpoints.is_some()
+            || self.model_schema.is_some()
+            || self.openai_base.is_some()
+            || self.anthropic_base.is_some()
     }
 }
 

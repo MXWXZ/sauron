@@ -720,6 +720,7 @@ async fn resolve_route(
                     .as_deref()
                     .is_none_or(|stored| stored == version);
                 let cached_upstream = route.upstream_endpoint.unwrap_or(endpoint);
+                let cached_model = route.upstream_model.as_deref().unwrap_or(model);
                 if policy_unchanged {
                     let (upstream, cooldown, limit_cooldown) = actix_cloud::tokio::join!(
                         cache.upstream_by_id(route.upstream_llm_id),
@@ -728,7 +729,7 @@ async fn resolve_route(
                     );
                     if let Some(upstream) = upstream?
                         && conversion::supported(
-                            &upstream.endpoints,
+                            upstream.endpoints_for(cached_model),
                             endpoint,
                             cached_upstream,
                             policy.conversion,
@@ -833,8 +834,11 @@ async fn resolve_route(
                         }
                         continue;
                     };
-                    let Some(conversion) = conversion::plan(&upstream.endpoints, endpoint)
-                        .filter(|conversion| conversion::allows(policy.conversion, *conversion))
+                    let upstream_model = target.model.as_deref().unwrap_or(model);
+                    let Some(conversion) =
+                        conversion::plan(upstream.endpoints_for(upstream_model), endpoint).filter(
+                            |conversion| conversion::allows(policy.conversion, *conversion),
+                        )
                     else {
                         errors.push(format!(
                             "upstream endpoint unsupported: {} ({})",

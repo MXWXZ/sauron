@@ -1,24 +1,32 @@
 import { msg } from "@lingui/core/macro"
 import { Trans, useLingui } from "@lingui/react/macro"
-import { Sparkles } from "lucide-react"
+import { ChevronDown, Sparkles } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
 import { ModelSchemaField } from "@/components/model-schema/model-schema-field.tsx"
+import { BadgeActionButton } from "@/components/model-schema/model-badges.tsx"
 import type {
   ModelSchema,
   ModelSchemas,
 } from "@/components/model-schema/types.ts"
+import { HintIcon } from "@/components/hint-icon.tsx"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import { apiErrorDetail } from "@/lib/api"
 import { useAbortableFetch } from "@/lib/use-abortable-fetch.ts"
-import { fetchUpstreamLlmModels } from "./api.ts"
+import {
+  fetchUpstreamLlmModels,
+  type UpstreamLlmEndpoint,
+  type UpstreamLlmModelEndpoints,
+} from "./api.ts"
 import { AutoFetchDialog } from "./auto-fetch-dialog.tsx"
+import { ModelEndpointsDialog } from "./model-endpoints-dialog.tsx"
 
 /**
  * Model badge box plus Auto-fetch, which asks the backend to query the
- * configured model-list URL and merges picked entries into the schema.
+ * configured model-list URL and merges picked entries into the schema. Each
+ * badge can also open its per-model endpoint override.
  */
 export function ModelField({
   id,
@@ -26,6 +34,9 @@ export function ModelField({
   onChange,
   url,
   apiKey,
+  defaultEndpoints,
+  modelEndpoints,
+  onModelEndpointsChange,
 }: {
   id: string
   schema: ModelSchemas
@@ -33,11 +44,17 @@ export function ModelField({
   /** Full URL of the model-list endpoint used by Auto-fetch. */
   url: string
   apiKey: string
+  /** Upstream-level endpoints inherited by models without an override. */
+  defaultEndpoints: UpstreamLlmEndpoint[]
+  modelEndpoints: UpstreamLlmModelEndpoints
+  onModelEndpointsChange: (modelEndpoints: UpstreamLlmModelEndpoints) => void
 }) {
-  const { i18n } = useLingui()
+  const { i18n, t } = useLingui()
   const { fetching, run } = useAbortableFetch()
   /** Provider models waiting for the user to pick which ones to add. */
   const [fetched, setFetched] = useState<ModelSchema[] | null>(null)
+  /** Model whose endpoint override dialog is open. */
+  const [endpointsModel, setEndpointsModel] = useState<string | null>(null)
   // Ignore a response whose URL was edited while the request was in flight.
   const urlRef = useRef(url)
   useEffect(() => {
@@ -85,6 +102,20 @@ export function ModelField({
     onChange(next)
   }
 
+  /** Store one model's override; `null` falls back to the default endpoints. */
+  function handleSaveEndpoints(
+    model: string,
+    endpoints: UpstreamLlmEndpoint[] | null
+  ) {
+    const next = { ...modelEndpoints }
+    if (endpoints === null) {
+      delete next[model]
+    } else {
+      next[model] = endpoints
+    }
+    onModelEndpointsChange(next)
+  }
+
   return (
     <>
       <ModelSchemaField
@@ -94,6 +125,27 @@ export function ModelField({
         defaultOwner="sauron"
         required
         emptyLabel={<Trans>No models fetched yet</Trans>}
+        help={
+          <HintIcon label={t`Model endpoints`}>
+            <Trans>
+              Models use the upstream's endpoints unless you override them from
+              the arrow next to their name.
+            </Trans>
+          </HintIcon>
+        }
+        badgeAction={(model) => (
+          <BadgeActionButton
+            label={t`Model endpoints for ${model}`}
+            className={
+              Object.hasOwn(modelEndpoints, model)
+                ? "text-primary"
+                : "text-muted-foreground"
+            }
+            onClick={() => setEndpointsModel(model)}
+          >
+            <ChevronDown className="size-3" />
+          </BadgeActionButton>
+        )}
         actions={
           <Button
             type="button"
@@ -117,6 +169,20 @@ export function ModelField({
           }}
           models={fetched}
           onAdd={handleAddFetched}
+        />
+      )}
+      {endpointsModel !== null && (
+        <ModelEndpointsDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setEndpointsModel(null)
+            }
+          }}
+          model={endpointsModel}
+          defaultEndpoints={defaultEndpoints}
+          value={modelEndpoints[endpointsModel] ?? null}
+          onSave={(endpoints) => handleSaveEndpoints(endpointsModel, endpoints)}
         />
       )}
     </>

@@ -6,12 +6,6 @@ import { FormRow } from "@/components/form-row.tsx"
 import { NumberField } from "@/components/number-field.tsx"
 import type { ModelSchemas } from "@/components/model-schema/types.ts"
 import { QuotaLimitFields } from "@/components/quota-fields.tsx"
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { FieldGroup } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
@@ -35,15 +29,18 @@ import {
 } from "@/lib/parse-int.ts"
 import { useBillingCurrency } from "../settings/api.ts"
 import {
-  ENDPOINTS,
   MAX_BASE_URL_LENGTH,
   MAX_NAME_LENGTH,
-  endpointProvider,
+  canonicalEndpoints,
+  hasEndpointProvider,
+  type EndpointProvider,
   type UpstreamLlmCreateInput,
   type UpstreamLlmData,
   type UpstreamLlmEndpoint,
+  type UpstreamLlmModelEndpoints,
   type UpstreamLlmUpdateInput,
 } from "./api.ts"
+import { EndpointsField } from "./endpoints-field.tsx"
 import { ModelField } from "./model-field.tsx"
 import {
   pricingDraftFromApi,
@@ -53,12 +50,13 @@ import {
   type PricingDraft,
 } from "./pricing.ts"
 import { PricingEditor } from "./pricing-editor.tsx"
-import { EndpointBadge } from "./provider-badge.tsx"
 
 /** Form draft shared by the create and edit dialogs (all values as strings). */
 export type UpstreamLlmDraft = {
   name: string
   endpoints: UpstreamLlmEndpoint[]
+  /** Per-model endpoint overrides; models absent here use `endpoints`. */
+  modelEndpoints: UpstreamLlmModelEndpoints
   modelSchema: ModelSchemas
   /** Set when the user edits the badge box; a background detail refetch
    *  replaces the schema object and must not count as a user change. */
@@ -105,6 +103,33 @@ function modelsEndpointUrl(base: string) {
   return trimmed === "" ? "" : `${trimmed}/models`
 }
 
+/** Whether the default or any per-model selection needs `provider`. */
+function draftNeedsProvider(
+  draft: UpstreamLlmDraft,
+  provider: EndpointProvider
+) {
+  return (
+    hasEndpointProvider(draft.endpoints, provider) ||
+    Object.values(draft.modelEndpoints).some((endpoints) =>
+      hasEndpointProvider(endpoints, provider)
+    )
+  )
+}
+
+/**
+ * Drop overrides for models no longer declared by the schema: the backend
+ * rejects them, and an override without a model has no effect.
+ */
+function pruneModelEndpoints(
+  schema: ModelSchemas,
+  modelEndpoints: UpstreamLlmModelEndpoints
+): UpstreamLlmModelEndpoints {
+  const models = new Set(Object.keys(schema))
+  return Object.fromEntries(
+    Object.entries(modelEndpoints).filter(([model]) => models.has(model))
+  )
+}
+
 /** Parsed and validated draft values shared by both payload builders. */
 function parseDraft(draft: UpstreamLlmDraft) {
   const idleTimeout = parseSeconds(draft.idleTimeout)
@@ -115,12 +140,8 @@ function parseDraft(draft: UpstreamLlmDraft) {
     draft.maxConcurrency === ""
       ? 0
       : parseNonNegativeInt(draft.maxConcurrency, MAX_INT32)
-  const needsOpenAI = draft.endpoints.some(
-    (endpoint) => endpointProvider(endpoint) === "openai"
-  )
-  const needsAnthropic = draft.endpoints.some(
-    (endpoint) => endpointProvider(endpoint) === "anthropic"
-  )
+  const needsOpenAI = draftNeedsProvider(draft, "openai")
+  const needsAnthropic = draftNeedsProvider(draft, "anthropic")
   if (
     draft.name === "" ||
     draft.endpoints.length === 0 ||
@@ -145,6 +166,7 @@ export function cloneDraft(llm: UpstreamLlmData): UpstreamLlmDraft {
   return {
     name: "",
     endpoints: [...llm.endpoints],
+    modelEndpoints: { ...llm.model_endpoints },
     modelSchema: llm.model_schema,
     modelSchemaDirty: false,
     openaiBase: llm.openai_base,
@@ -175,6 +197,7 @@ export function draftToCreateInput(
   return {
     name: draft.name,
     endpoints: draft.endpoints,
+    model_endpoints: canonicalModelEndpoints(draft.modelEndpoints),
     model_schema: draft.modelSchema,
     openai_base: draft.openaiBase,
     anthropic_base: draft.anthropicBase,
@@ -200,6 +223,33 @@ function sameEndpoints(
   )
 }
 
+/** Whether two override maps hold the same models and endpoint sets. */
+function sameModelEndpoints(
+  left: UpstreamLlmModelEndpoints,
+  right: UpstreamLlmModelEndpoints
+) {
+  const models = Object.keys(left)
+  return (
+    models.length === Object.keys(right).length &&
+    models.every(
+      (model) =>
+        Object.hasOwn(right, model) && sameEndpoints(left[model], right[model])
+    )
+  )
+}
+
+/** Canonicalize each override to the gateway's endpoint order. */
+function canonicalModelEndpoints(
+  modelEndpoints: UpstreamLlmModelEndpoints
+): UpstreamLlmModelEndpoints {
+  return Object.fromEntries(
+    Object.entries(modelEndpoints).map(([model, endpoints]) => [
+      model,
+      canonicalEndpoints(endpoints),
+    ])
+  )
+}
+
 /**
  * Build the PATCH payload with only the changed fields, or `null` when the
  * form is invalid or nothing changed. The API key is prefilled from the saved
@@ -219,6 +269,9 @@ export function draftToUpdateInput(
   }
   if (!sameEndpoints(draft.endpoints, llm.endpoints)) {
     input.endpoints = draft.endpoints
+  }
+  if (!sameModelEndpoints(draft.modelEndpoints, llm.model_endpoints)) {
+    input.model_endpoints = canonicalModelEndpoints(draft.modelEndpoints)
   }
   if (draft.modelSchemaDirty) {
     input.model_schema = draft.modelSchema
@@ -261,71 +314,6 @@ export function draftToUpdateInput(
   return input
 }
 
-/**
- * Endpoint multi-select: the dropdown lists the gateway endpoint ids, and the
- * selected ones render as protocol-colored badges with a remove button.
- */
-function EndpointsField({
-  value,
-  onChange,
-}: {
-  value: UpstreamLlmEndpoint[]
-  onChange: (endpoints: UpstreamLlmEndpoint[]) => void
-}) {
-  const { t } = useLingui()
-  const selected = new Set(value)
-
-  function toggle(endpoint: UpstreamLlmEndpoint, checked: boolean) {
-    const next = new Set(value)
-    if (checked) {
-      next.add(endpoint)
-    } else {
-      next.delete(endpoint)
-    }
-    onChange(ENDPOINTS.filter((item) => next.has(item)))
-  }
-
-  return (
-    <FormRow label={<Trans>Endpoints</Trans>} required>
-      <DropdownMenu>
-        {/* Non-native trigger so the badges can carry their own buttons. */}
-        <DropdownMenuTrigger
-          nativeButton={false}
-          render={<div />}
-          aria-label={t`Endpoints`}
-          aria-required
-          className="flex min-h-9 w-full cursor-pointer flex-wrap items-center gap-1 rounded-md border border-input bg-transparent px-2.5 py-1 text-sm shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
-        >
-          {value.length === 0 ? (
-            <span className="px-1 text-muted-foreground">
-              <Trans>Select endpoints</Trans>
-            </span>
-          ) : (
-            value.map((endpoint) => (
-              <EndpointBadge
-                key={endpoint}
-                endpoint={endpoint}
-                onRemove={() => toggle(endpoint, false)}
-              />
-            ))
-          )}
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="min-w-52">
-          {ENDPOINTS.map((endpoint) => (
-            <DropdownMenuCheckboxItem
-              key={endpoint}
-              checked={selected.has(endpoint)}
-              onCheckedChange={(checked) => toggle(endpoint, checked)}
-            >
-              {endpoint}
-            </DropdownMenuCheckboxItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </FormRow>
-  )
-}
-
 /** The shared field set of the create and edit dialogs. */
 export function UpstreamLlmFields({
   draft,
@@ -342,12 +330,8 @@ export function UpstreamLlmFields({
   const [modelsUrlOverride, setModelsUrlOverride] = useState<string | null>(
     null
   )
-  const needsOpenAI = draft.endpoints.some(
-    (endpoint) => endpointProvider(endpoint) === "openai"
-  )
-  const needsAnthropic = draft.endpoints.some(
-    (endpoint) => endpointProvider(endpoint) === "anthropic"
-  )
+  const needsOpenAI = draftNeedsProvider(draft, "openai")
+  const needsAnthropic = draftNeedsProvider(draft, "anthropic")
   // Auto-fetch prefers a declared protocol with a base, then any filled base.
   const modelFetchBase =
     [
@@ -563,10 +547,22 @@ export function UpstreamLlmFields({
             id={`${id}-model`}
             schema={draft.modelSchema}
             onChange={(modelSchema) =>
-              onChange({ modelSchema, modelSchemaDirty: true })
+              onChange({
+                modelSchema,
+                modelSchemaDirty: true,
+                modelEndpoints: pruneModelEndpoints(
+                  modelSchema,
+                  draft.modelEndpoints
+                ),
+              })
             }
             url={modelsUrl}
             apiKey={draft.apiKey}
+            defaultEndpoints={draft.endpoints}
+            modelEndpoints={draft.modelEndpoints}
+            onModelEndpointsChange={(modelEndpoints) =>
+              onChange({ modelEndpoints })
+            }
           />
         </FieldGroup>
       </TabsContent>

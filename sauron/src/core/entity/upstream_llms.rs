@@ -5,6 +5,7 @@ use actix_cloud_extra::{
 };
 use sea_orm::entity::prelude::*;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 use super::{
     ModelSchemas,
@@ -102,6 +103,13 @@ impl Endpoints {
     }
 }
 
+/// Per-model endpoint overrides, stored as a JSONB object keyed by model id.
+///
+/// A model absent from the map uses the upstream-level [`Model::endpoints`].
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, FromJsonQueryResult)]
+#[serde(transparent)]
+pub struct ModelEndpoints(pub BTreeMap<String, Endpoints>);
+
 #[sea_orm::model]
 #[derive(Clone, Debug, PartialEq, Default, DeriveEntityModel, Serialize, Deserialize)]
 #[sea_orm(table_name = "upstream_llms")]
@@ -109,9 +117,13 @@ pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub id: HyUuid,
     pub name: String,
-    /// Gateway endpoints supported by the upstream.
+    /// Gateway endpoints supported by the upstream by default.
     #[sea_orm(column_type = "JsonBinary")]
     pub endpoints: Endpoints,
+    /// Per-model endpoint overrides; a model absent here uses `endpoints`.
+    #[serde(default)]
+    #[sea_orm(column_type = "JsonBinary")]
+    pub model_endpoints: ModelEndpoints,
     /// Base URL of the OpenAI-compatible endpoints (`chat/completions` and
     /// `responses`); empty when the upstream declares no OpenAI endpoint.
     pub openai_base: String,
@@ -158,6 +170,12 @@ impl Model {
             Provider::Anthropic => &self.anthropic_base,
         }
     }
+
+    /// Endpoints effective for `model`: its own declaration when present,
+    /// otherwise the upstream-level default.
+    pub fn endpoints_for(&self, model: &str) -> &Endpoints {
+        self.model_endpoints.0.get(model).unwrap_or(&self.endpoints)
+    }
 }
 
 #[entity_id(HyUuid::new())]
@@ -169,6 +187,8 @@ impl ActiveModelBehavior for ActiveModel {}
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
 
     #[test]
@@ -219,6 +239,52 @@ mod tests {
         let endpoints = Endpoints(vec![Endpoint::AnthropicMessages]);
         assert!(endpoints.contains(Endpoint::AnthropicMessages));
         assert!(!endpoints.contains(Endpoint::OpenAiChatCompletions));
+    }
+
+    #[test]
+    fn model_endpoints_serialize_as_an_object() {
+        let model_endpoints = ModelEndpoints(BTreeMap::from([(
+            "m".to_owned(),
+            Endpoints(vec![Endpoint::AnthropicMessages]),
+        )]));
+        assert_eq!(
+            serde_json::to_value(&model_endpoints).unwrap(),
+            serde_json::json!({"m": ["anthropic.messages"]})
+        );
+        assert_eq!(
+            serde_json::from_value::<ModelEndpoints>(
+                serde_json::json!({"m": ["openai.responses"]})
+            )
+            .unwrap(),
+            ModelEndpoints(BTreeMap::from([(
+                "m".to_owned(),
+                Endpoints(vec![Endpoint::OpenAiResponses])
+            )]))
+        );
+        assert_eq!(
+            serde_json::from_value::<ModelEndpoints>(serde_json::json!({})).unwrap(),
+            ModelEndpoints::default()
+        );
+    }
+
+    #[test]
+    fn endpoints_for_prefers_the_model_override() {
+        let model = Model {
+            endpoints: Endpoints(vec![Endpoint::OpenAiChatCompletions]),
+            model_endpoints: ModelEndpoints(BTreeMap::from([(
+                "override".to_owned(),
+                Endpoints(vec![Endpoint::AnthropicMessages]),
+            )])),
+            ..Default::default()
+        };
+        assert_eq!(
+            model.endpoints_for("override"),
+            &Endpoints(vec![Endpoint::AnthropicMessages])
+        );
+        assert_eq!(
+            model.endpoints_for("missing"),
+            &Endpoints(vec![Endpoint::OpenAiChatCompletions])
+        );
     }
 
     #[test]

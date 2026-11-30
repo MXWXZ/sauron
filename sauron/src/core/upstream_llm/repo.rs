@@ -19,6 +19,7 @@ impl From<UpstreamLlmUpdateReqData> for upstream_llms::ActiveModel {
         Self {
             name: data.name.map_or(NotSet, Set),
             endpoints: data.endpoints.map_or(NotSet, Set),
+            model_endpoints: data.model_endpoints.map_or(NotSet, Set),
             model_schema: data.model_schema.map_or(NotSet, Set),
             openai_base: data.openai_base.map_or(NotSet, Set),
             anthropic_base: data.anthropic_base.map_or(NotSet, Set),
@@ -59,6 +60,7 @@ impl UpstreamLlmRepo {
         upstream_llms::ActiveModel {
             name: Set(data.name),
             endpoints: Set(data.endpoints),
+            model_endpoints: Set(data.model_endpoints),
             model_schema: Set(data.model_schema),
             openai_base: Set(data.openai_base),
             anthropic_base: Set(data.anthropic_base),

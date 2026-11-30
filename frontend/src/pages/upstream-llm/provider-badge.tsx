@@ -16,6 +16,7 @@ import {
   PROVIDERS,
   PROVIDER_LABELS,
   endpointProvider,
+  hasEndpointProvider,
   type EndpointProvider,
   type UpstreamLlmEndpoint,
 } from "./api.ts"
@@ -81,6 +82,23 @@ export function EndpointBadge({
   )
 }
 
+/** Non-interactive endpoint badges with consistent wrapping. */
+export function EndpointBadges({
+  endpoints,
+  className,
+}: {
+  endpoints: readonly UpstreamLlmEndpoint[]
+  className?: string
+}) {
+  return (
+    <span className={cn("inline-flex flex-wrap gap-1", className)}>
+      {endpoints.map((endpoint) => (
+        <EndpointBadge key={endpoint} endpoint={endpoint} />
+      ))}
+    </span>
+  )
+}
+
 /** Endpoint filter options shared by the upstream list and request-log filters. */
 export const ENDPOINT_FILTER_OPTIONS: MultiSelectFilterOption<UpstreamLlmEndpoint>[] =
   ENDPOINTS.map((endpoint) => ({
@@ -98,7 +116,7 @@ export const ProviderBadges = memo(function ProviderBadges({
   className?: string
 }) {
   const providers = PROVIDERS.filter((provider) =>
-    endpoints.some((endpoint) => endpointProvider(endpoint) === provider)
+    hasEndpointProvider(endpoints, provider)
   )
   return (
     <span className={cn("inline-flex flex-wrap items-center gap-1", className)}>

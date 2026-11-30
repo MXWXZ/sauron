@@ -11,7 +11,10 @@ use sea_orm::{
 };
 
 use crate::core::{
-    entity::upstream_llms::{self, Endpoint, Provider},
+    entity::{
+        ModelSchemas,
+        upstream_llms::{self, Endpoint, ModelEndpoints, Provider},
+    },
     gateway::{ANTHROPIC_VERSION, endpoint_url, error_chain, upstream_client},
     ilike_id, ilike_query, ilike_term, json_key_term_expr,
     upstream_llm::{
@@ -125,7 +128,13 @@ where
         data.endpoints
             .validate()
             .map_err(UpstreamLlmServiceError::InvalidEndpoints)?;
-        validate_bases(&data.endpoints, &data.openai_base, &data.anthropic_base)?;
+        validate_model_endpoints(&data.model_schema, &data.model_endpoints)?;
+        validate_bases(
+            &data.endpoints,
+            &data.model_endpoints,
+            &data.openai_base,
+            &data.anthropic_base,
+        )?;
         match UpstreamLlmRepo::create(self.db, data).await {
             Ok(upstream) => Ok(upstream),
             // `name` is the only unique column.
@@ -141,7 +150,7 @@ where
     pub async fn update(
         &self,
         id: HyUuid,
-        data: UpstreamLlmUpdateReqData,
+        mut data: UpstreamLlmUpdateReqData,
     ) -> Result<upstream_llms::Model, UpstreamLlmServiceError> {
         if data.is_noop() {
             return self.get(id).await;
@@ -151,15 +160,29 @@ where
                 .validate()
                 .map_err(UpstreamLlmServiceError::InvalidEndpoints)?;
         }
-        if data.endpoints.is_some() || data.openai_base.is_some() || data.anthropic_base.is_some() {
+        if data.touches_endpoint_config() {
             let current = self.get(id).await?;
             let endpoints = data.endpoints.as_ref().unwrap_or(&current.endpoints);
+            let model_schema = data.model_schema.as_ref().unwrap_or(&current.model_schema);
+            // Removing a model from the schema also drops its override; the
+            // client does not have to send both fields together.
+            let persisted = match data.model_endpoints.take() {
+                Some(model_endpoints) => Some(model_endpoints),
+                None if data.model_schema.is_some() => {
+                    let pruned = prune_model_endpoints(model_schema, &current.model_endpoints);
+                    (pruned != current.model_endpoints).then_some(pruned)
+                }
+                None => None,
+            };
+            let model_endpoints = persisted.as_ref().unwrap_or(&current.model_endpoints);
+            validate_model_endpoints(model_schema, model_endpoints)?;
             let openai_base = data.openai_base.as_deref().unwrap_or(&current.openai_base);
             let anthropic_base = data
                 .anthropic_base
                 .as_deref()
                 .unwrap_or(&current.anthropic_base);
-            validate_bases(endpoints, openai_base, anthropic_base)?;
+            validate_bases(endpoints, model_endpoints, openai_base, anthropic_base)?;
+            data.model_endpoints = persisted;
         }
         match UpstreamLlmRepo::update(self.db, id, data).await {
             Ok(upstream) => Ok(upstream),
@@ -171,7 +194,7 @@ where
         }
     }
 
-    /// Test every declared endpoint and store a failure summary in
+    /// Test every endpoint effective for `model` and store a failure summary in
     /// `last_error` (`None` when all pass). The model must be declared by the
     /// upstream's model schema.
     pub async fn test(
@@ -180,11 +203,11 @@ where
         model: String,
     ) -> Result<(upstream_llms::Model, Vec<UpstreamLlmTestResult>), UpstreamLlmServiceError> {
         let upstream = self.get(id).await?;
+        validate_test_model(&upstream, &model)?;
         upstream
-            .endpoints
+            .endpoints_for(&model)
             .validate()
             .map_err(UpstreamLlmServiceError::InvalidEndpoints)?;
-        validate_test_model(&upstream, &model)?;
         let (last_error, results) = test_upstream(&upstream, &model).await;
         let upstream = UpstreamLlmRepo::update_last_error(self.db, id, last_error)
             .await
@@ -235,26 +258,66 @@ fn validate_test_model(
     }
 }
 
-/// Validate that each declared provider family has a base URL.
+/// Validate per-model endpoint overrides: each model must be declared by the
+/// schema and each endpoint list must be non-empty and duplicate-free.
+fn validate_model_endpoints(
+    model_schema: &ModelSchemas,
+    model_endpoints: &ModelEndpoints,
+) -> Result<(), UpstreamLlmServiceError> {
+    for (model, endpoints) in &model_endpoints.0 {
+        if !model_schema.0.contains_key(model) {
+            return Err(UpstreamLlmServiceError::InvalidEndpoints(format!(
+                "model `{model}` is not declared by model_schema"
+            )));
+        }
+        endpoints.validate().map_err(|reason| {
+            UpstreamLlmServiceError::InvalidEndpoints(format!("model `{model}`: {reason}"))
+        })?;
+    }
+    Ok(())
+}
+
+/// Drop endpoint overrides whose model is no longer declared by the schema.
+fn prune_model_endpoints(
+    model_schema: &ModelSchemas,
+    model_endpoints: &ModelEndpoints,
+) -> ModelEndpoints {
+    ModelEndpoints(
+        model_endpoints
+            .0
+            .iter()
+            .filter(|(model, _)| model_schema.0.contains_key(*model))
+            .map(|(model, endpoints)| (model.clone(), endpoints.clone()))
+            .collect(),
+    )
+}
+
+/// Validate that each provider family used by the upstream default endpoints or
+/// any per-model override has a base URL.
 fn validate_bases(
     endpoints: &upstream_llms::Endpoints,
+    model_endpoints: &ModelEndpoints,
     openai_base: &str,
     anthropic_base: &str,
 ) -> Result<(), UpstreamLlmServiceError> {
-    let needs_openai = endpoints
-        .0
-        .iter()
-        .any(|endpoint| endpoint.provider() == Provider::OpenAI);
-    let needs_anthropic = endpoints
-        .0
-        .iter()
-        .any(|endpoint| endpoint.provider() == Provider::Anthropic);
-    if needs_openai && openai_base.trim().is_empty() {
+    let needs = |provider: Provider| {
+        endpoints
+            .0
+            .iter()
+            .chain(
+                model_endpoints
+                    .0
+                    .values()
+                    .flat_map(|endpoints| endpoints.0.iter()),
+            )
+            .any(|endpoint| endpoint.provider() == provider)
+    };
+    if needs(Provider::OpenAI) && openai_base.trim().is_empty() {
         return Err(UpstreamLlmServiceError::InvalidBase(
             "openai_base is required when an OpenAI endpoint is declared".to_owned(),
         ));
     }
-    if needs_anthropic && anthropic_base.trim().is_empty() {
+    if needs(Provider::Anthropic) && anthropic_base.trim().is_empty() {
         return Err(UpstreamLlmServiceError::InvalidBase(
             "anthropic_base is required when an Anthropic endpoint is declared".to_owned(),
         ));
@@ -262,13 +325,16 @@ fn validate_bases(
     Ok(())
 }
 
-/// SQL condition matching upstreams that declare any of `endpoints`.
+/// SQL condition matching upstreams that declare any of `endpoints`, either as
+/// the upstream default or as a per-model override.
 fn endpoint_condition(endpoints: &[Endpoint]) -> sea_orm::Condition {
     endpoints
         .iter()
         .fold(Condition::any(), |condition, endpoint| {
             condition.add(Expr::cust_with_values(
-                "jsonb_exists(endpoints, $1)",
+                "jsonb_exists(endpoints, $1) OR EXISTS (SELECT 1 FROM \
+                 jsonb_each(model_endpoints) AS me(model, endpoints) \
+                 WHERE jsonb_exists(me.endpoints, $1))",
                 [endpoint.as_str()],
             ))
         })
@@ -281,16 +347,15 @@ async fn test_upstream(
     model: &str,
 ) -> (Option<String>, Vec<UpstreamLlmTestResult>) {
     let prompt = format!("Please answer {TEST_EXPECTED} directly.");
+    let endpoints = upstream.endpoints_for(model);
     let outcomes = join_all(
-        upstream
-            .endpoints
+        endpoints
             .0
             .iter()
             .map(|endpoint| test_endpoint(upstream, *endpoint, model, &prompt)),
     )
     .await;
-    let results: Vec<UpstreamLlmTestResult> = upstream
-        .endpoints
+    let results: Vec<UpstreamLlmTestResult> = endpoints
         .0
         .iter()
         .copied()
@@ -517,14 +582,19 @@ fn message_text(value: &serde_json::Value) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use sea_orm::sea_query::{Alias, PostgresQueryBuilder, Query};
 
     use super::{
         UpstreamLlmServiceError, UpstreamLlmTestResult, chat_text, endpoint_condition,
-        message_text, responses_text, summarize_failures, test_url, validate_bases,
-        validate_test_model,
+        message_text, prune_model_endpoints, responses_text, summarize_failures, test_url,
+        validate_bases, validate_model_endpoints, validate_test_model,
     };
-    use crate::core::entity::upstream_llms::{self, Endpoint, Endpoints};
+    use crate::core::entity::{
+        ModelSchemas,
+        upstream_llms::{self, Endpoint, Endpoints, ModelEndpoints},
+    };
 
     #[test]
     fn test_model_must_be_declared() {
@@ -549,9 +619,12 @@ mod tests {
             .cond_where(condition)
             .build(PostgresQueryBuilder);
         assert!(sql.contains("jsonb_exists(endpoints, $1)"), "{sql}");
-        assert!(sql.contains("jsonb_exists(endpoints, $2)"), "{sql}");
+        assert!(sql.contains("jsonb_each(model_endpoints)"), "{sql}");
+        assert!(sql.contains("jsonb_exists(me.endpoints, $2)"), "{sql}");
+        assert!(sql.contains("jsonb_exists(endpoints, $3)"), "{sql}");
+        assert!(sql.contains("jsonb_exists(me.endpoints, $4)"), "{sql}");
         assert!(!sql.contains('?'), "{sql}");
-        assert_eq!(values.0.len(), 2);
+        assert_eq!(values.0.len(), 4);
     }
 
     #[test]
@@ -666,20 +739,94 @@ mod tests {
 
     #[test]
     fn validates_bases_against_declared_endpoints() {
+        let empty = ModelEndpoints::default();
         let openai = Endpoints(vec![
             Endpoint::OpenAiChatCompletions,
             Endpoint::OpenAiResponses,
         ]);
-        assert!(validate_bases(&openai, "https://openai", "").is_ok());
-        assert!(validate_bases(&openai, "", "https://anthropic").is_err());
-        assert!(validate_bases(&openai, " ", "https://anthropic").is_err());
+        assert!(validate_bases(&openai, &empty, "https://openai", "").is_ok());
+        assert!(validate_bases(&openai, &empty, "", "https://anthropic").is_err());
+        assert!(validate_bases(&openai, &empty, " ", "https://anthropic").is_err());
 
         let anthropic = Endpoints(vec![Endpoint::AnthropicMessages]);
-        assert!(validate_bases(&anthropic, "", "https://anthropic").is_ok());
-        assert!(validate_bases(&anthropic, "https://openai", "").is_err());
+        assert!(validate_bases(&anthropic, &empty, "", "https://anthropic").is_ok());
+        assert!(validate_bases(&anthropic, &empty, "https://openai", "").is_err());
 
         let mixed = Endpoints(vec![Endpoint::OpenAiResponses, Endpoint::AnthropicMessages]);
-        assert!(validate_bases(&mixed, "https://openai", "https://anthropic").is_ok());
-        assert!(validate_bases(&mixed, "https://openai", " ").is_err());
+        assert!(validate_bases(&mixed, &empty, "https://openai", "https://anthropic").is_ok());
+        assert!(validate_bases(&mixed, &empty, "https://openai", " ").is_err());
+
+        // A model override may introduce a provider family absent from the
+        // upstream default endpoints.
+        let overrides = ModelEndpoints(BTreeMap::from([(
+            "m".to_owned(),
+            Endpoints(vec![Endpoint::AnthropicMessages]),
+        )]));
+        assert!(validate_bases(&openai, &overrides, "https://openai", "").is_err());
+        assert!(validate_bases(&openai, &overrides, "https://openai", "https://anthropic").is_ok());
+    }
+
+    #[test]
+    fn validates_model_endpoint_overrides() {
+        let schema: ModelSchemas =
+            serde_json::from_value(serde_json::json!({"m": {"id": "m"}})).unwrap();
+        let endpoints = Endpoints(vec![Endpoint::OpenAiChatCompletions]);
+
+        assert!(validate_model_endpoints(&schema, &ModelEndpoints::default()).is_ok());
+        assert!(
+            validate_model_endpoints(
+                &schema,
+                &ModelEndpoints(BTreeMap::from([("m".to_owned(), endpoints.clone())]))
+            )
+            .is_ok()
+        );
+
+        // Undeclared model.
+        assert!(
+            validate_model_endpoints(
+                &schema,
+                &ModelEndpoints(BTreeMap::from([("other".to_owned(), endpoints.clone())]))
+            )
+            .is_err()
+        );
+        // Empty endpoint list.
+        assert!(
+            validate_model_endpoints(
+                &schema,
+                &ModelEndpoints(BTreeMap::from([("m".to_owned(), Endpoints::default())]))
+            )
+            .is_err()
+        );
+        // Duplicate endpoint.
+        assert!(
+            validate_model_endpoints(
+                &schema,
+                &ModelEndpoints(BTreeMap::from([(
+                    "m".to_owned(),
+                    Endpoints(vec![
+                        Endpoint::OpenAiChatCompletions,
+                        Endpoint::OpenAiChatCompletions,
+                    ])
+                )]))
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn prunes_overrides_of_undeclared_models() {
+        let schema: ModelSchemas =
+            serde_json::from_value(serde_json::json!({"m": {"id": "m"}})).unwrap();
+        let endpoints = Endpoints(vec![Endpoint::OpenAiChatCompletions]);
+        let model_endpoints = ModelEndpoints(BTreeMap::from([
+            ("m".to_owned(), endpoints.clone()),
+            ("gone".to_owned(), endpoints.clone()),
+        ]));
+
+        let pruned = prune_model_endpoints(&schema, &model_endpoints);
+        assert_eq!(
+            pruned,
+            ModelEndpoints(BTreeMap::from([("m".to_owned(), endpoints)]))
+        );
     }
 }

@@ -33,6 +33,21 @@ export function endpointProvider(
   return endpoint.startsWith("openai.") ? "openai" : "anthropic"
 }
 
+/** Whether `endpoints` declares an endpoint of `provider`. */
+export function hasEndpointProvider(
+  endpoints: readonly UpstreamLlmEndpoint[],
+  provider: EndpointProvider
+) {
+  return endpoints.some((endpoint) => endpointProvider(endpoint) === provider)
+}
+
+/** `endpoints` in the canonical wire order declared by `ENDPOINTS`. */
+export function canonicalEndpoints(
+  endpoints: readonly UpstreamLlmEndpoint[]
+): UpstreamLlmEndpoint[] {
+  return ENDPOINTS.filter((endpoint) => endpoints.includes(endpoint))
+}
+
 /** Compact endpoint labels shown by endpoint badges. */
 export const ENDPOINT_LABELS: Record<UpstreamLlmEndpoint, string> = {
   "openai.chat_completions": "chat",
@@ -40,6 +55,10 @@ export const ENDPOINT_LABELS: Record<UpstreamLlmEndpoint, string> = {
   "anthropic.messages": "messages",
   "anthropic.count_tokens": "count_tokens",
 }
+
+/** Per-model endpoint overrides keyed by model id; a missing model uses the
+ *  upstream's default `endpoints`. */
+export type UpstreamLlmModelEndpoints = Record<string, UpstreamLlmEndpoint[]>
 
 /** Weekday ids accepted by pricing periods, in week order. */
 export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const
@@ -102,8 +121,10 @@ export type UpstreamLlmListItem = {
 export type UpstreamLlmData = {
   id: string
   name: string
-  /** Gateway endpoints supported by the upstream. */
+  /** Gateway endpoints supported by the upstream by default. */
   endpoints: UpstreamLlmEndpoint[]
+  /** Per-model endpoint overrides; models absent here use `endpoints`. */
+  model_endpoints: UpstreamLlmModelEndpoints
   /** Base URL of the OpenAI-compatible endpoints (`chat/completions` and
    *  `responses`); empty when no OpenAI endpoint is declared. */
   openai_base: string
@@ -153,6 +174,9 @@ export type UpstreamLlmPageData = {
 export type UpstreamLlmCreateInput = {
   name: string
   endpoints: UpstreamLlmEndpoint[]
+  /** Per-model endpoint overrides; omitted or `{}` uses `endpoints` for all
+   *  models. */
+  model_endpoints?: UpstreamLlmModelEndpoints
   model_schema: ModelSchemas
   /** Base URL for the OpenAI endpoints; required when any is declared. */
   openai_base?: string
@@ -175,6 +199,8 @@ export type UpstreamLlmCreateInput = {
 export type UpstreamLlmUpdateInput = {
   name?: string
   endpoints?: UpstreamLlmEndpoint[]
+  /** Omitted keeps the current overrides; `{}` clears them all. */
+  model_endpoints?: UpstreamLlmModelEndpoints
   model_schema?: ModelSchemas
   /** Base URL for the OpenAI endpoints; omitted keeps the current value. */
   openai_base?: string
