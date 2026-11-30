@@ -195,6 +195,36 @@ export type UpstreamLlmCreateInput = {
   quota?: UpstreamQuota
 }
 
+/** Shared configuration of a batch create; name and API key are per item. */
+export type UpstreamLlmBatchTemplate = Omit<
+  UpstreamLlmCreateInput,
+  "name" | "api_key"
+>
+
+/** One upstream of a batch create. */
+export type UpstreamLlmBatchItem = {
+  name: string
+  /** API key; may be empty for providers that need no credentials. */
+  api_key?: string
+}
+
+/** Payload of `POST /upstream-llms/batch-create`. */
+export type UpstreamLlmBatchCreateInput = {
+  template: UpstreamLlmBatchTemplate
+  items: UpstreamLlmBatchItem[]
+}
+
+/** One upstream created by a batch operation. */
+export type UpstreamLlmBatchCreateResult = {
+  id: string
+  name: string
+}
+
+/** Response data of `POST /upstream-llms/batch-create`. */
+export type UpstreamLlmBatchCreateOutput = {
+  created: UpstreamLlmBatchCreateResult[]
+}
+
 /** Update payload; omitted fields keep their current value. */
 export type UpstreamLlmUpdateInput = {
   name?: string
@@ -220,10 +250,24 @@ export type UpstreamLlmUpdateInput = {
   enable?: boolean
 }
 
+/** Payload of `PATCH /upstream-llms/batch-update`. */
+export type UpstreamLlmBatchUpdateInput = {
+  ids: string[]
+  /** Shared patch; batch update cannot change name or API key. */
+  patch: Omit<UpstreamLlmUpdateInput, "name" | "api_key">
+}
+
+/** Response data of `PATCH /upstream-llms/batch-update`. */
+export type UpstreamLlmBatchUpdateOutput = {
+  updated: number
+}
+
 /** Backend bounds: name length, base URL length, and page size. */
 export const MAX_NAME_LENGTH = 256
 export const MAX_BASE_URL_LENGTH = 2048
 export const MAX_PAGE_SIZE = 100
+/** Backend bound on one batch create. */
+export const MAX_BATCH_SIZE = 100
 
 /** Project a detail response onto the list-row shape. */
 export function toUpstreamLlmListItem(
@@ -344,12 +388,34 @@ export function createUpstreamLlm(values: UpstreamLlmCreateInput) {
   })
 }
 
+/** Create one upstream per item from a shared template, atomically. */
+export function createUpstreamLlmsBatch(values: UpstreamLlmBatchCreateInput) {
+  return apiRequest<UpstreamLlmBatchCreateOutput>(
+    "/upstream-llms/batch-create",
+    {
+      method: "POST",
+      json: values,
+    }
+  )
+}
+
 /** Update an upstream LLM; returns the updated item. */
 export function updateUpstreamLlm(id: string, values: UpstreamLlmUpdateInput) {
   return apiRequest<UpstreamLlmData>(`/upstream-llms/${id}`, {
     method: "PATCH",
     json: values,
   })
+}
+
+/** Apply one shared patch to every id, atomically. */
+export function updateUpstreamLlmsBatch(values: UpstreamLlmBatchUpdateInput) {
+  return apiRequest<UpstreamLlmBatchUpdateOutput>(
+    "/upstream-llms/batch-update",
+    {
+      method: "PATCH",
+      json: values,
+    }
+  )
 }
 
 /** Reset the current daily/monthly usage to zero; returns the updated item. */

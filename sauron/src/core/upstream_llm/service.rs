@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use actix_cloud_extra::{
     HyUuid,
     api::{Condition, PaginationParam},
@@ -5,7 +7,7 @@ use actix_cloud_extra::{
 use anyhow::Result;
 use futures_util::future::join_all;
 use sea_orm::{
-    ConnectionTrait, DbErr, Order, SqlErr,
+    ConnectionTrait, DbErr, Order, SqlErr, TransactionSession, TransactionTrait,
     prelude::*,
     sea_query::{Expr, ExprTrait},
 };
@@ -18,8 +20,9 @@ use crate::core::{
     gateway::{ANTHROPIC_VERSION, endpoint_url, error_chain, upstream_client},
     ilike_id, ilike_query, ilike_term, json_key_term_expr,
     upstream_llm::{
-        TEST_EXPECTED, TEST_MAX_TOKENS, UpstreamLlmCreateReqData, UpstreamLlmListQuery,
-        UpstreamLlmTestResult, UpstreamLlmUpdateReqData, repo::UpstreamLlmRepo,
+        TEST_EXPECTED, TEST_MAX_TOKENS, UpstreamLlmBatchItem, UpstreamLlmConfig,
+        UpstreamLlmCreateReqData, UpstreamLlmListQuery, UpstreamLlmTestResult,
+        UpstreamLlmUpdateReqData, repo::UpstreamLlmRepo,
     },
 };
 
@@ -33,6 +36,8 @@ pub enum UpstreamLlmServiceError {
     InvalidEndpoints(String),
     #[error("invalid upstream LLM base URL: {0}")]
     InvalidBase(String),
+    #[error("invalid upstream LLM batch: {0}")]
+    InvalidBatch(String),
     #[error("model is not declared by upstream LLM: {0}")]
     ModelNotDeclared(String),
     #[error("failed to fetch upstream LLM models: {0}")]
@@ -125,15 +130,16 @@ where
         &self,
         data: UpstreamLlmCreateReqData,
     ) -> Result<upstream_llms::Model, UpstreamLlmServiceError> {
-        data.endpoints
+        data.config
+            .endpoints
             .validate()
             .map_err(UpstreamLlmServiceError::InvalidEndpoints)?;
-        validate_model_endpoints(&data.model_schema, &data.model_endpoints)?;
+        validate_model_endpoints(&data.config.model_schema, &data.config.model_endpoints)?;
         validate_bases(
-            &data.endpoints,
-            &data.model_endpoints,
-            &data.openai_base,
-            &data.anthropic_base,
+            &data.config.endpoints,
+            &data.config.model_endpoints,
+            &data.config.openai_base,
+            &data.config.anthropic_base,
         )?;
         match UpstreamLlmRepo::create(self.db, data).await {
             Ok(upstream) => Ok(upstream),
@@ -143,6 +149,55 @@ where
             }
             Err(e) => Err(UpstreamLlmServiceError::Other(e.into())),
         }
+    }
+
+    /// Create one upstream per item from `template` in one transaction.
+    pub async fn create_many(
+        &self,
+        template: UpstreamLlmConfig,
+        items: Vec<UpstreamLlmBatchItem>,
+    ) -> Result<Vec<upstream_llms::Model>, UpstreamLlmServiceError>
+    where
+        C: TransactionTrait,
+    {
+        let tx = self.db.begin().await.map_err(anyhow::Error::from)?;
+        let created = {
+            let service = UpstreamLlmService::new(&tx);
+            service.create_many_inner(template, items).await
+        }?;
+        tx.commit().await.map_err(anyhow::Error::from)?;
+        Ok(created)
+    }
+
+    async fn create_many_inner(
+        &self,
+        template: UpstreamLlmConfig,
+        items: Vec<UpstreamLlmBatchItem>,
+    ) -> Result<Vec<upstream_llms::Model>, UpstreamLlmServiceError> {
+        validate_batch_names(&items)?;
+        let names: Vec<String> = items.iter().map(|item| item.name.clone()).collect();
+        let mut existing = UpstreamLlmRepo::find_existing_names(self.db, &names).await?;
+        if !existing.is_empty() {
+            existing.sort();
+            return Err(UpstreamLlmServiceError::InvalidBatch(format!(
+                "upstream LLM names already exist: {}",
+                existing.join(", ")
+            )));
+        }
+        let mut created = Vec::with_capacity(items.len());
+        for item in items {
+            let name = item.name.clone();
+            let upstream = self
+                .create(template.clone().into_create_data(item))
+                .await
+                .map_err(|err| {
+                    UpstreamLlmServiceError::InvalidBatch(format!(
+                        "failed to create `{name}`: {err}"
+                    ))
+                })?;
+            created.push(upstream);
+        }
+        Ok(created)
     }
 
     /// Update the provided fields of upstream LLM `id`; a base URL is required
@@ -155,20 +210,24 @@ where
         if data.is_noop() {
             return self.get(id).await;
         }
-        if let Some(endpoints) = &data.endpoints {
+        if let Some(endpoints) = &data.config.endpoints {
             endpoints
                 .validate()
                 .map_err(UpstreamLlmServiceError::InvalidEndpoints)?;
         }
-        if data.touches_endpoint_config() {
+        if data.config.touches_endpoint_config() {
             let current = self.get(id).await?;
-            let endpoints = data.endpoints.as_ref().unwrap_or(&current.endpoints);
-            let model_schema = data.model_schema.as_ref().unwrap_or(&current.model_schema);
+            let endpoints = data.config.endpoints.as_ref().unwrap_or(&current.endpoints);
+            let model_schema = data
+                .config
+                .model_schema
+                .as_ref()
+                .unwrap_or(&current.model_schema);
             // Removing a model from the schema also drops its override; the
             // client does not have to send both fields together.
-            let persisted = match data.model_endpoints.take() {
+            let persisted = match data.config.model_endpoints.take() {
                 Some(model_endpoints) => Some(model_endpoints),
-                None if data.model_schema.is_some() => {
+                None if data.config.model_schema.is_some() => {
                     let pruned = prune_model_endpoints(model_schema, &current.model_endpoints);
                     (pruned != current.model_endpoints).then_some(pruned)
                 }
@@ -176,13 +235,18 @@ where
             };
             let model_endpoints = persisted.as_ref().unwrap_or(&current.model_endpoints);
             validate_model_endpoints(model_schema, model_endpoints)?;
-            let openai_base = data.openai_base.as_deref().unwrap_or(&current.openai_base);
+            let openai_base = data
+                .config
+                .openai_base
+                .as_deref()
+                .unwrap_or(&current.openai_base);
             let anthropic_base = data
+                .config
                 .anthropic_base
                 .as_deref()
                 .unwrap_or(&current.anthropic_base);
             validate_bases(endpoints, model_endpoints, openai_base, anthropic_base)?;
-            data.model_endpoints = persisted;
+            data.config.model_endpoints = persisted;
         }
         match UpstreamLlmRepo::update(self.db, id, data).await {
             Ok(upstream) => Ok(upstream),
@@ -192,6 +256,59 @@ where
             }
             Err(e) => Err(UpstreamLlmServiceError::from_update_err(e)),
         }
+    }
+
+    /// Apply `patch` to every id in one transaction.
+    pub async fn update_many(
+        &self,
+        ids: &[HyUuid],
+        patch: UpstreamLlmUpdateReqData,
+    ) -> Result<Vec<upstream_llms::Model>, UpstreamLlmServiceError>
+    where
+        C: TransactionTrait,
+    {
+        let tx = self.db.begin().await.map_err(anyhow::Error::from)?;
+        let updated = {
+            let service = UpstreamLlmService::new(&tx);
+            service.update_many_inner(ids, patch).await
+        }?;
+        tx.commit().await.map_err(anyhow::Error::from)?;
+        Ok(updated)
+    }
+
+    async fn update_many_inner(
+        &self,
+        ids: &[HyUuid],
+        patch: UpstreamLlmUpdateReqData,
+    ) -> Result<Vec<upstream_llms::Model>, UpstreamLlmServiceError> {
+        validate_batch_patch(ids, &patch)?;
+        let existing = UpstreamLlmRepo::find_names(self.db, ids).await?;
+        if existing.len() != ids.len() {
+            let found: HashSet<HyUuid> = existing.iter().map(|(id, _)| *id).collect();
+            let missing: Vec<String> = ids
+                .iter()
+                .filter(|id| !found.contains(id))
+                .map(|id| id.to_string())
+                .collect();
+            return Err(UpstreamLlmServiceError::InvalidBatch(format!(
+                "upstream LLMs not found: {}",
+                missing.join(", ")
+            )));
+        }
+        let names: HashMap<HyUuid, String> = existing.into_iter().collect();
+        let mut updated = Vec::with_capacity(ids.len());
+        for id in ids {
+            match self.update(*id, patch.clone()).await {
+                Ok(upstream) => updated.push(upstream),
+                Err(err) => {
+                    let name = names.get(id).map(String::as_str).unwrap_or_default();
+                    return Err(UpstreamLlmServiceError::InvalidBatch(format!(
+                        "failed to update `{name}`: {err}"
+                    )));
+                }
+            }
+        }
+        Ok(updated)
     }
 
     /// Test every endpoint effective for `model` and store a failure summary in
@@ -256,6 +373,56 @@ fn validate_test_model(
     } else {
         Err(UpstreamLlmServiceError::ModelNotDeclared(model.to_owned()))
     }
+}
+
+/// Validate the identity rows of a batch create request.
+fn validate_batch_names(items: &[UpstreamLlmBatchItem]) -> Result<(), UpstreamLlmServiceError> {
+    if items.is_empty() {
+        return Err(UpstreamLlmServiceError::InvalidBatch(
+            "at least one item is required".to_owned(),
+        ));
+    }
+    let mut seen = HashSet::with_capacity(items.len());
+    for item in items {
+        if !seen.insert(item.name.as_str()) {
+            return Err(UpstreamLlmServiceError::InvalidBatch(format!(
+                "duplicate upstream LLM name: {}",
+                item.name
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Validate the ids and patch of a batch update request.
+fn validate_batch_patch(
+    ids: &[HyUuid],
+    patch: &UpstreamLlmUpdateReqData,
+) -> Result<(), UpstreamLlmServiceError> {
+    if ids.is_empty() {
+        return Err(UpstreamLlmServiceError::InvalidBatch(
+            "at least one upstream LLM id is required".to_owned(),
+        ));
+    }
+    let mut seen = HashSet::with_capacity(ids.len());
+    for id in ids {
+        if !seen.insert(*id) {
+            return Err(UpstreamLlmServiceError::InvalidBatch(format!(
+                "duplicate upstream LLM id: {id}"
+            )));
+        }
+    }
+    if patch.name.is_some() || patch.api_key.is_some() {
+        return Err(UpstreamLlmServiceError::InvalidBatch(
+            "batch update cannot change name or api_key".to_owned(),
+        ));
+    }
+    if patch.is_noop() {
+        return Err(UpstreamLlmServiceError::InvalidBatch(
+            "batch update patch is empty".to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 /// Validate per-model endpoint overrides: each model must be declared by the
@@ -584,16 +751,21 @@ fn message_text(value: &serde_json::Value) -> String {
 mod tests {
     use std::collections::BTreeMap;
 
+    use actix_cloud_extra::HyUuid;
     use sea_orm::sea_query::{Alias, PostgresQueryBuilder, Query};
 
     use super::{
         UpstreamLlmServiceError, UpstreamLlmTestResult, chat_text, endpoint_condition,
         message_text, prune_model_endpoints, responses_text, summarize_failures, test_url,
-        validate_bases, validate_model_endpoints, validate_test_model,
+        validate_bases, validate_batch_names, validate_batch_patch, validate_model_endpoints,
+        validate_test_model,
     };
-    use crate::core::entity::{
-        ModelSchemas,
-        upstream_llms::{self, Endpoint, Endpoints, ModelEndpoints},
+    use crate::core::{
+        entity::{
+            ModelSchemas,
+            upstream_llms::{self, Endpoint, Endpoints, ModelEndpoints},
+        },
+        upstream_llm::{UpstreamLlmBatchItem, UpstreamLlmUpdateReqData},
     };
 
     #[test]
@@ -828,5 +1000,35 @@ mod tests {
             pruned,
             ModelEndpoints(BTreeMap::from([("m".to_owned(), endpoints)]))
         );
+    }
+
+    #[test]
+    fn validates_batch_names() {
+        let item = |name: &str| UpstreamLlmBatchItem {
+            name: name.to_owned(),
+            api_key: String::new(),
+        };
+        assert!(validate_batch_names(&[]).is_err());
+        assert!(validate_batch_names(&[item("a"), item("b")]).is_ok());
+        assert!(validate_batch_names(&[item("a"), item("a")]).is_err());
+    }
+
+    #[test]
+    fn validates_batch_update_requests() {
+        let id = HyUuid::new();
+        let patch: UpstreamLlmUpdateReqData =
+            serde_json::from_value(serde_json::json!({"timeout": 2})).unwrap();
+        assert!(validate_batch_patch(&[id], &patch).is_ok());
+
+        assert!(validate_batch_patch(&[], &patch).is_err());
+        assert!(validate_batch_patch(&[id, id], &patch).is_err());
+
+        let identity: UpstreamLlmUpdateReqData =
+            serde_json::from_value(serde_json::json!({"api_key": "key"})).unwrap();
+        assert!(validate_batch_patch(&[id], &identity).is_err());
+
+        let empty: UpstreamLlmUpdateReqData =
+            serde_json::from_value(serde_json::json!({})).unwrap();
+        assert!(validate_batch_patch(&[id], &empty).is_err());
     }
 }

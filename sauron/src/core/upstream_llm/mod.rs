@@ -14,6 +14,9 @@ use crate::core::{
     upstream_limit,
 };
 
+/// Maximum number of upstream LLMs accepted by one batch request.
+const BATCH_MAX: u64 = 100;
+
 pub mod api;
 mod repo;
 mod schema;
@@ -208,12 +211,9 @@ pub struct UpstreamLlmTestResult {
     pub error: Option<String>,
 }
 
-/// Upstream LLM accepted by `POST /upstream-llms`.
-#[derive(Debug, Validate, Deserialize)]
-pub struct UpstreamLlmCreateReqData {
-    #[validate(length(min = 1, max = MAX_LEN))]
-    #[validate(custom(function = "crate::core::validate_upstream_name"))]
-    pub name: String,
+/// Gateway configuration shared by single and batch create requests.
+#[derive(Clone, Debug, Validate, Deserialize)]
+pub struct UpstreamLlmConfig {
     /// Gateway endpoints supported by the upstream by default.
     pub endpoints: Endpoints,
     /// Per-model endpoint overrides; models absent here use `endpoints`.
@@ -232,8 +232,6 @@ pub struct UpstreamLlmCreateReqData {
     #[serde(default)]
     #[validate(length(max = MAX_URL_LEN))]
     pub anthropic_base: String,
-    /// API key; may be empty.
-    pub api_key: String,
     /// Maximum idle time between two response chunks, in seconds.
     #[validate(range(min = 1))]
     pub idle_timeout: i32,
@@ -257,14 +255,94 @@ pub struct UpstreamLlmCreateReqData {
     pub max_cooldown: i32,
 }
 
-/// Upstream LLM fields accepted by `PATCH /upstream-llms/{id}`.
-///
-/// All fields are optional; omitted fields keep their current value.
-#[derive(Debug, Default, PartialEq, Validate, Deserialize)]
-pub struct UpstreamLlmUpdateReqData {
+/// Upstream LLM accepted by `POST /upstream-llms`.
+#[derive(Debug, Validate, Deserialize)]
+pub struct UpstreamLlmCreateReqData {
     #[validate(length(min = 1, max = MAX_LEN))]
     #[validate(custom(function = "crate::core::validate_upstream_name"))]
-    pub name: Option<String>,
+    pub name: String,
+    /// API key; may be empty.
+    pub api_key: String,
+    #[serde(flatten)]
+    #[validate(nested)]
+    pub config: UpstreamLlmConfig,
+}
+
+/// One identity entry of a batch create request.
+#[derive(Debug, Serialize, Validate, Deserialize)]
+pub struct UpstreamLlmBatchItem {
+    #[validate(length(min = 1, max = MAX_LEN))]
+    #[validate(custom(function = "crate::core::validate_upstream_name"))]
+    pub name: String,
+    /// API key; may be empty.
+    #[serde(default)]
+    pub api_key: String,
+}
+
+impl UpstreamLlmConfig {
+    /// Build the single-create payload for one batch item.
+    fn into_create_data(self, item: UpstreamLlmBatchItem) -> UpstreamLlmCreateReqData {
+        UpstreamLlmCreateReqData {
+            name: item.name,
+            api_key: item.api_key,
+            config: self,
+        }
+    }
+}
+
+/// Batch create payload accepted by `POST /upstream-llms/batch-create`.
+#[derive(Debug, Validate, Deserialize)]
+pub struct UpstreamLlmBatchCreateReqData {
+    #[validate(nested)]
+    pub template: UpstreamLlmConfig,
+    #[validate(length(min = 1, max = BATCH_MAX))]
+    #[validate(nested)]
+    pub items: Vec<UpstreamLlmBatchItem>,
+}
+
+/// Batch update payload accepted by `PATCH /upstream-llms/batch-update`.
+///
+/// `patch` must not change `name` or `api_key`.
+#[derive(Debug, Validate, Deserialize)]
+pub struct UpstreamLlmBatchUpdateReqData {
+    #[validate(length(min = 1, max = BATCH_MAX))]
+    pub ids: Vec<HyUuid>,
+    #[validate(nested)]
+    pub patch: UpstreamLlmUpdateReqData,
+}
+
+/// Created upstream returned by a batch create.
+#[derive(Debug, Serialize)]
+pub struct UpstreamLlmBatchResult {
+    pub id: HyUuid,
+    pub name: String,
+}
+
+impl From<upstream_llms::Model> for UpstreamLlmBatchResult {
+    fn from(upstream: upstream_llms::Model) -> Self {
+        Self {
+            id: upstream.id,
+            name: upstream.name,
+        }
+    }
+}
+
+/// Result of `POST /upstream-llms/batch-create`.
+#[derive(Debug, Serialize)]
+pub struct UpstreamLlmBatchCreateRespData {
+    pub created: Vec<UpstreamLlmBatchResult>,
+}
+
+/// Result of `PATCH /upstream-llms/batch-update`.
+#[derive(Debug, Serialize)]
+pub struct UpstreamLlmBatchUpdateRespData {
+    pub updated: usize,
+}
+
+/// Upstream configuration fields accepted by PATCH requests; identity fields
+/// (`name`, `api_key`) are handled separately.
+#[derive(Clone, Debug, Default, PartialEq, Validate, Deserialize)]
+pub struct UpstreamLlmConfigPatch {
     /// Gateway endpoints supported by the upstream by default.
     pub endpoints: Option<Endpoints>,
     /// Per-model endpoint overrides; omitted keeps the current value.
@@ -279,8 +357,6 @@ pub struct UpstreamLlmUpdateReqData {
     /// Base URL of the Anthropic-compatible `messages` endpoint.
     #[validate(length(max = MAX_URL_LEN))]
     pub anthropic_base: Option<String>,
-    /// API key; may be empty.
-    pub api_key: Option<String>,
     /// Maximum idle time between two response chunks, in seconds.
     #[validate(range(min = 1))]
     pub idle_timeout: Option<i32>,
@@ -305,13 +381,13 @@ pub struct UpstreamLlmUpdateReqData {
     pub enable: Option<bool>,
 }
 
-impl UpstreamLlmUpdateReqData {
-    /// Whether this payload changes nothing.
+impl UpstreamLlmConfigPatch {
+    /// Whether this patch changes nothing.
     pub fn is_noop(&self) -> bool {
         self == &Self::default()
     }
 
-    /// Whether this payload changes endpoint configuration that must be
+    /// Whether this patch changes endpoint configuration that must be
     /// validated against the stored row.
     fn touches_endpoint_config(&self) -> bool {
         self.endpoints.is_some()
@@ -319,6 +395,28 @@ impl UpstreamLlmUpdateReqData {
             || self.model_schema.is_some()
             || self.openai_base.is_some()
             || self.anthropic_base.is_some()
+    }
+}
+
+/// Upstream LLM fields accepted by `PATCH /upstream-llms/{id}`.
+///
+/// All fields are optional; omitted fields keep their current value.
+#[derive(Clone, Debug, Default, PartialEq, Validate, Deserialize)]
+pub struct UpstreamLlmUpdateReqData {
+    #[validate(length(min = 1, max = MAX_LEN))]
+    #[validate(custom(function = "crate::core::validate_upstream_name"))]
+    pub name: Option<String>,
+    /// API key; may be empty.
+    pub api_key: Option<String>,
+    #[serde(flatten)]
+    #[validate(nested)]
+    pub config: UpstreamLlmConfigPatch,
+}
+
+impl UpstreamLlmUpdateReqData {
+    /// Whether this payload changes nothing.
+    pub fn is_noop(&self) -> bool {
+        self.name.is_none() && self.api_key.is_none() && self.config.is_noop()
     }
 }
 
@@ -389,5 +487,94 @@ mod tests {
         let update: UpstreamLlmUpdateReqData =
             serde_json::from_value(serde_json::json!({"name": "no-dot"})).unwrap();
         assert!(update.validate().is_ok());
+    }
+
+    #[test]
+    fn update_config_validation_runs() {
+        let valid: UpstreamLlmUpdateReqData =
+            serde_json::from_value(serde_json::json!({"timeout": 2})).unwrap();
+        assert!(valid.validate().is_ok());
+
+        let invalid: UpstreamLlmUpdateReqData =
+            serde_json::from_value(serde_json::json!({"timeout": 0})).unwrap();
+        assert!(invalid.validate().is_err());
+    }
+
+    fn batch_template() -> serde_json::Value {
+        serde_json::json!({
+            "endpoints": ["openai.chat_completions"],
+            "model_schema": {"m": {"id": "m"}},
+            "openai_base": "https://example.com",
+            "idle_timeout": 1,
+            "timeout": 1,
+            "max_retry": 0,
+            "max_cooldown": 1,
+        })
+    }
+
+    #[test]
+    fn batch_create_validation_runs() {
+        let valid: UpstreamLlmBatchCreateReqData = serde_json::from_value(serde_json::json!({
+            "template": batch_template(),
+            "items": [{"name": "a", "api_key": "key"}, {"name": "b"}],
+        }))
+        .unwrap();
+        assert!(valid.validate().is_ok());
+
+        let empty: UpstreamLlmBatchCreateReqData = serde_json::from_value(serde_json::json!({
+            "template": batch_template(),
+            "items": [],
+        }))
+        .unwrap();
+        assert!(empty.validate().is_err());
+
+        let dotted: UpstreamLlmBatchCreateReqData = serde_json::from_value(serde_json::json!({
+            "template": batch_template(),
+            "items": [{"name": "a.b"}],
+        }))
+        .unwrap();
+        assert!(dotted.validate().is_err());
+    }
+
+    #[test]
+    fn batch_update_validation_runs() {
+        let valid: UpstreamLlmBatchUpdateReqData = serde_json::from_value(serde_json::json!({
+            "ids": [HyUuid::new()],
+            "patch": {"timeout": 2},
+        }))
+        .unwrap();
+        assert!(valid.validate().is_ok());
+
+        let empty_ids: UpstreamLlmBatchUpdateReqData = serde_json::from_value(serde_json::json!({
+            "ids": [],
+            "patch": {"timeout": 2},
+        }))
+        .unwrap();
+        assert!(empty_ids.validate().is_err());
+
+        let invalid_patch: UpstreamLlmBatchUpdateReqData =
+            serde_json::from_value(serde_json::json!({
+                "ids": [HyUuid::new()],
+                "patch": {"timeout": 0},
+            }))
+            .unwrap();
+        assert!(invalid_patch.validate().is_err());
+    }
+
+    #[test]
+    fn batch_template_builds_create_data() {
+        let template: UpstreamLlmConfig = serde_json::from_value(batch_template()).unwrap();
+
+        let data = template.into_create_data(UpstreamLlmBatchItem {
+            name: "upstream".to_owned(),
+            api_key: "key".to_owned(),
+        });
+        assert_eq!(data.name, "upstream");
+        assert_eq!(data.api_key, "key");
+        assert_eq!(data.config.openai_base, "https://example.com");
+        assert_eq!(data.config.idle_timeout, 1);
+        assert_eq!(data.config.timeout, 1);
+        assert_eq!(data.config.max_retry, 0);
+        assert_eq!(data.config.max_cooldown, 1);
     }
 }

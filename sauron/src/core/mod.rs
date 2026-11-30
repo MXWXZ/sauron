@@ -369,6 +369,16 @@ pub fn new_api() -> Vec<Router> {
             checker: admin.clone(),
         },
         Router {
+            path: "/upstream-llms/batch-create".into(),
+            route: web::post().to(upstream_llm::api::batch_create_upstream_llms),
+            checker: admin.clone(),
+        },
+        Router {
+            path: "/upstream-llms/batch-update".into(),
+            route: web::patch().to(upstream_llm::api::batch_update_upstream_llms),
+            checker: admin.clone(),
+        },
+        Router {
             path: "/upstream-llms/schema".into(),
             route: web::post().to(upstream_llm::api::get_upstream_llm_schema),
             checker: admin.clone(),

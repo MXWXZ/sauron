@@ -13,6 +13,7 @@ response:
     invalid_base: "Invalid upstream LLM base URL"
     model_not_declared: "Model is not declared by this upstream LLM"
     schema_failed: "Failed to fetch upstream LLM models"
+    batch_invalid: "Invalid upstream LLM batch"
   upstream_mcp:
     name_exists: "Upstream MCP name already exists"
     invalid_url: "Invalid upstream MCP URL"

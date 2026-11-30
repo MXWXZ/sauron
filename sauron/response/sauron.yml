@@ -31,6 +31,9 @@ UpstreamLlmModelNotDeclared:
 UpstreamLlmSchemaFailed:
   code: 3006
   message: "response.upstream_llm.schema_failed"
+UpstreamLlmBatchInvalid:
+  code: 3007
+  message: "response.upstream_llm.batch_invalid"
 UpstreamMcpNameExists:
   code: 3101
   message: "response.upstream_mcp.name_exists"

@@ -2,7 +2,7 @@ use actix_cloud_extra::{HyUuid, macros::default_repo};
 use anyhow::Result;
 use sea_orm::{
     ActiveValue::{NotSet, Set},
-    DbErr,
+    DbErr, QuerySelect,
     prelude::*,
 };
 
@@ -18,20 +18,20 @@ impl From<UpstreamLlmUpdateReqData> for upstream_llms::ActiveModel {
     fn from(data: UpstreamLlmUpdateReqData) -> Self {
         Self {
             name: data.name.map_or(NotSet, Set),
-            endpoints: data.endpoints.map_or(NotSet, Set),
-            model_endpoints: data.model_endpoints.map_or(NotSet, Set),
-            model_schema: data.model_schema.map_or(NotSet, Set),
-            openai_base: data.openai_base.map_or(NotSet, Set),
-            anthropic_base: data.anthropic_base.map_or(NotSet, Set),
+            endpoints: data.config.endpoints.map_or(NotSet, Set),
+            model_endpoints: data.config.model_endpoints.map_or(NotSet, Set),
+            model_schema: data.config.model_schema.map_or(NotSet, Set),
+            openai_base: data.config.openai_base.map_or(NotSet, Set),
+            anthropic_base: data.config.anthropic_base.map_or(NotSet, Set),
             api_key: data.api_key.map_or(NotSet, Set),
-            idle_timeout: data.idle_timeout.map_or(NotSet, Set),
-            timeout: data.timeout.map_or(NotSet, Set),
-            max_concurrency: data.max_concurrency.map_or(NotSet, Set),
-            pricing: data.pricing.map_or(NotSet, Set),
-            quota: data.quota.map_or(NotSet, Set),
-            max_retry: data.max_retry.map_or(NotSet, Set),
-            max_cooldown: data.max_cooldown.map_or(NotSet, Set),
-            enable: data.enable.map_or(NotSet, Set),
+            idle_timeout: data.config.idle_timeout.map_or(NotSet, Set),
+            timeout: data.config.timeout.map_or(NotSet, Set),
+            max_concurrency: data.config.max_concurrency.map_or(NotSet, Set),
+            pricing: data.config.pricing.map_or(NotSet, Set),
+            quota: data.config.quota.map_or(NotSet, Set),
+            max_retry: data.config.max_retry.map_or(NotSet, Set),
+            max_cooldown: data.config.max_cooldown.map_or(NotSet, Set),
+            enable: data.config.enable.map_or(NotSet, Set),
             ..Default::default()
         }
     }
@@ -50,6 +50,35 @@ impl UpstreamLlmRepo {
             .map_err(Into::into)
     }
 
+    /// Names among `names` that already exist.
+    pub async fn find_existing_names<C>(db: &C, names: &[String]) -> Result<Vec<String>>
+    where
+        C: ConnectionTrait,
+    {
+        Ok(upstream_llms::Entity::find()
+            .select_only()
+            .column(upstream_llms::Column::Name)
+            .filter(upstream_llms::Column::Name.is_in(names.iter().cloned()))
+            .into_tuple::<String>()
+            .all(db)
+            .await?)
+    }
+
+    /// Ids and names of `ids` that exist.
+    pub async fn find_names<C>(db: &C, ids: &[HyUuid]) -> Result<Vec<(HyUuid, String)>>
+    where
+        C: ConnectionTrait,
+    {
+        Ok(upstream_llms::Entity::find()
+            .select_only()
+            .column(upstream_llms::Column::Id)
+            .column(upstream_llms::Column::Name)
+            .filter(upstream_llms::Column::Id.is_in(ids.iter().copied()))
+            .into_tuple::<(HyUuid, String)>()
+            .all(db)
+            .await?)
+    }
+
     pub async fn create<C>(
         db: &C,
         data: UpstreamLlmCreateReqData,
@@ -59,19 +88,19 @@ impl UpstreamLlmRepo {
     {
         upstream_llms::ActiveModel {
             name: Set(data.name),
-            endpoints: Set(data.endpoints),
-            model_endpoints: Set(data.model_endpoints),
-            model_schema: Set(data.model_schema),
-            openai_base: Set(data.openai_base),
-            anthropic_base: Set(data.anthropic_base),
+            endpoints: Set(data.config.endpoints),
+            model_endpoints: Set(data.config.model_endpoints),
+            model_schema: Set(data.config.model_schema),
+            openai_base: Set(data.config.openai_base),
+            anthropic_base: Set(data.config.anthropic_base),
             api_key: Set(data.api_key),
-            idle_timeout: Set(data.idle_timeout),
-            timeout: Set(data.timeout),
-            max_concurrency: Set(data.max_concurrency.unwrap_or(0)),
-            pricing: Set(data.pricing.unwrap_or_default()),
-            quota: Set(data.quota.unwrap_or_default()),
-            max_retry: Set(data.max_retry),
-            max_cooldown: Set(data.max_cooldown),
+            idle_timeout: Set(data.config.idle_timeout),
+            timeout: Set(data.config.timeout),
+            max_concurrency: Set(data.config.max_concurrency.unwrap_or(0)),
+            pricing: Set(data.config.pricing.unwrap_or_default()),
+            quota: Set(data.config.quota.unwrap_or_default()),
+            max_retry: Set(data.config.max_retry),
+            max_cooldown: Set(data.config.max_cooldown),
             enable: Set(true),
             ..Default::default()
         }

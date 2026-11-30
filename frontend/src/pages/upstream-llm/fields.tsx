@@ -1,6 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro"
 import { EyeIcon, EyeOffIcon } from "lucide-react"
-import { useId, useMemo, useState } from "react"
+import { useId, useMemo, useState, type ReactNode } from "react"
 
 import { FormRow } from "@/components/form-row.tsx"
 import { NumberField } from "@/components/number-field.tsx"
@@ -34,12 +34,16 @@ import {
   canonicalEndpoints,
   hasEndpointProvider,
   type EndpointProvider,
+  type UpstreamLlmBatchCreateInput,
+  type UpstreamLlmBatchTemplate,
+  type UpstreamLlmBatchUpdateInput,
   type UpstreamLlmCreateInput,
   type UpstreamLlmData,
   type UpstreamLlmEndpoint,
   type UpstreamLlmModelEndpoints,
   type UpstreamLlmUpdateInput,
 } from "./api.ts"
+import { batchCreateItemsValid, type BatchCreateItem } from "./batch-create.ts"
 import { EndpointsField } from "./endpoints-field.tsx"
 import { ModelField } from "./model-field.tsx"
 import {
@@ -130,8 +134,17 @@ function pruneModelEndpoints(
   )
 }
 
-/** Parsed and validated draft values shared by both payload builders. */
-function parseDraft(draft: UpstreamLlmDraft) {
+/** Parsed numeric fields shared by single and batch create payloads. */
+type ParsedDraft = {
+  idleTimeout: number
+  timeout: number
+  maxRetry: number
+  maxCooldown: number
+  maxConcurrency: number
+}
+
+/** Parsed values shared by single and batch create payloads. */
+function parseTemplate(draft: UpstreamLlmDraft): ParsedDraft | null {
   const idleTimeout = parseSeconds(draft.idleTimeout)
   const timeout = parseSeconds(draft.timeout)
   const maxCooldown = parseSeconds(draft.maxCooldown)
@@ -143,7 +156,6 @@ function parseDraft(draft: UpstreamLlmDraft) {
   const needsOpenAI = draftNeedsProvider(draft, "openai")
   const needsAnthropic = draftNeedsProvider(draft, "anthropic")
   if (
-    draft.name === "" ||
     draft.endpoints.length === 0 ||
     Object.keys(draft.modelSchema).length === 0 ||
     (needsOpenAI && draft.openaiBase.trim() === "") ||
@@ -161,10 +173,15 @@ function parseDraft(draft: UpstreamLlmDraft) {
   return { idleTimeout, timeout, maxRetry, maxCooldown, maxConcurrency }
 }
 
-/** Clone draft: copy every value except the name, which must be unique. */
-export function cloneDraft(llm: UpstreamLlmData): UpstreamLlmDraft {
+/** Parsed values of a single create/update; a name is required. */
+function parseDraft(draft: UpstreamLlmDraft) {
+  return draft.name === "" ? null : parseTemplate(draft)
+}
+
+/** Full draft of a stored upstream, including its name and API key. */
+function draftFromApi(llm: UpstreamLlmData): UpstreamLlmDraft {
   return {
-    name: "",
+    name: llm.name,
     endpoints: [...llm.endpoints],
     modelEndpoints: { ...llm.model_endpoints },
     modelSchema: llm.model_schema,
@@ -182,6 +199,37 @@ export function cloneDraft(llm: UpstreamLlmData): UpstreamLlmDraft {
   }
 }
 
+/** Seed an edit draft from a stored upstream. */
+export function editDraft(llm: UpstreamLlmData): UpstreamLlmDraft {
+  return draftFromApi(llm)
+}
+
+/** Clone draft: copy the configuration but clear the name and API key. */
+export function cloneDraft(llm: UpstreamLlmData): UpstreamLlmDraft {
+  return { ...draftFromApi(llm), name: "", apiKey: "" }
+}
+
+/** Fields shared by every upstream of a create or batch create. */
+function draftToTemplate(
+  draft: UpstreamLlmDraft,
+  parsed: ParsedDraft
+): UpstreamLlmBatchTemplate {
+  return {
+    endpoints: draft.endpoints,
+    model_endpoints: canonicalModelEndpoints(draft.modelEndpoints),
+    model_schema: draft.modelSchema,
+    openai_base: draft.openaiBase,
+    anthropic_base: draft.anthropicBase,
+    idle_timeout: parsed.idleTimeout,
+    timeout: parsed.timeout,
+    max_retry: parsed.maxRetry,
+    max_cooldown: parsed.maxCooldown,
+    max_concurrency: parsed.maxConcurrency,
+    pricing: pricingFromDraft(draft.pricing),
+    quota: quotaDraftToApi(draft.quota),
+  }
+}
+
 /**
  * Build the create payload from the draft, or `null` while required fields are
  * missing. At least one endpoint and one model are required; the API key may
@@ -196,19 +244,26 @@ export function draftToCreateInput(
   }
   return {
     name: draft.name,
-    endpoints: draft.endpoints,
-    model_endpoints: canonicalModelEndpoints(draft.modelEndpoints),
-    model_schema: draft.modelSchema,
-    openai_base: draft.openaiBase,
-    anthropic_base: draft.anthropicBase,
     api_key: draft.apiKey,
-    idle_timeout: parsed.idleTimeout,
-    timeout: parsed.timeout,
-    max_retry: parsed.maxRetry,
-    max_cooldown: parsed.maxCooldown,
-    max_concurrency: parsed.maxConcurrency,
-    pricing: pricingFromDraft(draft.pricing),
-    quota: quotaDraftToApi(draft.quota),
+    ...draftToTemplate(draft, parsed),
+  }
+}
+
+/**
+ * Build the batch create payload from the shared template and per-upstream
+ * name/API-key rows, or `null` while either is invalid.
+ */
+export function draftToBatchCreateInput(
+  draft: UpstreamLlmDraft,
+  items: BatchCreateItem[]
+): UpstreamLlmBatchCreateInput | null {
+  const parsed = parseTemplate(draft)
+  if (parsed === null || !batchCreateItemsValid(items)) {
+    return null
+  }
+  return {
+    template: draftToTemplate(draft, parsed),
+    items: items.map(({ name, apiKey }) => ({ name, api_key: apiKey })),
   }
 }
 
@@ -314,17 +369,45 @@ export function draftToUpdateInput(
   return input
 }
 
+/**
+ * Build the shared patch of a batch update from the template's draft, or
+ * `null` when nothing changed. Name and API key are never part of the patch.
+ */
+export function draftToBatchUpdateInput(
+  draft: UpstreamLlmDraft,
+  llm: UpstreamLlmData
+): UpstreamLlmBatchUpdateInput["patch"] | null {
+  const input = draftToUpdateInput(draft, llm)
+  if (input === null) {
+    return null
+  }
+  const patch: UpstreamLlmUpdateInput = { ...input }
+  delete patch.name
+  delete patch.api_key
+  return Object.keys(patch).length === 0 ? null : patch
+}
+
 /** The shared field set of the create and edit dialogs. */
 export function UpstreamLlmFields({
   draft,
   onChange,
+  batchTabContent,
+  showIdentity = true,
+  autoFetchApiKey,
 }: {
   draft: UpstreamLlmDraft
   onChange: (patch: Partial<UpstreamLlmDraft>) => void
+  /** Create-only "Batch add" tab content. */
+  batchTabContent?: ReactNode
+  /** Render the Name and API Key rows; hidden for shared batch edits. */
+  showIdentity?: boolean
+  /** API key used by Auto-fetch; defaults to the draft's key. */
+  autoFetchApiKey?: string
 }) {
   const { t } = useLingui()
   const id = useId()
   const [showApiKey, setShowApiKey] = useState(false)
+
   // Dialog-local override of the derived Model URL; never submitted. Changing
   // an endpoint or base resets it so the URL follows the configured base again.
   const [modelsUrlOverride, setModelsUrlOverride] = useState<string | null>(
@@ -360,6 +443,11 @@ export function UpstreamLlmFields({
         <TabsTrigger value="basic">
           <Trans>Basic info</Trans>
         </TabsTrigger>
+        {batchTabContent != null && (
+          <TabsTrigger value="batch">
+            <Trans>Batch add</Trans>
+          </TabsTrigger>
+        )}
         <TabsTrigger value="pricing">
           <Trans>Pricing</Trans>
           {!pricingValid && (
@@ -381,15 +469,21 @@ export function UpstreamLlmFields({
       </TabsList>
       <TabsContent value="basic" className="pt-4">
         <FieldGroup className="gap-4">
-          <FormRow htmlFor={`${id}-name`} label={<Trans>Name</Trans>} required>
-            <Input
-              id={`${id}-name`}
-              maxLength={MAX_NAME_LENGTH}
-              aria-required
-              value={draft.name}
-              onChange={(e) => onChange({ name: e.target.value })}
-            />
-          </FormRow>
+          {showIdentity && (
+            <FormRow
+              htmlFor={`${id}-name`}
+              label={<Trans>Name</Trans>}
+              required
+            >
+              <Input
+                id={`${id}-name`}
+                maxLength={MAX_NAME_LENGTH}
+                aria-required
+                value={draft.name}
+                onChange={(e) => onChange({ name: e.target.value })}
+              />
+            </FormRow>
+          )}
           <EndpointsField
             value={draft.endpoints}
             onChange={(endpoints) => changeModelSource({ endpoints })}
@@ -460,27 +554,29 @@ export function UpstreamLlmFields({
               onChange={(e) => setModelsUrlOverride(e.target.value)}
             />
           </FormRow>
-          <FormRow htmlFor={`${id}-api-key`} label={<Trans>API Key</Trans>}>
-            <InputGroup>
-              <InputGroupInput
-                id={`${id}-api-key`}
-                className="font-mono text-xs"
-                type={showApiKey ? "text" : "password"}
-                autoComplete="off"
-                value={draft.apiKey}
-                onChange={(e) => onChange({ apiKey: e.target.value })}
-              />
-              <InputGroupAddon align="inline-end">
-                <InputGroupButton
-                  size="icon-xs"
-                  aria-label={showApiKey ? t`Hide API key` : t`Show API key`}
-                  onClick={() => setShowApiKey((v) => !v)}
-                >
-                  {showApiKey ? <EyeOffIcon /> : <EyeIcon />}
-                </InputGroupButton>
-              </InputGroupAddon>
-            </InputGroup>
-          </FormRow>
+          {showIdentity && (
+            <FormRow htmlFor={`${id}-api-key`} label={<Trans>API Key</Trans>}>
+              <InputGroup>
+                <InputGroupInput
+                  id={`${id}-api-key`}
+                  className="font-mono text-xs"
+                  type={showApiKey ? "text" : "password"}
+                  autoComplete="off"
+                  value={draft.apiKey}
+                  onChange={(e) => onChange({ apiKey: e.target.value })}
+                />
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton
+                    size="icon-xs"
+                    aria-label={showApiKey ? t`Hide API key` : t`Show API key`}
+                    onClick={() => setShowApiKey((v) => !v)}
+                  >
+                    {showApiKey ? <EyeOffIcon /> : <EyeIcon />}
+                  </InputGroupButton>
+                </InputGroupAddon>
+              </InputGroup>
+            </FormRow>
+          )}
           <div className="grid grid-cols-2 gap-x-6 gap-y-4">
             <NumberField
               id={`${id}-idle-timeout`}
@@ -557,7 +653,7 @@ export function UpstreamLlmFields({
               })
             }
             url={modelsUrl}
-            apiKey={draft.apiKey}
+            apiKey={autoFetchApiKey ?? draft.apiKey}
             defaultEndpoints={draft.endpoints}
             modelEndpoints={draft.modelEndpoints}
             onModelEndpointsChange={(modelEndpoints) =>
@@ -566,6 +662,11 @@ export function UpstreamLlmFields({
           />
         </FieldGroup>
       </TabsContent>
+      {batchTabContent != null && (
+        <TabsContent value="batch" className="pt-4">
+          {batchTabContent}
+        </TabsContent>
+      )}
       <TabsContent value="pricing">
         <PricingEditor
           draft={draft.pricing}

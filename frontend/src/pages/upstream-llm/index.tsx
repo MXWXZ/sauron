@@ -67,6 +67,7 @@ import {
   type UpstreamLlmSort,
 } from "./api.ts"
 import { BatchDeleteUpstreamLlmsDialog } from "./batch-delete-dialog.tsx"
+import { BatchEditUpstreamLlmDialog } from "./batch-edit-dialog.tsx"
 import { CreateUpstreamLlmDialog } from "./create-dialog.tsx"
 import { DeleteUpstreamLlmDialog } from "./delete-dialog.tsx"
 import { EditUpstreamLlmDialog } from "./edit-dialog.tsx"
@@ -98,6 +99,8 @@ export function UpstreamLlmsPage() {
   // the confirmation keeps showing the count while it animates out.
   const [batchIds, setBatchIds] = useState<string[]>([])
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false)
+  // Selection snapshotted when the batch-edit dialog opens; null when closed.
+  const [batchEditIds, setBatchEditIds] = useState<string[] | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   // Row copied into the create dialog; `null` opens an empty create form.
   const [cloneSource, setCloneSource] = useState<UpstreamLlmData | null>(null)
@@ -243,6 +246,15 @@ export function UpstreamLlmsPage() {
       leaveList(lastPage)
     } else {
       handleDeleted()
+    }
+  }
+
+  /** A batch edit changes shared fields; refresh the visible page and the
+   *  affected details, leaving unrelated cached details intact. */
+  function handleBatchUpdated(ids: string[]) {
+    queryClient.invalidateQueries({ queryKey })
+    for (const id of ids) {
+      queryClient.invalidateQueries({ queryKey: upstreamLlmQueryKey(id) })
     }
   }
 
@@ -401,6 +413,15 @@ export function UpstreamLlmsPage() {
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {selectedCount > 1 && (
+            <Button
+              variant="outline"
+              onClick={() => setBatchEditIds(selectedIds)}
+            >
+              <Pencil data-icon="inline-start" />
+              <Trans>Edit All ({selectedCount})</Trans>
+            </Button>
+          )}
           {selectedCount > 0 && (
             <Button
               variant="destructive"
@@ -700,6 +721,14 @@ export function UpstreamLlmsPage() {
           confirmLabel={i18n._(msg`Reset`)}
           loading={resetUsageMutation.isPending}
           onConfirm={() => resetUsageMutation.mutate(resetTarget.id)}
+        />
+      )}
+
+      {batchEditIds !== null && (
+        <BatchEditUpstreamLlmDialog
+          ids={batchEditIds}
+          onClose={() => setBatchEditIds(null)}
+          onSuccess={handleBatchUpdated}
         />
       )}
 

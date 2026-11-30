@@ -38,6 +38,11 @@ msgstr "{0, plural, one {# tool} other {# tools}}"
 msgid "{0, plural, one {# unlimited upstream} other {# unlimited upstreams}}"
 msgstr "{0, plural, one {# unlimited upstream} other {# unlimited upstreams}}"
 
+#. placeholder {0}: batchItems.length
+#: src/pages/upstream-llm/create-dialog.tsx:149
+msgid "{0, plural, one {Create # upstream} other {Create # upstreams}}"
+msgstr "{0, plural, one {Create # upstream} other {Create # upstreams}}"
+
 #. placeholder {0}: data.total_concurrency
 #: src/pages/dashboard/scheduler-dashboard.tsx:164
 msgid "{0, plural, one {of # slot} other {of # slots}}"
@@ -56,7 +61,7 @@ msgid "A new random token will replace the current value. The old token stops wo
 msgstr "A new random token will replace the current value. The old token stops working after you save."
 
 #: src/pages/router-policy/index.tsx:399
-#: src/pages/upstream-llm/index.tsx:478
+#: src/pages/upstream-llm/index.tsx:490
 #: src/pages/upstream-mcp/index.tsx:427
 #: src/pages/virtual-keys/index.tsx:422
 msgid "Actions"
@@ -105,6 +110,10 @@ msgstr "Add router policies"
 msgid "Add selected"
 msgstr "Add selected"
 
+#: src/pages/upstream-llm/batch-create-field.tsx:98
+msgid "Add upstream"
+msgstr "Add upstream"
+
 #: src/pages/settings/settings-form.tsx:509
 msgid "All users have been signed out."
 msgstr "All users have been signed out."
@@ -117,8 +126,8 @@ msgstr "Always"
 msgid "Always: keep the policy target order and convert unsupported endpoints."
 msgstr "Always: keep the policy target order and convert unsupported endpoints."
 
-#: src/pages/upstream-llm/fields.tsx:419
-#: src/pages/upstream-llm/fields.tsx:422
+#: src/pages/upstream-llm/fields.tsx:510
+#: src/pages/upstream-llm/fields.tsx:513
 #: src/pages/upstream-llm/view-dialog.tsx:256
 msgid "Anthropic Base"
 msgstr "Anthropic Base"
@@ -127,7 +136,9 @@ msgstr "Anthropic Base"
 msgid "Anthropic-compatible"
 msgstr "Anthropic-compatible"
 
-#: src/pages/upstream-llm/fields.tsx:463
+#: src/pages/upstream-llm/batch-create-field.tsx:68
+#: src/pages/upstream-llm/batch-create-field.tsx:69
+#: src/pages/upstream-llm/fields.tsx:555
 #: src/pages/upstream-llm/view-dialog.tsx:271
 msgid "API Key"
 msgstr "API Key"
@@ -186,10 +197,18 @@ msgid "Back to home"
 msgstr "Back to home"
 
 #: src/pages/request-logs/detail-dialog.tsx:282
-#: src/pages/upstream-llm/fields.tsx:361
+#: src/pages/upstream-llm/fields.tsx:441
 #: src/pages/upstream-llm/view-dialog.tsx:220
 msgid "Basic info"
 msgstr "Basic info"
+
+#: src/pages/upstream-llm/fields.tsx:445
+msgid "Batch add"
+msgstr "Batch add"
+
+#: src/pages/upstream-llm/batch-edit-dialog.tsx:66
+msgid "Batch edit upstream LLMs"
+msgstr "Batch edit upstream LLMs"
 
 #: src/pages/settings/settings-form.tsx:403
 msgid "Bearer token for the /metrics endpoint. Leave empty to disable the endpoint; it returns 404 while disabled."
@@ -228,8 +247,9 @@ msgstr "Cached Tokens"
 #: src/pages/router-policy/import-schema-button.tsx:245
 #: src/pages/router-policy/option-picker-dialog.tsx:164
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:121
-#: src/pages/upstream-llm/create-dialog.tsx:101
-#: src/pages/upstream-llm/edit-dialog.tsx:122
+#: src/pages/upstream-llm/batch-edit-dialog.tsx:129
+#: src/pages/upstream-llm/create-dialog.tsx:144
+#: src/pages/upstream-llm/edit-dialog.tsx:119
 #: src/pages/upstream-llm/model-endpoints-dialog.tsx:130
 #: src/pages/upstream-llm/test-dialog.tsx:159
 #: src/pages/upstream-mcp/create-dialog.tsx:87
@@ -291,7 +311,7 @@ msgid "Client IP"
 msgstr "Client IP"
 
 #: src/pages/router-policy/index.tsx:488
-#: src/pages/upstream-llm/index.tsx:575
+#: src/pages/upstream-llm/index.tsx:587
 #: src/pages/upstream-mcp/index.tsx:511
 msgid "Clone"
 msgstr "Clone"
@@ -307,7 +327,7 @@ msgstr "Close"
 msgid "Collapse"
 msgstr "Collapse"
 
-#: src/pages/upstream-llm/fields.tsx:514
+#: src/pages/upstream-llm/fields.tsx:607
 msgid "Consecutive failures allowed before the upstream enters cooldown."
 msgstr "Consecutive failures allowed before the upstream enters cooldown."
 
@@ -397,7 +417,7 @@ msgstr "Cost"
 
 #: src/components/model-schema/model-schema-dialog.tsx:433
 #: src/pages/router-policy/create-dialog.tsx:87
-#: src/pages/upstream-llm/create-dialog.tsx:105
+#: src/pages/upstream-llm/create-dialog.tsx:155
 #: src/pages/upstream-mcp/create-dialog.tsx:91
 #: src/pages/virtual-keys/create-dialog.tsx:126
 msgid "Create"
@@ -405,7 +425,7 @@ msgstr "Create"
 
 #: src/pages/router-policy/index.tsx:392
 #: src/pages/router-policy/view-dialog.tsx:115
-#: src/pages/upstream-llm/index.tsx:471
+#: src/pages/upstream-llm/index.tsx:483
 #: src/pages/upstream-llm/view-dialog.tsx:365
 #: src/pages/upstream-mcp/index.tsx:420
 #: src/pages/upstream-mcp/view-dialog.tsx:173
@@ -464,7 +484,7 @@ msgstr "Degraded priority"
 #: src/pages/router-policy/index.tsx:503
 #: src/pages/upstream-llm/batch-delete-dialog.tsx:39
 #: src/pages/upstream-llm/delete-dialog.tsx:39
-#: src/pages/upstream-llm/index.tsx:600
+#: src/pages/upstream-llm/index.tsx:612
 #: src/pages/upstream-mcp/batch-delete-dialog.tsx:39
 #: src/pages/upstream-mcp/delete-dialog.tsx:39
 #: src/pages/upstream-mcp/index.tsx:536
@@ -475,7 +495,7 @@ msgid "Delete"
 msgstr "Delete"
 
 #: src/pages/router-policy/index.tsx:329
-#: src/pages/upstream-llm/index.tsx:413
+#: src/pages/upstream-llm/index.tsx:425
 #: src/pages/upstream-mcp/index.tsx:365
 #: src/pages/virtual-keys/index.tsx:356
 msgid "Delete All ({selectedCount})"
@@ -541,7 +561,7 @@ msgid "Deleting {0} virtual keys takes effect immediately: they stop authenticat
 msgstr "Deleting {0} virtual keys takes effect immediately: they stop authenticating and callers using them will be interrupted."
 
 #: src/pages/router-policy/index.tsx:576
-#: src/pages/upstream-llm/index.tsx:683
+#: src/pages/upstream-llm/index.tsx:695
 #: src/pages/upstream-mcp/index.tsx:609
 #: src/pages/virtual-keys/index.tsx:629
 msgid "Disable"
@@ -551,7 +571,7 @@ msgstr "Disable"
 msgid "Disable router policy"
 msgstr "Disable router policy"
 
-#: src/pages/upstream-llm/index.tsx:679
+#: src/pages/upstream-llm/index.tsx:691
 msgid "Disable upstream LLM"
 msgstr "Disable upstream LLM"
 
@@ -584,13 +604,13 @@ msgstr "Disabling \"{0}\" takes effect immediately: the key stops authenticating
 
 #. placeholder {0}: disableTarget.name
 #: src/pages/router-policy/index.tsx:574
-#: src/pages/upstream-llm/index.tsx:681
+#: src/pages/upstream-llm/index.tsx:693
 #: src/pages/upstream-mcp/index.tsx:607
 msgid "Disabling \"{0}\" takes effect immediately."
 msgstr "Disabling \"{0}\" takes effect immediately."
 
 #: src/pages/router-policy/index.tsx:498
-#: src/pages/upstream-llm/index.tsx:585
+#: src/pages/upstream-llm/index.tsx:597
 #: src/pages/upstream-mcp/index.tsx:521
 #: src/pages/virtual-keys/index.tsx:519
 msgid "Edit"
@@ -599,6 +619,10 @@ msgstr "Edit"
 #: src/components/model-schema/model-badges.tsx:74
 msgid "Edit {model}"
 msgstr "Edit {model}"
+
+#: src/pages/upstream-llm/index.tsx:413
+msgid "Edit All ({selectedCount})"
+msgstr "Edit All ({selectedCount})"
 
 #: src/components/model-schema/model-schema-dialog.tsx:312
 msgid "Edit model"
@@ -633,8 +657,8 @@ msgstr "Edit virtual key"
 #: src/pages/router-policy/index.tsx:472
 #: src/pages/router-policy/view-dialog.tsx:110
 #: src/pages/router-policy/view-dialog.tsx:112
-#: src/pages/upstream-llm/index.tsx:467
-#: src/pages/upstream-llm/index.tsx:559
+#: src/pages/upstream-llm/index.tsx:479
+#: src/pages/upstream-llm/index.tsx:571
 #: src/pages/upstream-llm/view-dialog.tsx:360
 #: src/pages/upstream-llm/view-dialog.tsx:362
 #: src/pages/upstream-mcp/index.tsx:416
@@ -660,7 +684,7 @@ msgid "End"
 msgstr "End"
 
 #: src/pages/request-logs/index.tsx:598
-#: src/pages/upstream-llm/index.tsx:393
+#: src/pages/upstream-llm/index.tsx:396
 msgid "Endpoint"
 msgstr "Endpoint"
 
@@ -788,7 +812,7 @@ msgid "Failed to load tool details."
 msgstr "Failed to load tool details."
 
 #: src/pages/router-policy/import-schema-button.tsx:208
-#: src/pages/upstream-llm/index.tsx:489
+#: src/pages/upstream-llm/index.tsx:501
 msgid "Failed to load upstream LLMs."
 msgstr "Failed to load upstream LLMs."
 
@@ -826,7 +850,7 @@ msgstr "Filter or add"
 msgid "Format JSON"
 msgstr "Format JSON"
 
-#: src/pages/upstream-llm/fields.tsx:445
+#: src/pages/upstream-llm/fields.tsx:536
 msgid "Full URL queried by Auto-fetch; defaults to the selected base plus /models."
 msgstr "Full URL queried by Auto-fetch; defaults to the selected base plus /models."
 
@@ -863,7 +887,7 @@ msgstr "Header value"
 msgid "Headers"
 msgstr "Headers"
 
-#: src/pages/upstream-llm/fields.tsx:476
+#: src/pages/upstream-llm/fields.tsx:568
 msgid "Hide API key"
 msgstr "Hide API key"
 
@@ -913,8 +937,8 @@ msgstr "How many compiled CEL programs are kept in the cache."
 msgid "ID"
 msgstr "ID"
 
-#: src/pages/upstream-llm/fields.tsx:487
-#: src/pages/upstream-llm/fields.tsx:488
+#: src/pages/upstream-llm/fields.tsx:580
+#: src/pages/upstream-llm/fields.tsx:581
 #: src/pages/upstream-llm/view-dialog.tsx:290
 #: src/pages/upstream-mcp/fields.tsx:222
 #: src/pages/upstream-mcp/fields.tsx:223
@@ -1034,7 +1058,7 @@ msgstr "Load (avg/peak)"
 #: src/pages/request-logs/index.tsx:626
 #: src/pages/router-policy/import-schema-button.tsx:204
 #: src/pages/router-policy/index.tsx:406
-#: src/pages/upstream-llm/index.tsx:485
+#: src/pages/upstream-llm/index.tsx:497
 #: src/pages/upstream-mcp/index.tsx:434
 #: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:240
 #: src/pages/virtual-keys/add-policies-dialog.tsx:154
@@ -1067,14 +1091,14 @@ msgstr "Lower values have a higher priority."
 
 #: src/pages/dashboard/scheduler-dashboard.tsx:313
 #: src/pages/dashboard/scheduler-dashboard.tsx:448
-#: src/pages/upstream-llm/fields.tsx:535
-#: src/pages/upstream-llm/fields.tsx:536
+#: src/pages/upstream-llm/fields.tsx:628
+#: src/pages/upstream-llm/fields.tsx:629
 #: src/pages/upstream-llm/view-dialog.tsx:318
 msgid "Max concurrency"
 msgstr "Max concurrency"
 
-#: src/pages/upstream-llm/fields.tsx:526
-#: src/pages/upstream-llm/fields.tsx:527
+#: src/pages/upstream-llm/fields.tsx:619
+#: src/pages/upstream-llm/fields.tsx:620
 #: src/pages/upstream-llm/view-dialog.tsx:311
 msgid "Max cooldown"
 msgstr "Max cooldown"
@@ -1083,17 +1107,17 @@ msgstr "Max cooldown"
 msgid "Max Output Tokens"
 msgstr "Max Output Tokens"
 
-#: src/pages/upstream-llm/fields.tsx:511
-#: src/pages/upstream-llm/fields.tsx:512
+#: src/pages/upstream-llm/fields.tsx:604
+#: src/pages/upstream-llm/fields.tsx:605
 #: src/pages/upstream-llm/view-dialog.tsx:304
 msgid "Max retries"
 msgstr "Max retries"
 
-#: src/pages/upstream-llm/fields.tsx:538
+#: src/pages/upstream-llm/fields.tsx:631
 msgid "Maximum concurrent requests; 0 means unlimited."
 msgstr "Maximum concurrent requests; 0 means unlimited."
 
-#: src/pages/upstream-llm/fields.tsx:490
+#: src/pages/upstream-llm/fields.tsx:583
 #: src/pages/upstream-mcp/fields.tsx:225
 msgid "Maximum time to wait for new data before closing the request."
 msgstr "Maximum time to wait for new data before closing the request."
@@ -1159,7 +1183,7 @@ msgstr "minutes"
 #: src/pages/router-policy/index.tsx:382
 #: src/pages/router-policy/model-hint.tsx:12
 #: src/pages/router-policy/view-dialog.tsx:83
-#: src/pages/upstream-llm/index.tsx:458
+#: src/pages/upstream-llm/index.tsx:470
 #: src/pages/upstream-llm/test-dialog.tsx:85
 #: src/pages/upstream-llm/view-dialog.tsx:329
 #: src/pages/virtual-keys/policies-dialog.tsx:248
@@ -1191,8 +1215,8 @@ msgstr "Model not found"
 msgid "Model schema imported"
 msgstr "Model schema imported"
 
-#: src/pages/upstream-llm/fields.tsx:439
-#: src/pages/upstream-llm/fields.tsx:442
+#: src/pages/upstream-llm/fields.tsx:530
+#: src/pages/upstream-llm/fields.tsx:533
 msgid "Model URL"
 msgstr "Model URL"
 
@@ -1226,8 +1250,10 @@ msgstr "Move period up"
 #: src/pages/router-policy/fields.tsx:314
 #: src/pages/router-policy/index.tsx:368
 #: src/pages/router-policy/view-dialog.tsx:79
-#: src/pages/upstream-llm/fields.tsx:384
-#: src/pages/upstream-llm/index.tsx:452
+#: src/pages/upstream-llm/batch-create-field.tsx:59
+#: src/pages/upstream-llm/batch-create-field.tsx:60
+#: src/pages/upstream-llm/fields.tsx:472
+#: src/pages/upstream-llm/index.tsx:464
 #: src/pages/upstream-llm/view-dialog.tsx:239
 #: src/pages/upstream-mcp/fields.tsx:175
 #: src/pages/upstream-mcp/index.tsx:404
@@ -1240,6 +1266,10 @@ msgstr "Move period up"
 #: src/pages/virtual-keys/view-dialog.tsx:71
 msgid "Name"
 msgstr "Name"
+
+#: src/pages/upstream-llm/batch-create-field.tsx:103
+msgid "Names must be unique and non-empty."
+msgstr "Names must be unique and non-empty."
 
 #: src/pages/router-policy/conversion.ts:12
 msgid "Native first"
@@ -1262,7 +1292,7 @@ msgid "Never: only match upstreams that natively serve the requested endpoint."
 msgstr "Never: only match upstreams that natively serve the requested endpoint."
 
 #: src/pages/router-policy/index.tsx:345
-#: src/pages/upstream-llm/index.tsx:429
+#: src/pages/upstream-llm/index.tsx:441
 #: src/pages/upstream-mcp/index.tsx:381
 #: src/pages/virtual-keys/index.tsx:371
 msgid "New"
@@ -1277,7 +1307,7 @@ msgstr "New model"
 msgid "New router policy"
 msgstr "New router policy"
 
-#: src/pages/upstream-llm/create-dialog.tsx:92
+#: src/pages/upstream-llm/create-dialog.tsx:116
 msgid "New upstream LLM"
 msgstr "New upstream LLM"
 
@@ -1305,7 +1335,7 @@ msgstr "No concurrency limit"
 #: src/pages/request-logs/filters.tsx:428
 #: src/pages/request-logs/index.tsx:641
 #: src/pages/router-policy/index.tsx:421
-#: src/pages/upstream-llm/index.tsx:500
+#: src/pages/upstream-llm/index.tsx:512
 #: src/pages/upstream-mcp/index.tsx:449
 #: src/pages/virtual-keys/index.tsx:444
 msgid "No data"
@@ -1414,12 +1444,16 @@ msgstr "Not converted"
 msgid "Not set"
 msgstr "Not set"
 
+#: src/pages/upstream-llm/create-dialog.tsx:132
+msgid "One row per upstream creates them in a batch; every row shares the settings from Basic info, Pricing and Quota."
+msgstr "One row per upstream creates them in a batch; every row shares the settings from Basic info, Pricing and Quota."
+
 #: src/pages/router-policy/model-hint.tsx:13
 msgid "Only affects the value returned by the /models endpoint."
 msgstr "Only affects the value returned by the /models endpoint."
 
-#: src/pages/upstream-llm/fields.tsx:399
-#: src/pages/upstream-llm/fields.tsx:402
+#: src/pages/upstream-llm/fields.tsx:490
+#: src/pages/upstream-llm/fields.tsx:493
 #: src/pages/upstream-llm/view-dialog.tsx:243
 msgid "OpenAI Base"
 msgstr "OpenAI Base"
@@ -1553,7 +1587,7 @@ msgstr "Prices are in {currency} per 1M tokens. Unpriced models are billed at 0.
 msgid "Prices are per 1M tokens."
 msgstr "Prices are per 1M tokens."
 
-#: src/pages/upstream-llm/fields.tsx:364
+#: src/pages/upstream-llm/fields.tsx:449
 #: src/pages/upstream-llm/view-dialog.tsx:223
 msgid "Pricing"
 msgstr "Pricing"
@@ -1578,7 +1612,7 @@ msgid "Protocol converted"
 msgstr "Protocol converted"
 
 #: src/pages/request-logs/index.tsx:709
-#: src/pages/upstream-llm/index.tsx:455
+#: src/pages/upstream-llm/index.tsx:467
 msgid "Provider"
 msgstr "Provider"
 
@@ -1602,7 +1636,7 @@ msgstr "Queued"
 msgid "Queued (avg/peak)"
 msgstr "Queued (avg/peak)"
 
-#: src/pages/upstream-llm/fields.tsx:373
+#: src/pages/upstream-llm/fields.tsx:458
 #: src/pages/upstream-llm/view-dialog.tsx:226
 #: src/pages/virtual-keys/index.tsx:408
 #: src/pages/virtual-keys/view-dialog.tsx:86
@@ -1627,7 +1661,7 @@ msgstr "Reason"
 
 #: src/components/auto-refresh.tsx:39
 #: src/pages/router-policy/index.tsx:334
-#: src/pages/upstream-llm/index.tsx:418
+#: src/pages/upstream-llm/index.tsx:430
 #: src/pages/upstream-mcp/index.tsx:370
 #: src/pages/virtual-keys/index.tsx:361
 msgid "Refresh"
@@ -1707,6 +1741,10 @@ msgstr "Remove selected MCP tools"
 msgid "Remove selected router policies"
 msgstr "Remove selected router policies"
 
+#: src/pages/upstream-llm/batch-create-field.tsx:80
+msgid "Remove upstream"
+msgstr "Remove upstream"
+
 #: src/pages/settings/settings-form.tsx:450
 msgid "Replace metrics token?"
 msgstr "Replace metrics token?"
@@ -1754,7 +1792,7 @@ msgstr "Request log records are buffered and written to the database once this s
 msgid "Request Logs"
 msgstr "Request Logs"
 
-#: src/pages/upstream-llm/fields.tsx:541
+#: src/pages/upstream-llm/fields.tsx:634
 msgid "requests"
 msgstr "requests"
 
@@ -1771,7 +1809,7 @@ msgstr "Requests"
 
 #: src/components/quota-fields.tsx:57
 #: src/components/quota-fields.tsx:111
-#: src/pages/upstream-llm/index.tsx:700
+#: src/pages/upstream-llm/index.tsx:712
 #: src/pages/virtual-keys/index.tsx:646
 msgid "Reset"
 msgstr "Reset"
@@ -1786,7 +1824,7 @@ msgid "Reset filters"
 msgstr "Reset filters"
 
 #. placeholder {0}: resetTarget.name
-#: src/pages/upstream-llm/index.tsx:698
+#: src/pages/upstream-llm/index.tsx:710
 msgid "Reset the daily and monthly usage of \"{0}\" to zero and clear its quota cooldown? This cannot be undone."
 msgstr "Reset the daily and monthly usage of \"{0}\" to zero and clear its quota cooldown? This cannot be undone."
 
@@ -1795,8 +1833,8 @@ msgstr "Reset the daily and monthly usage of \"{0}\" to zero and clear its quota
 msgid "Reset the daily and monthly usage of \"{0}\" to zero? This cannot be undone."
 msgstr "Reset the daily and monthly usage of \"{0}\" to zero? This cannot be undone."
 
-#: src/pages/upstream-llm/index.tsx:595
-#: src/pages/upstream-llm/index.tsx:696
+#: src/pages/upstream-llm/index.tsx:607
+#: src/pages/upstream-llm/index.tsx:708
 #: src/pages/virtual-keys/index.tsx:534
 #: src/pages/virtual-keys/index.tsx:642
 msgid "Reset usage"
@@ -1818,7 +1856,7 @@ msgstr "Response body"
 #: src/pages/router-policy/import-schema-button.tsx:214
 #: src/pages/router-policy/index.tsx:416
 #: src/pages/settings/index.tsx:27
-#: src/pages/upstream-llm/index.tsx:495
+#: src/pages/upstream-llm/index.tsx:507
 #: src/pages/upstream-mcp/index.tsx:444
 #: src/pages/virtual-keys/add-mcp-tools-dialog.tsx:250
 #: src/pages/virtual-keys/add-policies-dialog.tsx:164
@@ -1880,7 +1918,8 @@ msgstr "Routing"
 #: src/pages/router-policy/edit-dialog.tsx:130
 #: src/pages/router-policy/option-picker-dialog.tsx:167
 #: src/pages/settings/settings-form.tsx:221
-#: src/pages/upstream-llm/edit-dialog.tsx:126
+#: src/pages/upstream-llm/batch-edit-dialog.tsx:133
+#: src/pages/upstream-llm/edit-dialog.tsx:123
 #: src/pages/upstream-llm/model-endpoints-dialog.tsx:133
 #: src/pages/upstream-mcp/edit-dialog.tsx:127
 #: src/pages/virtual-keys/edit-dialog.tsx:135
@@ -1901,7 +1940,7 @@ msgid "Schema must be a JSON object."
 msgstr "Schema must be a JSON object."
 
 #: src/pages/router-policy/index.tsx:310
-#: src/pages/upstream-llm/index.tsx:388
+#: src/pages/upstream-llm/index.tsx:391
 #: src/pages/upstream-mcp/index.tsx:346
 #: src/pages/virtual-keys/index.tsx:337
 #: src/pages/virtual-keys/mcp-tools-dialog.tsx:230
@@ -1915,7 +1954,7 @@ msgid "Search"
 msgstr "Search"
 
 #: src/pages/router-policy/index.tsx:311
-#: src/pages/upstream-llm/index.tsx:389
+#: src/pages/upstream-llm/index.tsx:392
 #: src/pages/virtual-keys/index.tsx:338
 #: src/pages/virtual-keys/mcp-tools-dialog.tsx:231
 #: src/pages/virtual-keys/policies-dialog.tsx:201
@@ -1962,9 +2001,9 @@ msgid "Search virtual keys"
 msgstr "Search virtual keys"
 
 #: src/pages/settings/settings-form.tsx:52
-#: src/pages/upstream-llm/fields.tsx:495
-#: src/pages/upstream-llm/fields.tsx:506
-#: src/pages/upstream-llm/fields.tsx:530
+#: src/pages/upstream-llm/fields.tsx:588
+#: src/pages/upstream-llm/fields.tsx:599
+#: src/pages/upstream-llm/fields.tsx:623
 #: src/pages/upstream-mcp/fields.tsx:230
 #: src/pages/upstream-mcp/fields.tsx:241
 msgid "seconds"
@@ -1974,7 +2013,7 @@ msgstr "seconds"
 #. placeholder {0}: llm.name
 #. placeholder {0}: mcp.name
 #: src/pages/router-policy/index.tsx:442
-#: src/pages/upstream-llm/index.tsx:519
+#: src/pages/upstream-llm/index.tsx:531
 #: src/pages/upstream-mcp/index.tsx:468
 #: src/pages/virtual-keys/index.tsx:463
 #: src/pages/virtual-keys/mcp-tools-dialog.tsx:342
@@ -1987,7 +2026,7 @@ msgstr "Select {0}"
 #: src/pages/router-policy/option-picker-dialog.tsx:106
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:86
 #: src/pages/upstream-llm/auto-fetch-dialog.tsx:97
-#: src/pages/upstream-llm/index.tsx:448
+#: src/pages/upstream-llm/index.tsx:460
 #: src/pages/upstream-mcp/index.tsx:400
 #: src/pages/virtual-keys/add-policies-dialog.tsx:174
 #: src/pages/virtual-keys/add-policies-dialog.tsx:181
@@ -2055,7 +2094,7 @@ msgstr "Session TTL"
 msgid "Setting"
 msgstr "Setting"
 
-#: src/pages/upstream-llm/fields.tsx:476
+#: src/pages/upstream-llm/fields.tsx:568
 msgid "Show API key"
 msgstr "Show API key"
 
@@ -2076,7 +2115,7 @@ msgid "Show value"
 msgstr "Show value"
 
 #: src/pages/router-policy/index.tsx:393
-#: src/pages/upstream-llm/index.tsx:472
+#: src/pages/upstream-llm/index.tsx:484
 #: src/pages/upstream-mcp/index.tsx:421
 #: src/pages/virtual-keys/index.tsx:416
 msgid "Sort by Created At"
@@ -2111,7 +2150,7 @@ msgstr "Start and end must differ."
 #: src/pages/request-logs/index.tsx:595
 #: src/pages/router-policy/index.tsx:385
 #: src/pages/router-policy/view-dialog.tsx:107
-#: src/pages/upstream-llm/index.tsx:461
+#: src/pages/upstream-llm/index.tsx:473
 #: src/pages/upstream-llm/view-dialog.tsx:351
 #: src/pages/upstream-mcp/index.tsx:413
 #: src/pages/upstream-mcp/view-dialog.tsx:165
@@ -2151,7 +2190,7 @@ msgstr "Success rate"
 msgid "Sync models"
 msgstr "Sync models"
 
-#: src/pages/upstream-llm/index.tsx:590
+#: src/pages/upstream-llm/index.tsx:602
 #: src/pages/upstream-llm/test-dialog.tsx:163
 #: src/pages/upstream-mcp/index.tsx:526
 msgid "Test"
@@ -2193,7 +2232,7 @@ msgstr "This tool has no input schema."
 msgid "This upstream has no models."
 msgstr "This upstream has no models."
 
-#: src/pages/upstream-llm/fields.tsx:449
+#: src/pages/upstream-llm/fields.tsx:540
 msgid "This value is not saved."
 msgstr "This value is not saved."
 
@@ -2230,7 +2269,7 @@ msgstr "Time periods"
 msgid "Time range"
 msgstr "Time range"
 
-#: src/pages/upstream-llm/fields.tsx:520
+#: src/pages/upstream-llm/fields.tsx:613
 msgid "times"
 msgstr "times"
 
@@ -2292,13 +2331,13 @@ msgstr "Total duration"
 msgid "Total in flight across all upstreams / in flight on slot-limited upstreams."
 msgstr "Total in flight across all upstreams / in flight on slot-limited upstreams."
 
-#: src/pages/upstream-llm/fields.tsx:503
+#: src/pages/upstream-llm/fields.tsx:596
 #: src/pages/upstream-mcp/fields.tsx:238
 msgid "Total time limit for one request to the upstream."
 msgstr "Total time limit for one request to the upstream."
 
-#: src/pages/upstream-llm/fields.tsx:500
-#: src/pages/upstream-llm/fields.tsx:501
+#: src/pages/upstream-llm/fields.tsx:593
+#: src/pages/upstream-llm/fields.tsx:594
 #: src/pages/upstream-llm/view-dialog.tsx:297
 #: src/pages/upstream-mcp/fields.tsx:235
 #: src/pages/upstream-mcp/fields.tsx:236
@@ -2372,7 +2411,7 @@ msgstr "Unrouted"
 msgid "Updated At"
 msgstr "Updated At"
 
-#: src/pages/upstream-llm/fields.tsx:528
+#: src/pages/upstream-llm/fields.tsx:621
 msgid "Upper bound of the exponential cooldown."
 msgstr "Upper bound of the exponential cooldown."
 
@@ -2397,11 +2436,11 @@ msgstr "Upstream LLM"
 msgid "Upstream LLM details"
 msgstr "Upstream LLM details"
 
-#: src/pages/upstream-llm/index.tsx:256
+#: src/pages/upstream-llm/index.tsx:259
 msgid "Upstream LLM disabled"
 msgstr "Upstream LLM disabled"
 
-#: src/pages/upstream-llm/index.tsx:255
+#: src/pages/upstream-llm/index.tsx:258
 msgid "Upstream LLM enabled"
 msgstr "Upstream LLM enabled"
 
@@ -2453,6 +2492,7 @@ msgstr "upstream: a single target matches exactly; multiple targets are tried in
 #: src/pages/dashboard/index.tsx:832
 #: src/pages/dashboard/scheduler-dashboard.tsx:183
 #: src/pages/dashboard/scheduler-dashboard.tsx:460
+#: src/pages/upstream-llm/batch-create-field.tsx:51
 msgid "Upstreams"
 msgstr "Upstreams"
 
@@ -2464,11 +2504,11 @@ msgid "URL"
 msgstr "URL"
 
 #: src/pages/request-logs/detail-dialog.tsx:402
-#: src/pages/upstream-llm/index.tsx:464
+#: src/pages/upstream-llm/index.tsx:476
 msgid "Usage"
 msgstr "Usage"
 
-#: src/pages/upstream-llm/index.tsx:268
+#: src/pages/upstream-llm/index.tsx:271
 #: src/pages/virtual-keys/index.tsx:239
 msgid "Usage reset"
 msgstr "Usage reset"
@@ -2478,11 +2518,11 @@ msgstr "Usage reset"
 msgid "Use default endpoints"
 msgstr "Use default endpoints"
 
-#: src/pages/upstream-llm/fields.tsx:423
+#: src/pages/upstream-llm/fields.tsx:514
 msgid "Used for Anthropic APIs."
 msgstr "Used for Anthropic APIs."
 
-#: src/pages/upstream-llm/fields.tsx:403
+#: src/pages/upstream-llm/fields.tsx:494
 msgid "Used for chat/completions and responses."
 msgstr "Used for chat/completions and responses."
 
@@ -2495,6 +2535,11 @@ msgstr "User Agent"
 msgid "Username"
 msgstr "Username"
 
+#. placeholder {0}: data.name
+#: src/pages/upstream-llm/batch-edit-dialog.tsx:70
+msgid "Using {0} as the template; names and API keys are unchanged."
+msgstr "Using {0} as the template; names and API keys are unchanged."
+
 #: src/pages/router-policy/fields.tsx:267
 msgid "Validate"
 msgstr "Validate"
@@ -2504,7 +2549,7 @@ msgid "Value"
 msgstr "Value"
 
 #: src/pages/router-policy/index.tsx:483
-#: src/pages/upstream-llm/index.tsx:570
+#: src/pages/upstream-llm/index.tsx:582
 #: src/pages/upstream-mcp/index.tsx:506
 #: src/pages/virtual-keys/index.tsx:514
 msgid "View"

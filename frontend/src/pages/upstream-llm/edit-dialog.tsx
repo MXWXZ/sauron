@@ -22,8 +22,8 @@ import {
 import {
   UPSTREAM_LLM_DIALOG_CLASS,
   UpstreamLlmFields,
-  cloneDraft,
   draftToUpdateInput,
+  editDraft,
   type UpstreamLlmDraft,
 } from "./fields.tsx"
 
@@ -86,10 +86,7 @@ function EditUpstreamLlmForm({
   onClose: () => void
   onSuccess: (updated: UpstreamLlmData) => void
 }) {
-  const [draft, setDraft] = useState<UpstreamLlmDraft>({
-    ...cloneDraft(llm),
-    name: llm.name,
-  })
+  const [draft, setDraft] = useState<UpstreamLlmDraft>(() => editDraft(llm))
 
   const mutation = useMutation({
     mutationFn: (values: UpstreamLlmUpdateInput) =>

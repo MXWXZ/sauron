@@ -13,6 +13,7 @@ response:
     invalid_base: "上游 LLM Base URL 无效"
     model_not_declared: "该上游 LLM 未声明此模型"
     schema_failed: "获取上游 LLM 模型失败"
+    batch_invalid: "上游 LLM 批量操作无效"
   upstream_mcp:
     name_exists: "上游 MCP 名称已存在"
     invalid_url: "上游 MCP URL 无效"

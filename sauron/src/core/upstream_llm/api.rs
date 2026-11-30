@@ -26,7 +26,9 @@ use crate::{
         upstream_health::{self, UpstreamHealth},
         upstream_limit,
         upstream_llm::{
-            UpstreamLlmBatchDeleteReqData, UpstreamLlmCreateReqData, UpstreamLlmListQuery,
+            UpstreamLlmBatchCreateReqData, UpstreamLlmBatchCreateRespData,
+            UpstreamLlmBatchDeleteReqData, UpstreamLlmBatchResult, UpstreamLlmBatchUpdateReqData,
+            UpstreamLlmBatchUpdateRespData, UpstreamLlmCreateReqData, UpstreamLlmListQuery,
             UpstreamLlmListRespData, UpstreamLlmRespData, UpstreamLlmSchemaReqData,
             UpstreamLlmSchemaRespData, UpstreamLlmTestReqData, UpstreamLlmUpdateReqData,
             schema::fetch_models,
@@ -49,6 +51,9 @@ fn error_response(err: UpstreamLlmServiceError) -> RspResult<JsonResponse> {
         }
         UpstreamLlmServiceError::InvalidBase(reason) => {
             Ok(JsonResponse::new(SauronResponse::UpstreamLlmInvalidBase).json(reason))
+        }
+        UpstreamLlmServiceError::InvalidBatch(reason) => {
+            Ok(JsonResponse::new(SauronResponse::UpstreamLlmBatchInvalid).json(reason))
         }
         UpstreamLlmServiceError::ModelNotDeclared(model) => {
             Ok(JsonResponse::new(SauronResponse::UpstreamLlmModelNotDeclared).json(model))
@@ -183,6 +188,73 @@ pub async fn create_upstream_llm(
     );
 }
 
+pub async fn batch_create_upstream_llms(
+    data: Json<UpstreamLlmBatchCreateReqData>,
+    sauron: Data<Sauron>,
+    global: Data<GlobalState>,
+) -> RspResult<JsonResponse> {
+    let data = data.into_inner();
+    let created = match UpstreamLlmService::new(&sauron.db.conn)
+        .create_many(data.template, data.items)
+        .await
+    {
+        Ok(created) => created,
+        Err(err) => return error_response(err),
+    };
+    let names: Vec<String> = created
+        .iter()
+        .map(|upstream| upstream.name.clone())
+        .collect();
+    route_cache::invalidate_llm_names(&global.memorydb, &names).await?;
+    info!(count = created.len(), names = ?names, "batch create upstream LLMs");
+    let created = created
+        .into_iter()
+        .map(UpstreamLlmBatchResult::from)
+        .collect();
+    finish_created!(
+        "/api/upstream-llms",
+        UpstreamLlmBatchCreateRespData { created }
+    );
+}
+
+pub async fn batch_update_upstream_llms(
+    data: Json<UpstreamLlmBatchUpdateReqData>,
+    sauron: Data<Sauron>,
+    global: Data<GlobalState>,
+) -> RspResult<JsonResponse> {
+    let data = data.into_inner();
+    let quota_changed = data.patch.config.quota.is_some();
+    let updated = match UpstreamLlmService::new(&sauron.db.conn)
+        .update_many(&data.ids, data.patch)
+        .await
+    {
+        Ok(updated) => updated,
+        Err(err) => return error_response(err),
+    };
+    let (ids, names): (Vec<HyUuid>, Vec<String>) = updated
+        .iter()
+        .map(|upstream| (upstream.id, upstream.name.clone()))
+        .unzip();
+    let (invalidate, _, _) = actix_cloud::tokio::join!(
+        route_cache::invalidate_llms(&global.memorydb, &ids, &names),
+        reset_health_many(&global.memorydb, &ids),
+        clear_limit_many(&global.memorydb, &ids),
+    );
+    invalidate?;
+    if quota_changed {
+        join_all(
+            updated
+                .iter()
+                .map(|upstream| backfill_usage(&sauron.db.conn, upstream)),
+        )
+        .await;
+    }
+    info!(count = updated.len(), names = ?names, "batch update upstream LLMs");
+    finish_data!(UpstreamLlmBatchUpdateRespData {
+        updated: updated.len()
+    });
+}
+
 pub async fn update_upstream_llm(
     path: Path<HyUuid>,
     data: Json<UpstreamLlmUpdateReqData>,
@@ -191,7 +263,7 @@ pub async fn update_upstream_llm(
 ) -> RspResult<JsonResponse> {
     let data = data.into_inner();
     let reset_state = !data.is_noop();
-    let quota_changed = data.quota.is_some();
+    let quota_changed = data.config.quota.is_some();
     let service = UpstreamLlmService::new(&sauron.db.conn);
     let old_name = if data.name.is_some() {
         match service.get(*path).await {
