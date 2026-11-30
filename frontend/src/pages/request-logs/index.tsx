@@ -32,6 +32,7 @@ import { SortableHead, nextSort } from "@/components/sortable-head.tsx"
 import { StatusRow } from "@/components/status-row.tsx"
 import { TimeRangeFilter } from "@/components/time-range-picker.tsx"
 import { TruncatedTooltip } from "@/components/truncated-tooltip.tsx"
+import { TokenValue } from "@/components/token-value.tsx"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -45,9 +46,7 @@ import {
 } from "@/components/ui/table"
 import {
   formatDateTimeSeconds,
-  formatInteger,
   formatLatency,
-  formatTokenCount,
   formatTpsOrDash,
 } from "@/lib/format.ts"
 import { useDebouncedValue } from "@/lib/use-debounced-value.ts"
@@ -199,7 +198,7 @@ function TokenUsage({
     <span className="flex w-full flex-col items-center gap-1">
       <span className="flex w-full items-center justify-center gap-2">
         <span className="shrink-0">
-          {total === null ? "—" : formatTokenCount(locale, total)}
+          <TokenValue locale={locale} value={total} />
         </span>
         <span
           aria-hidden
@@ -220,7 +219,9 @@ function TokenUsage({
         {segments.map(({ key, value, text }, index) => (
           <Fragment key={key}>
             {index > 0 && <span className="text-muted-foreground"> / </span>}
-            <span className={text}>{formatInteger(locale, value)}</span>
+            <span className={text}>
+              <TokenValue locale={locale} value={value} />
+            </span>
           </Fragment>
         ))}
       </span>

@@ -1,12 +1,13 @@
 import { Trans, useLingui } from "@lingui/react/macro"
 import { useQuery } from "@tanstack/react-query"
-import { memo, Suspense, useMemo, useState } from "react"
+import { memo, Suspense, useMemo, useState, type ReactNode } from "react"
 
 import { CopyButton } from "@/components/copy-button.tsx"
 import { DetailField } from "@/components/detail-field.tsx"
 import { DetailSection } from "@/components/detail-section.tsx"
 import { MoneyValue } from "@/components/money-value.tsx"
 import { NameLink } from "@/components/name-link.tsx"
+import { TokenValue } from "@/components/token-value.tsx"
 import { UserAgent } from "@/components/user-agent.tsx"
 import { LazyJsonEditor } from "@/components/model-schema/lazy-json-editor.tsx"
 import { Badge } from "@/components/ui/badge"
@@ -26,7 +27,6 @@ import {
 } from "@/components/ui/tooltip"
 import {
   formatDateTimeSeconds,
-  formatInteger,
   formatLatency,
   formatTpsOrDash,
 } from "@/lib/format.ts"
@@ -120,11 +120,11 @@ type BarItem = {
 function StackedBar({
   items,
   total,
-  formatValue,
+  renderValue,
 }: {
   items: BarItem[]
   total: number | null
-  formatValue: (value: number) => string
+  renderValue: (value: number) => ReactNode
 }) {
   const { t } = useLingui()
   const sum = items.reduce((acc, item) => acc + (item.value ?? 0), 0)
@@ -149,12 +149,12 @@ function StackedBar({
           <span key={item.key} className="flex items-center gap-1.5">
             <span className={cn("size-2 rounded-full", item.bar)} />
             <span className="text-muted-foreground">{item.label}</span>
-            <span>{item.value === null ? "—" : formatValue(item.value)}</span>
+            <span>{item.value === null ? "—" : renderValue(item.value)}</span>
           </span>
         ))}
         <span className="flex items-center gap-1.5 font-medium">
           <span className="text-muted-foreground">{t`Total`}</span>
-          <span>{total === null ? "—" : formatValue(total)}</span>
+          <span>{total === null ? "—" : renderValue(total)}</span>
         </span>
       </div>
     </div>
@@ -181,12 +181,13 @@ function TimingBar({ log }: { log: RequestLogDetail }) {
     <StackedBar
       items={items}
       total={log.total_ms ?? sum}
-      formatValue={(ms) => formatLatency(i18n.locale, ms)}
+      renderValue={(ms) => formatLatency(i18n.locale, ms)}
     />
   )
 }
 
-/** Token usage shown as the same stacked bar plus the exact counts. */
+/** Token usage shown as the same stacked bar plus compact counts; hovering a
+ * count reveals its exact value. */
 function UsageBar({ log }: { log: RequestLogDetail }) {
   const { i18n, t } = useLingui()
   const items = [
@@ -213,7 +214,7 @@ function UsageBar({ log }: { log: RequestLogDetail }) {
     <StackedBar
       items={items}
       total={log.total_tokens}
-      formatValue={(value) => formatInteger(i18n.locale, value)}
+      renderValue={(value) => <TokenValue locale={i18n.locale} value={value} />}
     />
   )
 }

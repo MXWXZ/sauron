@@ -15,6 +15,7 @@ import {
   AutoRefreshControls,
 } from "@/components/auto-refresh.tsx"
 import { TruncatedTooltip } from "@/components/truncated-tooltip.tsx"
+import { TokenValue } from "@/components/token-value.tsx"
 import { Card, CardContent } from "@/components/ui/card"
 import {
   Dialog,
@@ -250,23 +251,6 @@ function TimingCard({ stats }: { stats?: StatisticsLatency }) {
   )
 }
 
-/** Compact token count; hovering reveals the exact value. */
-function TokenValue({ locale, value }: { locale: string; value: number }) {
-  const compact = formatTokenCount(locale, value)
-  const exact = formatInteger(locale, value)
-  if (compact === exact) {
-    return <>{compact}</>
-  }
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="cursor-help" />}>
-        {compact}
-      </TooltipTrigger>
-      <TooltipContent>{exact}</TooltipContent>
-    </Tooltip>
-  )
-}
-
 /** Total tokens, their split, and throughput in one card. */
 function TokenCard({ item }: { item?: StatisticsMetrics }) {
   const { i18n, t } = useLingui()
@@ -301,7 +285,7 @@ function TokenCard({ item }: { item?: StatisticsMetrics }) {
   )
 }
 
-/** Compact token count; the tooltip shows the exact total and split. */
+/** Compact total; the tooltip shows the exact total and split. */
 function TokenBreakdown({
   locale,
   item,
@@ -311,11 +295,10 @@ function TokenBreakdown({
 }) {
   const { t } = useLingui()
   return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="cursor-help" />}>
-        {formatTokenCount(locale, item.total_tokens)}
-      </TooltipTrigger>
-      <TooltipContent>
+    <TokenValue
+      locale={locale}
+      value={item.total_tokens}
+      detail={
         <span className="flex flex-col gap-0.5 tabular-nums">
           <span>
             {t`Total`}: {formatInteger(locale, item.total_tokens)}
@@ -330,8 +313,8 @@ function TokenBreakdown({
             {t`Output`}: {formatInteger(locale, item.output_tokens)}
           </span>
         </span>
-      </TooltipContent>
-    </Tooltip>
+      }
+    />
   )
 }
 

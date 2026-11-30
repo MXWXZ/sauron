@@ -11,8 +11,12 @@ use crate::core::{
     entity::{router_policies, upstream_llms::Endpoint},
 };
 
-/// Header names carrying a session id, in precedence order.
+/// Header names carrying a session id, in precedence order. `x-sauron-session`
+/// lets clients override the detected key explicitly; Claude Code sends both
+/// its agent and session ids, and the agent id is the finer-grained key.
 const SESSION_HEADERS: &[&str] = &[
+    "x-sauron-session",
+    "x-claude-code-agent-id",
     "x-claude-code-session-id",
     "x-opencode-session",
     "session-id",
@@ -164,6 +168,32 @@ mod tests {
             ("x-opencode-session", "first"),
         ]);
         assert_eq!(extract_session_id(&headers).as_deref(), Some("first"));
+    }
+
+    #[test]
+    fn sauron_session_takes_precedence() {
+        let headers = headers(&[
+            ("x-claude-code-agent-id", "agent"),
+            ("x-claude-code-session-id", "session"),
+            ("x-sauron-session", "custom"),
+        ]);
+        assert_eq!(extract_session_id(&headers).as_deref(), Some("custom"));
+    }
+
+    #[test]
+    fn claude_code_agent_id_precedes_session_id() {
+        let both = headers(&[
+            ("x-claude-code-session-id", "session"),
+            ("x-opencode-session", "opencode"),
+            ("x-claude-code-agent-id", "agent"),
+        ]);
+        assert_eq!(extract_session_id(&both).as_deref(), Some("agent"));
+
+        let session_only = headers(&[("x-claude-code-session-id", "session")]);
+        assert_eq!(
+            extract_session_id(&session_only).as_deref(),
+            Some("session")
+        );
     }
 
     #[test]
