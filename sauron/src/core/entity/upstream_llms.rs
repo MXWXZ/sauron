@@ -32,6 +32,10 @@ pub enum Endpoint {
     /// Anthropic `POST /messages`.
     #[serde(rename = "anthropic.messages")]
     AnthropicMessages,
+    /// Anthropic `POST /messages/count_tokens`; native passthrough only,
+    /// because the other protocols have no equivalent endpoint.
+    #[serde(rename = "anthropic.count_tokens")]
+    AnthropicCountTokens,
 }
 
 impl Endpoint {
@@ -39,7 +43,16 @@ impl Endpoint {
     pub const fn provider(self) -> Provider {
         match self {
             Self::OpenAiChatCompletions | Self::OpenAiResponses => Provider::OpenAI,
-            Self::AnthropicMessages => Provider::Anthropic,
+            Self::AnthropicMessages | Self::AnthropicCountTokens => Provider::Anthropic,
+        }
+    }
+
+    /// Whether the endpoint generates model output, and thus accepts `stream`
+    /// and reports generation usage.
+    pub const fn is_generation(self) -> bool {
+        match self {
+            Self::OpenAiChatCompletions | Self::OpenAiResponses | Self::AnthropicMessages => true,
+            Self::AnthropicCountTokens => false,
         }
     }
 
@@ -49,6 +62,7 @@ impl Endpoint {
             Self::OpenAiChatCompletions => "chat/completions",
             Self::OpenAiResponses => "responses",
             Self::AnthropicMessages => "messages",
+            Self::AnthropicCountTokens => "messages/count_tokens",
         }
     }
 
@@ -58,6 +72,7 @@ impl Endpoint {
             Self::OpenAiChatCompletions => "openai.chat_completions",
             Self::OpenAiResponses => "openai.responses",
             Self::AnthropicMessages => "anthropic.messages",
+            Self::AnthropicCountTokens => "anthropic.count_tokens",
         }
     }
 }
@@ -100,8 +115,9 @@ pub struct Model {
     /// Base URL of the OpenAI-compatible endpoints (`chat/completions` and
     /// `responses`); empty when the upstream declares no OpenAI endpoint.
     pub openai_base: String,
-    /// Base URL of the Anthropic-compatible `messages` endpoint; empty when
-    /// the upstream declares no Anthropic endpoint.
+    /// Base URL of the Anthropic-compatible endpoint (`messages`,
+    /// `messages/count_tokens`); empty when the upstream declares no Anthropic
+    /// endpoint.
     pub anthropic_base: String,
     pub api_key: String,
     /// Maximum idle time between two response chunks, in seconds.
@@ -161,6 +177,7 @@ mod tests {
             Endpoint::OpenAiChatCompletions,
             Endpoint::OpenAiResponses,
             Endpoint::AnthropicMessages,
+            Endpoint::AnthropicCountTokens,
         ] {
             let value = serde_json::to_value(endpoint).unwrap();
             assert_eq!(value, serde_json::json!(endpoint.as_str()));
@@ -182,6 +199,11 @@ mod tests {
         assert_eq!(
             serde_json::from_value::<Endpoints>(serde_json::json!(["openai.responses"])).unwrap(),
             Endpoints(vec![Endpoint::OpenAiResponses])
+        );
+        assert_eq!(
+            serde_json::from_value::<Endpoints>(serde_json::json!(["anthropic.count_tokens"]))
+                .unwrap(),
+            Endpoints(vec![Endpoint::AnthropicCountTokens])
         );
     }
 
@@ -244,5 +266,18 @@ mod tests {
             model.base_url(Endpoint::AnthropicMessages),
             "https://anthropic.example"
         );
+        assert_eq!(
+            model.base_url(Endpoint::AnthropicCountTokens),
+            "https://anthropic.example"
+        );
+    }
+
+    #[test]
+    fn count_tokens_is_anthropic_and_not_generation() {
+        let endpoint = Endpoint::AnthropicCountTokens;
+        assert_eq!(endpoint.provider(), Provider::Anthropic);
+        assert_eq!(endpoint.path(), "messages/count_tokens");
+        assert!(!endpoint.is_generation());
+        assert!(Endpoint::AnthropicMessages.is_generation());
     }
 }

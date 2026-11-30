@@ -25,7 +25,7 @@ use actix_cloud::{
 };
 use actix_cloud_extra::HyUuid;
 use futures_util::{Stream, StreamExt as _, stream};
-use nazgul::{ConversionOptions, Direction, Loss, StreamConverter};
+use nazgul::{ConversionOptions, Direction, Format, Loss, StreamConverter};
 use sea_orm::{DatabaseConnection, prelude::Decimal};
 use serde_json::Value;
 
@@ -247,6 +247,9 @@ impl MessageUsage {
             }
             Endpoint::OpenAiChatCompletions => usage.apply_openai_chunk(value),
             Endpoint::OpenAiResponses => usage.apply_openai_responses_response(value),
+            // The count_tokens response carries only `input_tokens`, which is
+            // not generation usage and is not recorded.
+            Endpoint::AnthropicCountTokens => {}
         }
         usage
     }
@@ -359,6 +362,8 @@ fn process_usage(endpoint: Endpoint, usage: &mut MessageUsage, event: &[u8]) {
         Endpoint::AnthropicMessages => process_anthropic_usage(usage, event),
         Endpoint::OpenAiChatCompletions => process_openai_usage(usage, event),
         Endpoint::OpenAiResponses => process_openai_responses_usage(usage, event),
+        // count_tokens never streams.
+        Endpoint::AnthropicCountTokens => {}
     }
 }
 
@@ -609,14 +614,13 @@ async fn forward_http(
 
     if stream && (sse || conversion.is_native()) {
         let converter = if sse && !conversion.is_native() {
+            let upstream_format =
+                Format::try_from(conversion.upstream).map_err(ForwardError::output_conversion)?;
+            let request_format =
+                Format::try_from(conversion.request).map_err(ForwardError::output_conversion)?;
             Some(
-                StreamConverter::new(
-                    Direction::Output,
-                    conversion.upstream.into(),
-                    conversion.request.into(),
-                    options,
-                )
-                .map_err(ForwardError::output_conversion)?,
+                StreamConverter::new(Direction::Output, upstream_format, request_format, options)
+                    .map_err(ForwardError::output_conversion)?,
             )
         } else {
             None
@@ -671,9 +675,14 @@ async fn forward_http(
         body.extend_from_slice(&rest);
         Bytes::from(body)
     };
-    let usage = serde_json::from_slice::<Value>(&body)
-        .map(|value| MessageUsage::from_message(upstream_endpoint, &value))
-        .unwrap_or_default();
+    let usage = if upstream_endpoint.is_generation() {
+        serde_json::from_slice::<Value>(&body)
+            .map(|value| MessageUsage::from_message(upstream_endpoint, &value))
+            .unwrap_or_default()
+    } else {
+        // Non-generation endpoints (token counting) report no usage.
+        MessageUsage::default()
+    };
     let (body, response_losses, is_stream) =
         convert_output(body, conversion, &options).map_err(ForwardError::output_conversion)?;
     if !conversion.is_native() {
@@ -702,14 +711,10 @@ fn convert_input(
     options: &ConversionOptions,
 ) -> Result<(String, Vec<Loss>), String> {
     let body = serde_json::to_string(&payload).map_err(|err| err.to_string())?;
-    let output = nazgul::convert_with_options(
-        Direction::Input,
-        conversion.request.into(),
-        conversion.upstream.into(),
-        &body,
-        options,
-    )
-    .map_err(|err| err.to_string())?;
+    let request = Format::try_from(conversion.request).map_err(str::to_owned)?;
+    let upstream = Format::try_from(conversion.upstream).map_err(str::to_owned)?;
+    let output = nazgul::convert_with_options(Direction::Input, request, upstream, &body, options)
+        .map_err(|err| err.to_string())?;
     Ok((output.body, output.losses))
 }
 
@@ -719,14 +724,10 @@ fn convert_body(
     conversion: Conversion,
     options: &ConversionOptions,
 ) -> Result<(Bytes, Vec<Loss>, bool), String> {
-    let output = nazgul::convert_with_options(
-        Direction::Output,
-        conversion.upstream.into(),
-        conversion.request.into(),
-        body,
-        options,
-    )
-    .map_err(|err| err.to_string())?;
+    let upstream = Format::try_from(conversion.upstream).map_err(str::to_owned)?;
+    let request = Format::try_from(conversion.request).map_err(str::to_owned)?;
+    let output = nazgul::convert_with_options(Direction::Output, upstream, request, body, options)
+        .map_err(|err| err.to_string())?;
     Ok((Bytes::from(output.body), output.losses, output.is_stream))
 }
 
@@ -1347,6 +1348,11 @@ mod tests {
                 "https://api.anthropic.com/v1",
                 "https://api.anthropic.com/v1/messages",
             ),
+            (
+                Endpoint::AnthropicCountTokens,
+                "https://api.anthropic.com/v1",
+                "https://api.anthropic.com/v1/messages/count_tokens",
+            ),
         ];
         for (endpoint, base_url, expected) in cases {
             assert_eq!(endpoint_url(base_url, endpoint), expected, "{base_url}");
@@ -1473,6 +1479,16 @@ mod tests {
         assert_eq!(usage.input_tokens, Some(12));
         assert_eq!(usage.output_tokens, Some(34));
         assert_eq!(usage.cached_tokens, Some(5));
+    }
+
+    #[test]
+    fn ignores_count_tokens_input_tokens_as_usage() {
+        let value = serde_json::json!({"input_tokens": 42});
+        let usage = MessageUsage::from_message(Endpoint::AnthropicCountTokens, &value);
+        assert_eq!(usage.input_tokens, None);
+        assert_eq!(usage.output_tokens, None);
+        assert_eq!(usage.cached_tokens, None);
+        assert_eq!(usage.stop_reason, None);
     }
 
     #[test]

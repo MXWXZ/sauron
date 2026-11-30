@@ -131,6 +131,12 @@ gateway_handler!(
 );
 
 gateway_handler!(
+    /// Handler of `POST /anthropic/messages/count_tokens`.
+    anthropic_count_tokens,
+    Endpoint::AnthropicCountTokens
+);
+
+gateway_handler!(
     /// Handler of `POST /openai/chat/completions`.
     openai_chat_completions,
     Endpoint::OpenAiChatCompletions
@@ -227,10 +233,11 @@ async fn gateway_messages(
             .await);
         }
     };
-    let stream = payload
-        .get("stream")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
+    let stream = endpoint.is_generation()
+        && payload
+            .get("stream")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
     let vkid = request.token.vkid.unwrap();
     let mut priority = request.token.priority;
     if request.token.quota.daily.is_some() || request.token.quota.monthly.is_some() {

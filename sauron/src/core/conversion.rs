@@ -37,13 +37,19 @@ impl Conversion {
     }
 }
 
-impl From<Endpoint> for Format {
-    fn from(endpoint: Endpoint) -> Self {
-        match endpoint {
+impl TryFrom<Endpoint> for Format {
+    type Error = &'static str;
+
+    fn try_from(endpoint: Endpoint) -> Result<Self, Self::Error> {
+        Ok(match endpoint {
             Endpoint::OpenAiChatCompletions => Self::OpenAiChatCompletions,
             Endpoint::OpenAiResponses => Self::OpenAiResponses,
             Endpoint::AnthropicMessages => Self::AnthropicMessages,
-        }
+            // Token counting is native-only and has no conversion format.
+            Endpoint::AnthropicCountTokens => {
+                return Err("token counting has no conversion format");
+            }
+        })
     }
 }
 
@@ -87,6 +93,9 @@ fn conversion_target(endpoints: &Endpoints, request: Endpoint) -> Option<Endpoin
         Endpoint::OpenAiChatCompletions => {
             &[Endpoint::OpenAiResponses, Endpoint::AnthropicMessages]
         }
+        // Token counting exists only in the Anthropic protocol; the other
+        // providers have no equivalent endpoint to convert to.
+        Endpoint::AnthropicCountTokens => &[],
     };
     candidates
         .iter()
@@ -207,6 +216,37 @@ mod tests {
         for (request, endpoints, expected) in cases {
             assert_eq!(planned(endpoints, request), Some(expected), "{request:?}");
         }
+    }
+
+    #[test]
+    fn count_tokens_is_native_only() {
+        use Endpoint::*;
+        // No endpoint can serve count_tokens through a conversion.
+        assert!(
+            plan(
+                &declared(&[AnthropicMessages, OpenAiResponses, OpenAiChatCompletions]),
+                AnthropicCountTokens
+            )
+            .is_none()
+        );
+        assert!(!supported(
+            &declared(&[AnthropicMessages]),
+            AnthropicCountTokens,
+            AnthropicMessages,
+            ConversionMode::Always,
+        ));
+
+        // A declared count_tokens endpoint is served natively.
+        let endpoints = declared(&[AnthropicMessages, AnthropicCountTokens]);
+        let conversion = plan(&endpoints, AnthropicCountTokens).unwrap();
+        assert!(conversion.is_native());
+        assert_eq!(conversion.upstream, AnthropicCountTokens);
+        assert!(supported(
+            &endpoints,
+            AnthropicCountTokens,
+            AnthropicCountTokens,
+            ConversionMode::Never,
+        ));
     }
 
     #[test]

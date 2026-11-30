@@ -308,18 +308,46 @@ async fn test_endpoint(
     model: &str,
     prompt: &str,
 ) -> Option<String> {
-    let outcome = match endpoint {
-        Endpoint::OpenAiChatCompletions => test_openai(upstream, model, prompt).await,
-        Endpoint::OpenAiResponses => test_openai_responses(upstream, model, prompt).await,
-        Endpoint::AnthropicMessages => test_anthropic(upstream, model, prompt).await,
-    };
-    match outcome {
-        Ok(output) => {
-            let output = output.trim();
-            (output != TEST_EXPECTED).then(|| format!("Expect {TEST_EXPECTED}, got {output}"))
+    match endpoint {
+        Endpoint::OpenAiChatCompletions => {
+            expect_test_text(test_openai(upstream, model, prompt).await).err()
         }
-        Err(err) => Some(err),
+        Endpoint::OpenAiResponses => {
+            expect_test_text(test_openai_responses(upstream, model, prompt).await).err()
+        }
+        Endpoint::AnthropicMessages => {
+            expect_test_text(test_anthropic(upstream, model, prompt).await).err()
+        }
+        Endpoint::AnthropicCountTokens => test_anthropic_count_tokens(upstream, model, prompt)
+            .await
+            .err(),
     }
+}
+
+/// Check that a generation probe answered with the expected text.
+fn expect_test_text(
+    outcome: std::result::Result<String, String>,
+) -> std::result::Result<(), String> {
+    let output = outcome?;
+    let output = output.trim();
+    if output == TEST_EXPECTED {
+        Ok(())
+    } else {
+        Err(format!("Expect {TEST_EXPECTED}, got {output}"))
+    }
+}
+
+/// Body of a Messages-shaped probe request; `max_tokens` is omitted for token
+/// counting, which takes no generation parameters.
+fn messages_test_body(model: &str, prompt: &str, max_tokens: Option<u64>) -> serde_json::Value {
+    let mut body = serde_json::json!({
+        "model": model,
+        "messages": [{"role": "user", "content": prompt}],
+    });
+    if let Some(max_tokens) = max_tokens {
+        body["max_tokens"] = max_tokens.into();
+    }
+    body
 }
 
 /// Summarize failed endpoints for the upstream `last_error` field.
@@ -336,6 +364,28 @@ fn summarize_failures(results: &[UpstreamLlmTestResult]) -> Option<String> {
     (!failures.is_empty()).then(|| failures.join("; "))
 }
 
+/// Test an Anthropic token-counting upstream. The probe expects a positive
+/// `input_tokens` count instead of generated text.
+async fn test_anthropic_count_tokens(
+    upstream: &upstream_llms::Model,
+    model: &str,
+    prompt: &str,
+) -> std::result::Result<(), String> {
+    let value = send_test_request(
+        upstream,
+        Endpoint::AnthropicCountTokens,
+        &messages_test_body(model, prompt, None),
+    )
+    .await?;
+    match value
+        .get("input_tokens")
+        .and_then(serde_json::Value::as_u64)
+    {
+        Some(tokens) if tokens > 0 => Ok(()),
+        _ => Err(format!("missing or invalid input_tokens: {value}")),
+    }
+}
+
 /// Test an OpenAI Chat Completions upstream.
 async fn test_openai(
     upstream: &upstream_llms::Model,
@@ -345,12 +395,7 @@ async fn test_openai(
     let value = send_test_request(
         upstream,
         Endpoint::OpenAiChatCompletions,
-        &serde_json::json!({
-            "model": model,
-            "max_tokens": TEST_MAX_TOKENS,
-            "messages": [{"role": "user", "content": prompt}],
-        }),
-        &[],
+        &messages_test_body(model, prompt, Some(TEST_MAX_TOKENS)),
     )
     .await?;
     Ok(chat_text(&value))
@@ -379,7 +424,6 @@ async fn send_test_request(
     upstream: &upstream_llms::Model,
     endpoint: Endpoint,
     body: &serde_json::Value,
-    headers: &[(&str, &str)],
 ) -> std::result::Result<serde_json::Value, String> {
     let client = upstream_client(upstream.idle_timeout, upstream.timeout)
         .map_err(|err| error_chain(&err))?;
@@ -387,8 +431,8 @@ async fn send_test_request(
         .post(test_url(upstream, endpoint))
         .bearer_auth(&upstream.api_key)
         .json(body);
-    for (name, value) in headers {
-        request = request.header(*name, *value);
+    if endpoint.provider() == Provider::Anthropic {
+        request = request.header("anthropic-version", ANTHROPIC_VERSION);
     }
     let response = request.send().await.map_err(|err| error_chain(&err))?;
     let status = response.status();
@@ -413,7 +457,6 @@ async fn test_openai_responses(
             "input": prompt,
             "max_output_tokens": TEST_MAX_TOKENS,
         }),
-        &[],
     )
     .await?;
     Ok(responses_text(&value))
@@ -451,12 +494,7 @@ async fn test_anthropic(
     let value = send_test_request(
         upstream,
         Endpoint::AnthropicMessages,
-        &serde_json::json!({
-            "model": model,
-            "max_tokens": TEST_MAX_TOKENS,
-            "messages": [{"role": "user", "content": prompt}],
-        }),
-        &[("anthropic-version", ANTHROPIC_VERSION)],
+        &messages_test_body(model, prompt, Some(TEST_MAX_TOKENS)),
     )
     .await?;
     Ok(message_text(&value))

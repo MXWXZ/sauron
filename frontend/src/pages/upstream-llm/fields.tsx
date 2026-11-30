@@ -118,7 +118,9 @@ function parseDraft(draft: UpstreamLlmDraft) {
   const needsOpenAI = draft.endpoints.some(
     (endpoint) => endpointProvider(endpoint) === "openai"
   )
-  const needsAnthropic = draft.endpoints.includes("anthropic.messages")
+  const needsAnthropic = draft.endpoints.some(
+    (endpoint) => endpointProvider(endpoint) === "anthropic"
+  )
   if (
     draft.name === "" ||
     draft.endpoints.length === 0 ||
@@ -343,7 +345,9 @@ export function UpstreamLlmFields({
   const needsOpenAI = draft.endpoints.some(
     (endpoint) => endpointProvider(endpoint) === "openai"
   )
-  const needsAnthropic = draft.endpoints.includes("anthropic.messages")
+  const needsAnthropic = draft.endpoints.some(
+    (endpoint) => endpointProvider(endpoint) === "anthropic"
+  )
   // Auto-fetch prefers a declared protocol with a base, then any filled base.
   const modelFetchBase =
     [
@@ -432,7 +436,7 @@ export function UpstreamLlmFields({
             required={needsAnthropic}
             hint={{
               label: t`Anthropic Base`,
-              content: <Trans>Used for messages.</Trans>,
+              content: <Trans>Used for Anthropic APIs.</Trans>,
             }}
           >
             <Input

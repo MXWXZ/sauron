@@ -9,6 +9,7 @@ export const ENDPOINTS = [
   "openai.chat_completions",
   "openai.responses",
   "anthropic.messages",
+  "anthropic.count_tokens",
 ] as const
 
 export type UpstreamLlmEndpoint = (typeof ENDPOINTS)[number]
@@ -37,6 +38,7 @@ export const ENDPOINT_LABELS: Record<UpstreamLlmEndpoint, string> = {
   "openai.chat_completions": "chat",
   "openai.responses": "responses",
   "anthropic.messages": "messages",
+  "anthropic.count_tokens": "count_tokens",
 }
 
 /** Weekday ids accepted by pricing periods, in week order. */
@@ -105,8 +107,8 @@ export type UpstreamLlmData = {
   /** Base URL of the OpenAI-compatible endpoints (`chat/completions` and
    *  `responses`); empty when no OpenAI endpoint is declared. */
   openai_base: string
-  /** Base URL of the Anthropic-compatible `messages` endpoint; empty when
-   *  `anthropic.messages` is not declared. */
+  /** Base URL of the Anthropic-compatible endpoints (`messages` and
+   *  `count_tokens`); empty when no Anthropic endpoint is declared. */
   anthropic_base: string
   /** API key; may be empty for providers that need no credentials. */
   api_key: string

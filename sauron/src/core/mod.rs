@@ -542,6 +542,13 @@ pub fn new_gateway_api() -> Vec<Router> {
     push_gateway_routes(&mut routers, &user, "/anthropic", "messages", || {
         web::post().to(gateway::api::anthropic_messages)
     });
+    push_gateway_routes(
+        &mut routers,
+        &user,
+        "/anthropic",
+        "messages/count_tokens",
+        || web::post().to(gateway::api::anthropic_count_tokens),
+    );
     push_gateway_routes(&mut routers, &user, "/openai", "chat/completions", || {
         web::post().to(gateway::api::openai_chat_completions)
     });
@@ -829,6 +836,15 @@ mod tests {
                 .position(|router| router.path == path)
                 .unwrap_or_else(|| panic!("missing route {path}"))
         };
+        for path in [
+            "/anthropic/messages/count_tokens",
+            "/anthropic/v1/messages/count_tokens",
+        ] {
+            assert!(
+                routers[position(path)].checker.is_some(),
+                "{path} is unauthenticated"
+            );
+        }
         let last_known = position("/openai/v1/responses");
         for path in ["/mcp/{name}", "/mcp/{name}/"] {
             let index = position(path);

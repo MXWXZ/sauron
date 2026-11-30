@@ -320,7 +320,7 @@ impl ErrorProtocol for ResponsesError {
 /// Error envelope used by `endpoint`.
 pub(super) fn error_protocol(endpoint: Endpoint) -> &'static dyn ErrorProtocol {
     match endpoint {
-        Endpoint::AnthropicMessages => &AnthropicError,
+        Endpoint::AnthropicMessages | Endpoint::AnthropicCountTokens => &AnthropicError,
         Endpoint::OpenAiChatCompletions => &OpenAiError,
         Endpoint::OpenAiResponses => &ResponsesError,
     }
