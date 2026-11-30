@@ -427,11 +427,11 @@ pub struct SchedulerPointMetrics {
     pub in_flight_max: i64,
     pub queued_avg: f64,
     pub queued_max: i64,
-    /// Average of `in_flight / concurrency` over the bucket; 0 when the
-    /// upstream has no slot limit.
+    /// Average slot load over the bucket: in-flight attempts of slot-limited
+    /// upstreams divided by their total concurrency; 0 when no upstream is
+    /// limited.
     pub load_avg: f64,
-    /// Peak of `in_flight / concurrency`; 0 when the upstream has no slot
-    /// limit.
+    /// Peak slot load over the bucket; 0 when no upstream is limited.
     pub load_max: f64,
 }
 

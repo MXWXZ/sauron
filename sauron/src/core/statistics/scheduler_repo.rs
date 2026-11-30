@@ -218,7 +218,8 @@ fn series_statement(
                  FROM ( \
                      SELECT created_at, SUM(in_flight) AS in_flight, SUM(queued) AS queued, \
                      CASE WHEN SUM(concurrency) > 0 \
-                         THEN SUM(in_flight)::float8 / SUM(concurrency) ELSE 0 END AS load \
+                         THEN SUM(CASE WHEN concurrency > 0 THEN in_flight ELSE 0 END)::float8 \
+                             / SUM(concurrency) ELSE 0 END AS load \
                      FROM scheduler_samples \
                      WHERE created_at >= $2 AND created_at < $3 \
                      GROUP BY created_at \
@@ -252,6 +253,13 @@ mod tests {
         let stmt = series_statement(from, to, grain(), None);
         assert!(stmt.sql.contains("SUM(in_flight)"), "{}", stmt.sql);
         assert!(stmt.sql.contains("SUM(concurrency)"), "{}", stmt.sql);
+        // The load numerator only counts slot-limited upstreams.
+        assert!(
+            stmt.sql
+                .contains("SUM(CASE WHEN concurrency > 0 THEN in_flight ELSE 0 END)"),
+            "{}",
+            stmt.sql
+        );
         assert!(stmt.sql.contains("AS load_avg"), "{}", stmt.sql);
         assert!(stmt.sql.contains("FROM scheduler_samples"), "{}", stmt.sql);
         assert!(stmt.sql.contains("GROUP BY created_at"), "{}", stmt.sql);
