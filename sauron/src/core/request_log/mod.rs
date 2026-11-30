@@ -232,9 +232,9 @@ pub struct RequestLogDetailRespData {
 pub struct RequestLogListQuery {
     /// Keep only roots whose lifecycle status is in the list.
     pub status: Option<Vec<Status>>,
-    /// Keep only roots created at or after this time (RFC3339).
+    /// Inclusive lower bound of the root creation time (RFC3339).
     pub from: Option<DateTime<Utc>>,
-    /// Keep only roots created at or before this time (RFC3339).
+    /// Exclusive upper bound of the root creation time (RFC3339).
     pub to: Option<DateTime<Utc>>,
     /// Whether the root has a recorded error.
     pub error: Option<bool>,

@@ -84,7 +84,7 @@ fn list_condition(filter: McpLogListQuery) -> Condition {
         cond = cond.add(mcp_logs::Column::CreatedAt.gte(from));
     }
     if let Some(to) = filter.to {
-        cond = cond.add(mcp_logs::Column::CreatedAt.lte(to));
+        cond = cond.add(mcp_logs::Column::CreatedAt.lt(to));
     }
     if let Some(session_id) = &filter.session_id {
         cond = cond.add(ilike_term(&mcp_logs::Column::SessionId, session_id));
@@ -179,8 +179,8 @@ mod tests {
             r#""upstream_mcp_id" = "#,
             r#""virtual_key_id" = "#,
             r#""tool_name" IN"#,
-            r#""created_at" >="#,
-            r#""created_at" <="#,
+            r#""created_at" >= "#,
+            r#""created_at" < "#,
             r#""session_id" ILIKE"#,
             r#""client_ip" ILIKE"#,
         ] {

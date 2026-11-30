@@ -238,7 +238,7 @@ fn root_condition(filter: &RequestLogListQuery) -> Condition {
         cond = cond.add(request_logs::Column::CreatedAt.gte(from));
     }
     if let Some(to) = filter.to {
-        cond = cond.add(request_logs::Column::CreatedAt.lte(to));
+        cond = cond.add(request_logs::Column::CreatedAt.lt(to));
     }
     if let Some(expected) = filter.error {
         cond = cond.add(if expected {
@@ -675,8 +675,8 @@ mod tests {
         let sql = &transaction_log[0].statements()[0].sql;
         assert!(sql.contains(r#""parent_id" IS NULL"#), "{sql}");
         assert!(sql.contains(r#""status" IN"#), "{sql}");
-        assert!(sql.contains(r#""created_at" >="#), "{sql}");
-        assert!(sql.contains(r#""created_at" <="#), "{sql}");
+        assert!(sql.contains(r#""created_at" >= "#), "{sql}");
+        assert!(sql.contains(r#""created_at" < "#), "{sql}");
         assert!(sql.contains(r#""error" IS NOT NULL"#), "{sql}");
         assert!(
             sql.contains(r#""request_logs"."request_endpoint" IS NOT NULL"#),

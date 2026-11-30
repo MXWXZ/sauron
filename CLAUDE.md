@@ -12,7 +12,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Never write files outside the project directory and `/tmp`. Any temporary or test files created inside the project directory must be deleted after use.
 - Never modify files via shell tools (`python`, `sed`, `awk`, `perl`, shell redirections, ...). All file creation and edits must go through the Write/Edit tools — scripted rewrites have repeatedly corrupted files (wrong insertion points, mangled blocks) and bypass read-before-edit safety checks.
 - Git commits follow the Conventional Commits spec: `<type>(<scope>): <subject>` (e.g. `feat(kanzaki): ...`, `fix(aiwass): ...`, `chore: ...`), subject in English, imperative mood, no trailing period.
-- Keep `CHANGELOG.md` up to date: add every feature under `## New` and every fix under `## Fixed` in the current version, one concise line each; never edit released sections.
+- Keep `CHANGELOG.md` up to date: add every feature under `## New`, every behavior change under `## Changed`, and every fix under `## Fixed` in the current version, one concise line each; never edit released sections.
 
 ## Overview
 
@@ -52,7 +52,7 @@ CRUD resources live in `src/core/<resource>/` (`auth`, `router_policy`, `setting
 
 Routes are registered in `src/core/mod.rs`: `new_api()` for `/api` (admin/guest checkers) and `new_gateway_api()` for provider endpoints (`new_user_checker()`; LLM endpoints are mounted both as `/<provider>/<endpoint>` and `/<provider>/v1/<endpoint>`, with authenticated `/openai`/`/anthropic` 404 fallbacks). `/mcp/{name}` is the virtual-key-authenticated MCP proxy. Register literal paths such as `/virtual-keys/batch-delete` before `/{id}` routes. Upstream LLMs also expose `POST /upstream-llms/batch-create` (one shared `template` plus `items[{name, api_key}]`) and `PATCH /upstream-llms/batch-update` (`ids` plus one shared `patch` without `name`/`api_key`); both run in a single transaction, batch create returns the created `id`/`name` pairs and batch update returns the updated count.
 
-Response helpers (`finish!`, `finish_ok!`, `finish_created!`, `finish_data!`, `finish_err!`) live in `src/api.rs`. Error codes in `sauron/response/sauron.yml` need matching message keys in `sauron/locales/en-US.yml` and `zh-CN.yml`. `error_middleware` logs every request and drops 5xx bodies unless the response carries `KeepErrorBody`.
+Response helpers (`finish!`, `finish_ok!`, `finish_created!`, `finish_data!`, `finish_err!`) live in `src/api.rs`. Error codes in `sauron/response/sauron.yml` need matching message keys in `sauron/locales/en-US.yml` and `zh-CN.yml`. `error_middleware` logs every request and drops 5xx bodies unless the response carries `KeepErrorBody`. Time-range query parameters are `from` (inclusive) and `to` (exclusive) across list and statistics endpoints.
 
 List endpoints use `PaginationParam`, `Condition::new_all().add_option(...).parse_sort_option(...).add_page(...)` and `PageData`; only whitelisted sort columns are honored. `q` search is case-insensitive: whitespace separates OR groups, `+` joins terms with AND, and `%`/`_`/`\` are escaped (`ilike_query`/`ilike_term`/`json_key_term_expr` in `src/core/mod.rs`).
 

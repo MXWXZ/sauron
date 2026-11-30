@@ -5,7 +5,7 @@ import { lazy, Suspense, useState } from "react"
 import type { DateRange } from "react-day-picker"
 
 import { filterTriggerClass } from "@/components/multi-select-filter.tsx"
-import { TimePickerInput } from "@/components/time-picker-input.tsx"
+import { TimePicker } from "@/components/time-picker.tsx"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/popover"
 import { formatDateTime } from "@/lib/format.ts"
 import type { Locale } from "@/lib/i18n.ts"
+import { isValidEndTime, isValidTime } from "@/lib/money.ts"
 
 const TimeRangeCalendar = lazy(() => import("./time-range-calendar.tsx"))
 
@@ -24,27 +25,51 @@ const CALENDAR_LOCALES: Record<Locale, DateFnsLocale> = {
   "zh-CN": zhCN,
 }
 
-/** Local `HH:mm:ss` of `date`. */
+/** Local `HH:mm` of `date`. */
 function timeOf(date: Date) {
-  return [date.getHours(), date.getMinutes(), date.getSeconds()]
+  return [date.getHours(), date.getMinutes()]
     .map((value) => String(value).padStart(2, "0"))
     .join(":")
 }
 
-/** Local date from `date` combined with an `HH:mm:ss` string. */
+/**
+ * Local instant from `date` combined with an `HH:mm` string; `24:00` rolls
+ * over to the next midnight, the right-open end of the selected day.
+ */
 function withTime(date: Date, time: string) {
-  const [hours = 0, minutes = 0, seconds = 0] = time.split(":").map(Number)
+  const [hours = 0, minutes = 0] = time.split(":").map(Number)
   return new Date(
     date.getFullYear(),
     date.getMonth(),
     date.getDate(),
     hours,
-    minutes,
-    seconds
+    minutes
   )
 }
 
-/** Time range picker; stored bounds are RFC3339 UTC strings. */
+/**
+ * Day and time to display for the exclusive `to` bound: a local midnight is
+ * shown as `24:00` of the previous day, so reopening the picker shows the
+ * day the range was selected through.
+ */
+function endBound(end: Date) {
+  if (
+    end.getHours() === 0 &&
+    end.getMinutes() === 0 &&
+    end.getSeconds() === 0 &&
+    end.getMilliseconds() === 0
+  ) {
+    const previous = new Date(end)
+    previous.setDate(previous.getDate() - 1)
+    return { date: previous, time: "24:00" }
+  }
+  return { date: end, time: timeOf(end) }
+}
+
+/**
+ * Time range picker; stored bounds are RFC3339 UTC strings at minute
+ * precision, left-closed and right-open.
+ */
 export function TimeRangeFilter({
   from,
   to,
@@ -60,30 +85,31 @@ export function TimeRangeFilter({
   const { i18n, t } = useLingui()
   const [open, setOpen] = useState(false)
   const [range, setRange] = useState<DateRange | undefined>()
-  const [startTime, setStartTime] = useState("00:00:00")
-  const [endTime, setEndTime] = useState("23:59:59")
+  const [startTime, setStartTime] = useState("00:00")
+  const [endTime, setEndTime] = useState("24:00")
   const active = from !== null && to !== null
   const calendarLocale = CALENDAR_LOCALES[i18n.locale as Locale]
+  const timesValid = isValidTime(startTime) && isValidEndTime(endTime)
 
   function handleOpenChange(next: boolean) {
     if (next) {
       if (from && to) {
         const start = new Date(from)
-        const end = new Date(to)
-        setRange({ from: start, to: end })
+        const end = endBound(new Date(to))
+        setRange({ from: start, to: end.date })
         setStartTime(timeOf(start))
-        setEndTime(timeOf(end))
+        setEndTime(end.time)
       } else {
         setRange(undefined)
-        setStartTime("00:00:00")
-        setEndTime("23:59:59")
+        setStartTime("00:00")
+        setEndTime("24:00")
       }
     }
     setOpen(next)
   }
 
   function apply() {
-    if (!range?.from || !range.to) {
+    if (!range?.from || !range.to || !timesValid) {
       return
     }
     onChange(
@@ -171,15 +197,22 @@ export function TimeRangeFilter({
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
             {t`Start`}
-            <TimePickerInput
-              step={1}
+            <TimePicker
+              className="w-28"
               value={startTime}
+              invalid={!isValidTime(startTime)}
               onChange={setStartTime}
             />
           </label>
           <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
             {t`End`}
-            <TimePickerInput step={1} value={endTime} onChange={setEndTime} />
+            <TimePicker
+              className="w-28"
+              value={endTime}
+              endOfDay
+              invalid={!isValidEndTime(endTime)}
+              onChange={setEndTime}
+            />
           </label>
         </div>
         <div className="flex justify-end gap-2">
@@ -190,7 +223,7 @@ export function TimeRangeFilter({
             type="button"
             size="sm"
             onClick={apply}
-            disabled={!range?.from || !range.to}
+            disabled={!range?.from || !range.to || !timesValid}
           >
             {t`Apply`}
           </Button>

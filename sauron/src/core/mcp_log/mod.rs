@@ -63,9 +63,9 @@ pub struct McpLogListQuery {
     pub tool_name: Option<Vec<String>>,
     /// Keep only logs considered errored (or successful when false).
     pub error: Option<bool>,
-    /// Keep only logs created at or after this time (RFC3339).
+    /// Inclusive lower bound of the log creation time (RFC3339).
     pub from: Option<DateTime<Utc>>,
-    /// Keep only logs created at or before this time (RFC3339).
+    /// Exclusive upper bound of the log creation time (RFC3339).
     pub to: Option<DateTime<Utc>>,
     /// Case-insensitive substring match on the session id.
     pub session_id: Option<String>,
