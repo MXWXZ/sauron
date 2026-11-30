@@ -406,11 +406,13 @@ const RankedListCard = memo(function RankedListCard({
       header: t`Name`,
       headerClassName: "pr-2 text-left",
       cellClassName: "pr-2",
+      // The button hugs the name text so clicks on the rest of the cell fall
+      // through to the row's trend dialog.
       render: (item) =>
         item.id !== null ? (
           <button
             type="button"
-            className="block w-full text-left underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+            className="block w-fit max-w-full text-left underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
             onClick={() => openDetail(item)}
           >
             <TruncatedTooltip text={item.name ?? fallbackName ?? "—"} />

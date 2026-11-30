@@ -399,12 +399,14 @@ const SchedulerUpstreamCard = memo(function SchedulerUpstreamCard({
       header: sortHeader("name", t`Name`),
       headerClassName: "pr-2 text-left",
       cellClassName: "pr-2",
+      // The button hugs the name text so clicks on the rest of the cell fall
+      // through to the row's trend dialog.
       render: (item) => (
         <span className="flex min-w-0 items-center gap-2">
           <button
             type="button"
             className={cn(
-              "min-w-0 flex-1 text-left underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
+              "max-w-full min-w-0 text-left underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
               !item.enable && "text-muted-foreground"
             )}
             onClick={() => setDetailId(item.id)}
@@ -412,7 +414,7 @@ const SchedulerUpstreamCard = memo(function SchedulerUpstreamCard({
             <TruncatedTooltip text={item.name} />
           </button>
           {!item.enable && (
-            <span className="shrink-0 text-xs text-muted-foreground">
+            <span className="ml-auto shrink-0 text-xs text-muted-foreground">
               <Trans>Disabled</Trans>
             </span>
           )}

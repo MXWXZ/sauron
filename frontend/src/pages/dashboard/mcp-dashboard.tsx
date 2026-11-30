@@ -403,11 +403,13 @@ const McpRankedListCard = memo(function McpRankedListCard({
       header: t`Name`,
       headerClassName: "pr-2 text-left",
       cellClassName: "pr-2",
+      // The button hugs the name text so clicks on the rest of the cell fall
+      // through to the row's trend dialog.
       render: (item) =>
         drillable(item) ? (
           <button
             type="button"
-            className="block w-full text-left underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+            className="block w-fit max-w-full text-left underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
             onClick={() => setDetailTarget(item)}
           >
             <TruncatedTooltip text={item.name ?? "—"} />
