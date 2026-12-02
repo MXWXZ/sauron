@@ -108,6 +108,12 @@ export type UpstreamLlmListItem = {
   /** Reason of the quota cooldown; currently "quota". */
   limit_reason: string | null
   enable: boolean
+  /** Current in-flight gateway attempts. */
+  in_flight: number
+  /** Scheduler concurrency limit; 0 means unlimited. */
+  max_concurrency: number
+  /** Current load, `in_flight / max_concurrency`; 0 when unlimited. */
+  load: number
   /** Error of the most recent upstream test; `null` when it succeeded. */
   last_error: string | null
   /** Consecutive failed upstream requests since the last success. */
@@ -279,6 +285,11 @@ export function toUpstreamLlmListItem(
     endpoints: llm.endpoints,
     models: Object.keys(llm.model_schema),
     enable: llm.enable,
+    // The detail endpoint has no live counters; the list keeps its snapshot
+    // when a row is patched from a PATCH response (see `updateRow`).
+    in_flight: 0,
+    max_concurrency: llm.max_concurrency,
+    load: 0,
     last_error: llm.last_error,
     quota: llm.quota,
     limit_cooldown_until: llm.limit_cooldown_until,

@@ -72,6 +72,7 @@ import {
   useRankedPage,
   useStatisticsTimeRange,
   type RankedColumn,
+  type StatisticsRangeState,
 } from "./shared.tsx"
 import {
   DEFAULT_DASHBOARD_VIEW,
@@ -631,24 +632,30 @@ function summarizeSeries(item: StatisticsSeriesItem | undefined) {
 }
 
 /** Summary strip and requests trend for one ranked upstream or virtual key. */
-function TrendDialogBody({
+export function TrendDialogBody({
   target,
   groupBy,
   initialTimeRange,
   refetchInterval,
   fallbackName,
+  range: controlledRange,
+  leading,
 }: {
-  target: StatisticsGroup
+  target: Pick<StatisticsGroup, "id" | "name">
   groupBy: StatisticsSeriesGroupBy
   initialTimeRange: StatisticsTimeRange
   refetchInterval: number | false
   fallbackName?: string
+  /** Controlled range shared with another trend view; internal otherwise. */
+  range?: StatisticsRangeState
+  /** Rendered before the range tabs. */
+  leading?: ReactNode
 }) {
   const { i18n, t } = useLingui()
   const locale = i18n.locale
   const [metric, setMetric] = useState<ChartMetric>("requests")
-  const { timeRange, ...rangeControls } =
-    useStatisticsTimeRange(initialTimeRange)
+  const internalRange = useStatisticsTimeRange(initialTimeRange)
+  const { timeRange, ...rangeControls } = controlledRange ?? internalRange
   const query = useQuery({
     ...statisticsSeriesQuery(timeRange, groupBy, target.id ?? undefined),
     enabled: target.id !== null,
@@ -683,7 +690,7 @@ function TrendDialogBody({
         </DialogDescription>
       </DialogHeader>
 
-      <StatisticsRangeControls {...rangeControls} />
+      <StatisticsRangeControls {...rangeControls} leading={leading} />
 
       <div className="flex flex-col gap-3 rounded-lg border p-3">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">

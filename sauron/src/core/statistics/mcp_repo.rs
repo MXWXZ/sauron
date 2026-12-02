@@ -33,6 +33,20 @@ fn range_condition(from: DateTime<Utc>, to: DateTime<Utc>) -> Condition {
         .add(mcp_logs::Column::CreatedAt.lt(to))
 }
 
+/// Restrict groups to currently enabled upstream MCPs or virtual keys.
+fn enabled_condition(kind: GroupKind) -> SimpleExpr {
+    match kind {
+        GroupKind::Upstream | GroupKind::Tool => Expr::cust(
+            "mcp_logs.upstream_mcp_id IN \
+             (SELECT id FROM upstream_mcps WHERE enable = TRUE)",
+        ),
+        GroupKind::VirtualKey => Expr::cust(
+            "mcp_logs.virtual_key_id IN \
+             (SELECT id FROM virtual_keys WHERE enable = TRUE)",
+        ),
+    }
+}
+
 /// Append the shared MCP aggregate columns to a grouped or ungrouped query.
 fn select_metrics(mut query: Select<mcp_logs::Entity>) -> Select<mcp_logs::Entity> {
     query = query
@@ -194,7 +208,8 @@ fn apply_group_sort(
 fn group_base(kind: GroupKind, filter: &GroupFilter<'_>) -> Select<mcp_logs::Entity> {
     let mut query = mcp_logs::Entity::find()
         .select_only()
-        .filter(range_condition(filter.from, filter.to));
+        .filter(range_condition(filter.from, filter.to))
+        .filter(enabled_condition(kind));
     query = match kind {
         GroupKind::Upstream => query
             .column_as(mcp_logs::Column::UpstreamMcpId, "id")
@@ -278,6 +293,14 @@ fn series_query(
         .select_only()
         .column_as(bucket_expr, "bucket")
         .filter(range_condition(from, to));
+    if let Some(kind) = match group_by {
+        McpSeriesGroupBy::None => None,
+        McpSeriesGroupBy::Upstream => Some(GroupKind::Upstream),
+        McpSeriesGroupBy::VirtualKey => Some(GroupKind::VirtualKey),
+        McpSeriesGroupBy::Tool => Some(GroupKind::Tool),
+    } {
+        query = query.filter(enabled_condition(kind));
+    }
     query = match (group_by, id) {
         (McpSeriesGroupBy::Upstream, Some(id)) => {
             query.filter(mcp_logs::Column::UpstreamMcpId.eq(id))
@@ -417,6 +440,12 @@ mod tests {
             sql.contains("GROUP BY \"mcp_logs\".\"upstream_mcp_id\", \"mcp_logs\".\"tool_name\""),
             "{sql}"
         );
+        assert!(
+            sql.contains(
+                "mcp_logs.upstream_mcp_id IN (SELECT id FROM upstream_mcps WHERE enable = TRUE)"
+            ),
+            "{sql}"
+        );
         assert!(sql.contains("LIMIT $"), "{sql}");
         assert!(sql.contains("OFFSET $"), "{sql}");
         assert!(!sql.contains("ORDER BY COUNT(*)"), "{sql}");
@@ -452,6 +481,22 @@ mod tests {
             "{sql}"
         );
         assert!(sql.contains("NULLIF(COUNT(*), 0) ASC"), "{sql}");
+        assert!(
+            sql.contains(
+                "mcp_logs.upstream_mcp_id IN (SELECT id FROM upstream_mcps WHERE enable = TRUE)"
+            ),
+            "{sql}"
+        );
+
+        let sql = group_page_query(GroupKind::VirtualKey, &filter(from, to, None, None))
+            .build(DbBackend::Postgres)
+            .sql;
+        assert!(
+            sql.contains(
+                "mcp_logs.virtual_key_id IN (SELECT id FROM virtual_keys WHERE enable = TRUE)"
+            ),
+            "{sql}"
+        );
     }
 
     #[test]
@@ -470,6 +515,12 @@ mod tests {
             "{sql}"
         );
         assert!(sql.contains("\"upstream_mcp_id\" = $"), "{sql}");
+        assert!(
+            sql.contains(
+                "mcp_logs.upstream_mcp_id IN (SELECT id FROM upstream_mcps WHERE enable = TRUE)"
+            ),
+            "{sql}"
+        );
         assert!(
             sql.contains("GROUP BY \"bucket\", \"mcp_logs\".\"upstream_mcp_id\""),
             "{sql}"
@@ -490,6 +541,12 @@ mod tests {
         .build(DbBackend::Postgres)
         .sql;
         assert!(sql.contains("\"virtual_key_id\" = $"), "{sql}");
+        assert!(
+            sql.contains(
+                "mcp_logs.virtual_key_id IN (SELECT id FROM virtual_keys WHERE enable = TRUE)"
+            ),
+            "{sql}"
+        );
 
         let sql = series_query(
             from,
@@ -530,6 +587,15 @@ mod tests {
         .sql;
         assert!(
             sql.contains("date_bin('2 days', mcp_logs.created_at, $1)"),
+            "{sql}"
+        );
+        // The overall series includes disabled entities' historical logs.
+        assert!(
+            !sql.contains("IN (SELECT id FROM upstream_mcps WHERE enable = TRUE)"),
+            "{sql}"
+        );
+        assert!(
+            !sql.contains("IN (SELECT id FROM virtual_keys WHERE enable = TRUE)"),
             "{sql}"
         );
     }

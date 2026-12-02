@@ -124,15 +124,25 @@ pub async fn get_upstream_llms(
         .await?;
     let now = Utc::now();
     let usages = billing::upstream_quota_usage_many(&sauron.db.conn, &data, now).await?;
+    let loads = match sauron.scheduler.stats().await {
+        Ok(loads) => loads,
+        Err(err) => {
+            warn!(error = %err, "failed to read scheduler load for upstream LLMs");
+            Default::default()
+        }
+    };
     let memorydb = global.memorydb.clone();
     let items = join_all(data.into_iter().zip(usages).map(|(upstream, usage)| {
+        let in_flight = loads
+            .get(&upstream.id)
+            .map_or(0, |load| i64::from(load.in_flight));
         let memorydb = memorydb.clone();
         async move {
             let (health, limit) = actix_cloud::tokio::join!(
                 upstream_health::get(&memorydb, upstream.id),
                 upstream_limit::get(&memorydb, upstream.id),
             );
-            UpstreamLlmListRespData::new(upstream, health, limit, usage)
+            UpstreamLlmListRespData::new(upstream, health, limit, usage, in_flight)
         }
     }))
     .await;

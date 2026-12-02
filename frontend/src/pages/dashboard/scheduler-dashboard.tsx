@@ -1,6 +1,6 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro"
 import { useQuery } from "@tanstack/react-query"
-import { memo, useMemo, useState } from "react"
+import { memo, useMemo, useState, type ReactNode } from "react"
 
 import { TruncatedTooltip } from "@/components/truncated-tooltip.tsx"
 import {
@@ -42,6 +42,7 @@ import {
   useRankedPage,
   useStatisticsTimeRange,
   type RankedColumn,
+  type StatisticsRangeState,
 } from "./shared.tsx"
 import { ViewUpstreamLlmDialog } from "../upstream-llm/view-dialog.tsx"
 
@@ -245,20 +246,32 @@ function summarizeSchedulerSeries(item: SchedulerSeriesItem | undefined) {
   }
 }
 
+/** Fields the scheduler trend dialog needs from an upstream row. */
+export type SchedulerTrendTarget = Pick<
+  SchedulerUpstream,
+  "id" | "name" | "enable" | "max_concurrency"
+>
+
 /** Window summary and trend for one upstream's scheduler load. */
-function SchedulerTrendDialogBody({
+export function SchedulerTrendDialogBody({
   target,
   initialTimeRange,
   refetchInterval,
+  range: controlledRange,
+  leading,
 }: {
-  target: SchedulerUpstream
+  target: SchedulerTrendTarget
   initialTimeRange: StatisticsTimeRange
   refetchInterval: number | false
+  /** Controlled range shared with another trend view; internal otherwise. */
+  range?: StatisticsRangeState
+  /** Rendered before the range tabs. */
+  leading?: ReactNode
 }) {
   const { i18n, t } = useLingui()
   const locale = i18n.locale
-  const { timeRange, ...rangeControls } =
-    useStatisticsTimeRange(initialTimeRange)
+  const internalRange = useStatisticsTimeRange(initialTimeRange)
+  const { timeRange, ...rangeControls } = controlledRange ?? internalRange
   const query = useQuery({
     ...schedulerSeriesQuery(timeRange, "upstream", target.id),
     refetchInterval,
@@ -279,7 +292,7 @@ function SchedulerTrendDialogBody({
         </DialogDescription>
       </DialogHeader>
 
-      <StatisticsRangeControls {...rangeControls} />
+      <StatisticsRangeControls {...rangeControls} leading={leading} />
 
       <div className="flex flex-col gap-3 rounded-lg border p-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -441,7 +454,11 @@ const SchedulerUpstreamCard = memo(function SchedulerUpstreamCard({
       headerClassName: "w-20 pl-2 text-right",
       cellClassName: NUMERIC_CELL,
       render: (item) =>
-        item.load == null ? "—" : formatPercent(locale, item.load),
+        item.max_concurrency === 0
+          ? "∞"
+          : item.load == null
+            ? "—"
+            : formatPercent(locale, item.load),
     },
     {
       key: "max_concurrency",

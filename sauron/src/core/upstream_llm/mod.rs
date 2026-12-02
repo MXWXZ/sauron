@@ -55,6 +55,12 @@ pub struct UpstreamLlmListRespData {
     /// Model ids supported by the upstream.
     pub models: Vec<String>,
     pub enable: bool,
+    /// Current in-flight gateway attempts.
+    pub in_flight: i64,
+    /// Concurrency limit passed to the scheduler; `0` means unlimited.
+    pub max_concurrency: i32,
+    /// Current load, `in_flight / max_concurrency`; `0` when unlimited.
+    pub load: f64,
     /// Error of the most recent upstream request or test.
     pub last_error: Option<String>,
     /// Current cache-only breaker state.
@@ -74,8 +80,10 @@ impl UpstreamLlmListRespData {
         health: UpstreamHealth,
         limit: upstream_limit::LimitState,
         quota_usage: QuotaUsage,
+        in_flight: i64,
     ) -> Self {
         let quota = QuotaRespData::new(&upstream.quota, &quota_usage);
+        let max_concurrency = upstream.max_concurrency;
         Self {
             id: upstream.id,
             name: upstream.name,
@@ -87,12 +95,24 @@ impl UpstreamLlmListRespData {
                 .map(|schema| schema.id.clone())
                 .collect(),
             enable: upstream.enable,
+            in_flight,
+            max_concurrency,
+            load: load_ratio(in_flight, max_concurrency),
             last_error: upstream.last_error,
             health,
             limit: limit.into(),
             quota,
             created_at: upstream.created_at,
         }
+    }
+}
+
+/// Scheduler load as a fraction of the concurrency limit; `0` when unlimited.
+fn load_ratio(in_flight: i64, max_concurrency: i32) -> f64 {
+    if max_concurrency > 0 {
+        in_flight as f64 / f64::from(max_concurrency)
+    } else {
+        0.0
     }
 }
 
@@ -456,6 +476,13 @@ mod tests {
             "pricing": pricing,
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn list_load_uses_concurrency_limit() {
+        assert_eq!(load_ratio(2, 4), 0.5);
+        assert_eq!(load_ratio(4, 4), 1.0);
+        assert_eq!(load_ratio(2, 0), 0.0);
     }
 
     #[test]

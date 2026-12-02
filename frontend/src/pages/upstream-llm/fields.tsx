@@ -384,6 +384,14 @@ export function draftToBatchUpdateInput(
   const patch: UpstreamLlmUpdateInput = { ...input }
   delete patch.name
   delete patch.api_key
+  // A single update always carries both bases for merged-state validation; a
+  // shared batch patch only carries the bases the user actually changed.
+  if (draft.openaiBase === llm.openai_base) {
+    delete patch.openai_base
+  }
+  if (draft.anthropicBase === llm.anthropic_base) {
+    delete patch.anthropic_base
+  }
   return Object.keys(patch).length === 0 ? null : patch
 }
 

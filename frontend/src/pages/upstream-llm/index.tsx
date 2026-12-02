@@ -8,6 +8,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import {
+  ChartLine,
   CopyPlus,
   Eye,
   Pencil,
@@ -28,7 +29,6 @@ import { QuotaUsageBars } from "@/components/quota-usage.tsx"
 import { MultiSelectFilter } from "@/components/multi-select-filter.tsx"
 import { PaginationControl } from "@/components/pagination-control.tsx"
 import { RowAction } from "@/components/row-action.tsx"
-import { SortableHead } from "@/components/sortable-head.tsx"
 import { StatusRow } from "@/components/status-row.tsx"
 import { TruncatedTooltip } from "@/components/truncated-tooltip.tsx"
 import { Button } from "@/components/ui/button"
@@ -49,7 +49,6 @@ import {
 } from "@/components/ui/table"
 import { toast } from "@/components/ui/toast"
 import { isInteractiveTarget } from "@/lib/dom.ts"
-import { formatDateTime } from "@/lib/format.ts"
 import {
   MAX_PAGE_SIZE,
   getUpstreamLlms,
@@ -64,7 +63,6 @@ import {
   type UpstreamLlmEndpoint,
   type UpstreamLlmListItem,
   type UpstreamLlmPageData,
-  type UpstreamLlmSort,
 } from "./api.ts"
 import { BatchDeleteUpstreamLlmsDialog } from "./batch-delete-dialog.tsx"
 import { BatchEditUpstreamLlmDialog } from "./batch-edit-dialog.tsx"
@@ -72,9 +70,11 @@ import { CreateUpstreamLlmDialog } from "./create-dialog.tsx"
 import { DeleteUpstreamLlmDialog } from "./delete-dialog.tsx"
 import { EditUpstreamLlmDialog } from "./edit-dialog.tsx"
 import { cloneDraft } from "./fields.tsx"
+import { UpstreamLoadCell } from "./load-cell.tsx"
 import { ENDPOINT_FILTER_OPTIONS, ProviderBadges } from "./provider-badge.tsx"
 import { UpstreamStatusCell } from "./status-cell.tsx"
 import { TestUpstreamLlmDialog } from "./test-dialog.tsx"
+import { UpstreamLlmTrendDialog } from "./trend-dialog.tsx"
 import { ViewUpstreamLlmDialog } from "./view-dialog.tsx"
 import { useBillingCurrency } from "../settings/api.ts"
 
@@ -88,7 +88,6 @@ export function UpstreamLlmsPage() {
   const [search, setSearch] = useState("")
   // Debounced search term actually sent to the backend.
   const [q, setQ] = useState("")
-  const [sort, setSort] = useState<UpstreamLlmSort | null>(null)
   // Selected endpoints and enable states; empty means all (no filter).
   const [endpointFilter, setEndpointFilter] = useState<UpstreamLlmEndpoint[]>(
     []
@@ -109,6 +108,10 @@ export function UpstreamLlmsPage() {
   // Targets survive closing so the exit animation still has content.
   const [viewTarget, setViewTarget] = useState<UpstreamLlmListItem | null>(null)
   const [viewOpen, setViewOpen] = useState(false)
+  const [trendTarget, setTrendTarget] = useState<UpstreamLlmListItem | null>(
+    null
+  )
+  const [trendOpen, setTrendOpen] = useState(false)
   const [editTarget, setEditTarget] = useState<UpstreamLlmListItem | null>(null)
   const [editOpen, setEditOpen] = useState(false)
   // Bumped on every open so the edit dialog remounts with a fresh draft.
@@ -147,14 +150,14 @@ export function UpstreamLlmsPage() {
     page,
     size,
     q,
-    sort,
+    null,
     endpointFilter,
     enableFilter
   )
   const query = useQuery({
     queryKey,
     queryFn: async () =>
-      (await getUpstreamLlms(page, size, q, sort, endpointFilter, enableFilter))
+      (await getUpstreamLlms(page, size, q, null, endpointFilter, enableFilter))
         .data,
     placeholderData: keepPreviousData,
   })
@@ -172,7 +175,7 @@ export function UpstreamLlmsPage() {
   const queryClient = useQueryClient()
 
   /** A selection only applies to the current list query; drop it whenever
-   *  the page, page size, search term or sort order changes. */
+   *  the page, page size, search term or filters change. */
   function clearSelection() {
     setSelected(new Set())
   }
@@ -197,7 +200,13 @@ export function UpstreamLlmsPage() {
    *  refetch. */
   function updateRow(updated: UpstreamLlmData) {
     const item = toUpstreamLlmListItem(updated)
-    patchListRow(item.id, () => item)
+    patchListRow(item.id, (row) => ({
+      ...item,
+      // The detail response has no live counters: keep the row's snapshot and
+      // recompute the ratio when the concurrency limit changed.
+      in_flight: row.in_flight,
+      load: item.max_concurrency > 0 ? row.in_flight / item.max_concurrency : 0,
+    }))
     queryClient.setQueryData<UpstreamLlmData>(
       upstreamLlmQueryKey(item.id),
       updated
@@ -324,6 +333,11 @@ export function UpstreamLlmsPage() {
     setViewOpen(true)
   }
 
+  function openTrend(llm: UpstreamLlmListItem) {
+    setTrendTarget(llm)
+    setTrendOpen(true)
+  }
+
   function openEdit(llm: UpstreamLlmListItem) {
     setEditTarget(llm)
     setEditVersion((v) => v + 1)
@@ -364,19 +378,6 @@ export function UpstreamLlmsPage() {
    *  selection. */
   function changeEnableFilter(values: boolean[]) {
     setEnableFilter(values)
-    setPage(1)
-    clearSelection()
-  }
-
-  /** Cycle created_at sorting: none → ascending → descending → none. */
-  function cycleSort() {
-    setSort(
-      sort === null
-        ? "created_at"
-        : sort === "created_at"
-          ? "-created_at"
-          : null
-    )
     setPage(1)
     clearSelection()
   }
@@ -485,17 +486,12 @@ export function UpstreamLlmsPage() {
                 <Trans>Usage</Trans>
               </TableHead>
               <TableHead className="w-24">
+                <Trans>Load</Trans>
+              </TableHead>
+              <TableHead className="w-24">
                 <Trans>Enabled</Trans>
               </TableHead>
-              <SortableHead
-                column="created_at"
-                label={<Trans>Created At</Trans>}
-                sortLabel={i18n._(msg`Sort by Created At`)}
-                className="w-44"
-                sort={sort}
-                onSort={cycleSort}
-              />
-              <TableHead className="w-44">
+              <TableHead className="w-48">
                 <Trans>Actions</Trans>
               </TableHead>
             </TableRow>
@@ -568,6 +564,15 @@ export function UpstreamLlmsPage() {
                     </span>
                   </TableCell>
                   <TableCell>
+                    <span className="flex items-center justify-center">
+                      <UpstreamLoadCell
+                        inFlight={llm.in_flight}
+                        maxConcurrency={llm.max_concurrency}
+                        load={llm.load}
+                      />
+                    </span>
+                  </TableCell>
+                  <TableCell>
                     {/* Block wrapper so the inline-flex switch centers like
                         the other cells instead of sitting on the baseline. */}
                     <span className="flex items-center justify-center">
@@ -580,9 +585,6 @@ export function UpstreamLlmsPage() {
                         aria-label={i18n._(msg`Enabled`)}
                       />
                     </span>
-                  </TableCell>
-                  <TableCell>
-                    {formatDateTime(i18n.locale, llm.created_at)}
                   </TableCell>
                   <TableCell>
                     <span className="flex items-center justify-center">
@@ -605,6 +607,11 @@ export function UpstreamLlmsPage() {
                         icon={Pencil}
                         label={i18n._(msg`Edit`)}
                         onClick={() => openEdit(llm)}
+                      />
+                      <RowAction
+                        icon={ChartLine}
+                        label={i18n._(msg`Trend`)}
+                        onClick={() => openTrend(llm)}
                       />
                       <RowAction
                         icon={Play}
@@ -661,6 +668,15 @@ export function UpstreamLlmsPage() {
           onOpenChange={setViewOpen}
           llmId={viewTarget.id}
           placeholder={viewTarget}
+        />
+      )}
+
+      {trendTarget && (
+        <UpstreamLlmTrendDialog
+          open={trendOpen}
+          onOpenChange={setTrendOpen}
+          onClosed={() => setTrendTarget(null)}
+          llm={trendTarget}
         />
       )}
 

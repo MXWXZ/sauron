@@ -312,6 +312,9 @@ export function useStatisticsTimeRange(initial: StatisticsTimeRange) {
   }
 }
 
+/** State returned by `useStatisticsTimeRange`; share it across views. */
+export type StatisticsRangeState = ReturnType<typeof useStatisticsTimeRange>
+
 /**
  * Time-range preset tabs plus a custom-range picker, shared by the dashboard
  * toolbars and the trend dialogs.
@@ -321,16 +324,20 @@ export function StatisticsRangeControls({
   custom,
   onPresetChange,
   onCustomChange,
+  leading,
 }: {
   preset: StatisticsRange
   custom: { from: string; to: string } | null
   onPresetChange: (range: StatisticsRange) => void
   onCustomChange: (range: { from: string; to: string } | null) => void
+  /** Rendered before the range tabs, e.g. a view switch. */
+  leading?: ReactNode
 }) {
   const { t } = useLingui()
   const labels = useRangeLabels()
   return (
     <div className="flex flex-wrap items-center gap-2">
+      {leading}
       <Tabs
         className="min-w-0 overflow-x-auto overflow-y-hidden"
         value={custom ? "" : preset}

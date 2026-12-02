@@ -314,6 +314,8 @@ pub(super) struct GroupDimension {
     name_expr: &'static str,
     /// Exclude rows without a group id (the unrouted upstream group).
     exclude_null: bool,
+    /// Restrict groups to entities that are currently enabled.
+    enabled_expr: &'static str,
 }
 
 impl GroupDimension {
@@ -321,12 +323,16 @@ impl GroupDimension {
         id: request_logs::Column::UpstreamLlmId,
         name_expr: "MAX(request_logs.upstream_llm_name)",
         exclude_null: true,
+        enabled_expr: "request_logs.upstream_llm_id IN \
+                       (SELECT id FROM upstream_llms WHERE enable = TRUE)",
     };
 
     pub(super) const VIRTUAL_KEY: Self = Self {
         id: request_logs::Column::VirtualKeyId,
         name_expr: "MAX(request_logs.virtual_key_name)",
         exclude_null: false,
+        enabled_expr: "request_logs.virtual_key_id IN \
+                       (SELECT id FROM virtual_keys WHERE enable = TRUE)",
     };
 }
 
@@ -344,6 +350,7 @@ fn group_base(dim: GroupDimension, filter: &GroupFilter<'_>) -> Select<request_l
         .column_as(dim.id, "id")
         .column_as(Expr::cust(dim.name_expr), "name")
         .filter(completed_range(filter.from, filter.to))
+        .filter(Expr::cust(dim.enabled_expr))
         .group_by(dim.id);
     if dim.exclude_null {
         query = query.filter(dim.id.is_not_null());
@@ -400,6 +407,13 @@ fn series_query(
         .select_only()
         .column_as(bucket_expr, "bucket")
         .filter(completed_range(from, to));
+    query = match group_by {
+        SeriesGroupBy::Upstream => query.filter(Expr::cust(GroupDimension::UPSTREAM.enabled_expr)),
+        SeriesGroupBy::VirtualKey => {
+            query.filter(Expr::cust(GroupDimension::VIRTUAL_KEY.enabled_expr))
+        }
+        SeriesGroupBy::None => query,
+    };
     query = match (group_by, id) {
         (SeriesGroupBy::Upstream, Some(id)) => {
             query.filter(request_logs::Column::UpstreamLlmId.eq(id))
@@ -589,6 +603,12 @@ mod tests {
             sql.contains("COALESCE(SUM(request_logs.total_tokens), 0) ASC"),
             "{sql}"
         );
+        assert!(
+            sql.contains(
+                "request_logs.virtual_key_id IN (SELECT id FROM virtual_keys WHERE enable = TRUE)"
+            ),
+            "{sql}"
+        );
 
         let sql = group_page_query(
             GroupDimension::UPSTREAM,
@@ -649,6 +669,12 @@ mod tests {
             sql.contains("\"request_logs\".\"upstream_llm_id\" IS NOT NULL"),
             "{sql}"
         );
+        assert!(
+            sql.contains(
+                "request_logs.upstream_llm_id IN (SELECT id FROM upstream_llms WHERE enable = TRUE)"
+            ),
+            "{sql}"
+        );
         assert!(!sql.contains("percentile_cont"), "{sql}");
     }
 
@@ -669,6 +695,12 @@ mod tests {
         );
         assert!(sql.contains("\"upstream_llm_id\" = $"), "{sql}");
         assert!(
+            sql.contains(
+                "request_logs.upstream_llm_id IN (SELECT id FROM upstream_llms WHERE enable = TRUE)"
+            ),
+            "{sql}"
+        );
+        assert!(
             sql.contains("GROUP BY \"bucket\", \"request_logs\".\"upstream_llm_id\""),
             "{sql}"
         );
@@ -681,6 +713,12 @@ mod tests {
             .build(DbBackend::Postgres)
             .sql;
         assert!(sql.contains("\"virtual_key_id\" = $"), "{sql}");
+        assert!(
+            sql.contains(
+                "request_logs.virtual_key_id IN (SELECT id FROM virtual_keys WHERE enable = TRUE)"
+            ),
+            "{sql}"
+        );
 
         let sql = series_query(
             from,
@@ -696,6 +734,15 @@ mod tests {
         .sql;
         assert!(
             sql.contains("date_bin('2 hours', request_logs.created_at, $1)"),
+            "{sql}"
+        );
+        // The overall series includes disabled entities' historical logs.
+        assert!(
+            !sql.contains("IN (SELECT id FROM upstream_llms WHERE enable = TRUE)"),
+            "{sql}"
+        );
+        assert!(
+            !sql.contains("IN (SELECT id FROM virtual_keys WHERE enable = TRUE)"),
             "{sql}"
         );
     }

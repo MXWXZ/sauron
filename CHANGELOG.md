@@ -1,7 +1,12 @@
 # 1.1.1
 
+## New
+- The upstream LLM list returns current in-flight attempts, concurrency limit and load.
+
 ## Changed
 - Virtual key router-policy and MCP-tool dialogs match the list's batch-delete button layout; Chinese translations use half-width parentheses.
+- Batch edit of upstream LLMs sends only the fields changed in the form.
+- Statistics grouped by upstream, virtual key or tool exclude disabled entities; tool groups follow the parent MCP's enable state.
 
 ## Fixed
 - `count_tokens` self-tests now retry with a placeholder `max_tokens` for providers that require it.
