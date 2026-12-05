@@ -242,6 +242,14 @@ pub(crate) struct SchedulerLoad {
     pub queued: i32,
 }
 
+impl SchedulerLoad {
+    /// Whether an upstream with `max_concurrency` has no free slot. Unlimited
+    /// upstreams (`0`) are never saturated.
+    pub(crate) fn saturated(self, max_concurrency: i32) -> bool {
+        max_concurrency > 0 && self.in_flight >= max_concurrency
+    }
+}
+
 /// An acquired slot, released when dropped.
 pub(crate) struct SlotLease {
     inner: Option<SlotLeaseInner>,
@@ -654,7 +662,10 @@ mod tests {
     };
     use actix_cloud_extra::HyUuid;
 
-    use super::{Locals, ScheduleRequest, Scheduler, SchedulerError, SlotLease, Timings, store};
+    use super::{
+        Locals, ScheduleRequest, Scheduler, SchedulerError, SchedulerLoad, SlotLease, Timings,
+        store,
+    };
 
     fn memory() -> Arc<dyn MemoryDB> {
         Arc::new(DefaultBackend::new())
@@ -718,6 +729,18 @@ mod tests {
             .expect("waiter task panicked")
             .expect("scheduler error")
             .expect("waiter was not granted a slot")
+    }
+
+    #[test]
+    fn saturation_requires_an_occupied_limit() {
+        let load = SchedulerLoad {
+            upstream_id: HyUuid::new(),
+            in_flight: 2,
+            queued: 0,
+        };
+        assert!(load.saturated(2));
+        assert!(!load.saturated(3));
+        assert!(!load.saturated(0));
     }
 
     #[actix_cloud::tokio::test]

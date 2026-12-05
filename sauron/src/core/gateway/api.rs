@@ -31,10 +31,10 @@ use crate::{
             logging::{self, RequestLogContext},
             models::{ModelList, collect_models},
             policy::{
-                CelVariables, PolicyDecision, condition_matches, evaluate_policy, parse_target,
-                references_optimize,
+                CelVariables, PolicyDecision, condition_matches, evaluate_policy,
+                orders_with_optimize, parse_target, references_optimize,
             },
-            scheduler::ScheduleRequest,
+            scheduler::{ScheduleRequest, SchedulerLoad},
             session::{self, SessionRoute},
             upstream,
         },
@@ -768,15 +768,19 @@ async fn resolve_route(
     }
 
     let mut policies = cache.snapshot(vkid).await?.unwrap_or_default();
-    // Scheduler loads are only needed when a policy asks for `optimize`, and
-    // reading them scans the shared scheduler state.
-    let loads = if policies
+    // Scheduler state is only needed when a policy asks for `optimize`, and
+    // reading it scans the shared scheduler state.
+    let scheduler_stats = if policies
         .iter()
         .any(|policy| references_optimize(&sauron.cel, policy))
     {
-        scheduler_loads(sauron, &cache).await
+        Some(scheduler_state(sauron).await)
     } else {
-        HashMap::new()
+        None
+    };
+    let loads = match &scheduler_stats {
+        Some(stats) => scheduler_loads(stats, &cache).await,
+        None => HashMap::new(),
     };
     let context = CelVariables {
         model,
@@ -886,7 +890,24 @@ async fn resolve_route(
                         policy_version: Some(version.clone()),
                     });
                 }
-                conversion::order(policy.conversion, &mut routes, |route| route.conversion);
+                // A load-ordered policy keeps its order once every native
+                // candidate is saturated, so an idle converted candidate is
+                // not pushed behind capacity-blocked natives.
+                let load_ordered = orders_with_optimize(&sauron.cel, policy);
+                let saturated = |route: &ResolvedRoute| {
+                    load_ordered
+                        && scheduler_stats.as_ref().is_some_and(|stats| {
+                            stats
+                                .get(&route.upstream.id)
+                                .is_some_and(|load| load.saturated(route.upstream.max_concurrency))
+                        })
+                };
+                conversion::order(
+                    policy.conversion,
+                    &mut routes,
+                    |route| route.conversion,
+                    saturated,
+                );
                 if routes.is_empty() {
                     if errors.is_empty() {
                         errors.push("no usable target".to_owned());
@@ -909,31 +930,38 @@ async fn resolve_route(
     Ok(RouteOutcome::NotFound)
 }
 
-/// Current `queued + in_flight` scheduler load per upstream name, for the
-/// `optimize` CEL function. Only upstreams with a concurrency limit are
-/// included: unlimited ones are never queued and keep counting as idle. A
-/// failed read degrades to an idle map instead of failing routing.
-async fn scheduler_loads<C: sea_orm::ConnectionTrait>(
-    sauron: &Sauron,
-    cache: &RouteCacheService<'_, C>,
-) -> HashMap<String, i64> {
-    let stats = match sauron.scheduler.stats().await {
+/// Live scheduler state per upstream. A failed read degrades to an empty
+/// snapshot so routing treats upstreams as idle.
+async fn scheduler_state(sauron: &Sauron) -> HashMap<HyUuid, SchedulerLoad> {
+    match sauron.scheduler.stats().await {
         Ok(stats) => stats,
         Err(err) => {
             warn!(
                 error = %err,
-                "failed to read scheduler load for optimize, treating upstreams as idle"
+                "failed to read scheduler state, treating upstreams as idle"
             );
-            return HashMap::new();
+            HashMap::new()
         }
-    };
+    }
+}
+
+/// Current `queued + in_flight` scheduler load per upstream name, for the
+/// `optimize` CEL function. Only upstreams with a concurrency limit are
+/// included: unlimited ones are never queued and keep counting as idle.
+async fn scheduler_loads<C: sea_orm::ConnectionTrait>(
+    stats: &HashMap<HyUuid, SchedulerLoad>,
+    cache: &RouteCacheService<'_, C>,
+) -> HashMap<String, i64> {
     // Idle upstreams are absent from the map and count as zero, so skip them
     // instead of resolving their names.
     let loads = join_all(
         stats
-            .into_iter()
+            .iter()
             .filter(|(_, load)| load.in_flight > 0 || load.queued > 0)
-            .map(move |(id, load)| async move { (id, load, cache.upstream_by_id(id).await) }),
+            .map(|(id, load)| {
+                let (id, load) = (*id, *load);
+                async move { (id, load, cache.upstream_by_id(id).await) }
+            }),
     )
     .await;
     let mut by_name = HashMap::with_capacity(loads.len());

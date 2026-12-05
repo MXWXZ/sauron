@@ -1,3 +1,8 @@
+# 1.1.2
+
+## Changed
+- `native_first` keeps `optimize`'s load order when every native upstream is at its concurrency limit, letting an idle converted upstream take traffic.
+
 # 1.1.1
 
 ## New

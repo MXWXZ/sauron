@@ -83,15 +83,24 @@ fn optimize(loads: &HashMap<String, i64>, choices: Value) -> Result<Value, Execu
     )))
 }
 
+/// Whether `expr` calls the CEL function `function`.
+fn references_function(cel: &CelEngine, expr: &str, function: &str) -> bool {
+    expr.contains(function)
+        && cel
+            .compile(expr)
+            .is_ok_and(|program| program.references().has_function(function))
+}
+
 /// Whether `policy` calls the [`OPTIMIZE_FUNCTION`] CEL function.
 pub(super) fn references_optimize(cel: &CelEngine, policy: &router_policies::Model) -> bool {
-    [policy.condition.as_str(), policy.policy.as_str()]
-        .into_iter()
-        .filter(|expr| expr.contains(OPTIMIZE_FUNCTION))
-        .any(|expr| {
-            cel.compile(expr)
-                .is_ok_and(|program| program.references().has_function(OPTIMIZE_FUNCTION))
-        })
+    references_function(cel, &policy.condition, OPTIMIZE_FUNCTION)
+        || references_function(cel, &policy.policy, OPTIMIZE_FUNCTION)
+}
+
+/// Whether the policy decision expression orders its targets with
+/// [`OPTIMIZE_FUNCTION`].
+pub(super) fn orders_with_optimize(cel: &CelEngine, policy: &router_policies::Model) -> bool {
+    references_function(cel, &policy.policy, OPTIMIZE_FUNCTION)
 }
 
 /// Result of a policy expression.
@@ -375,6 +384,23 @@ mod tests {
         assert!(!references_optimize(
             &engine,
             &policy("true", r#"model == "optimize""#)
+        ));
+        assert!(orders_with_optimize(
+            &engine,
+            &policy("true", r#"optimize(["a.b"])"#)
+        ));
+        assert!(!orders_with_optimize(
+            &engine,
+            &policy("true", r#"["a.b"]"#)
+        ));
+        // Only the decision expression determines the target order.
+        assert!(references_optimize(
+            &engine,
+            &policy(r#"optimize(["a.b"]) == ["a.b"]"#, r#"["a.b"]"#)
+        ));
+        assert!(!orders_with_optimize(
+            &engine,
+            &policy(r#"optimize(["a.b"]) == ["a.b"]"#, r#"["a.b"]"#)
         ));
     }
 

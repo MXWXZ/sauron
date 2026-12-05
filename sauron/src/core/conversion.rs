@@ -110,10 +110,24 @@ pub fn allows(mode: ConversionMode, conversion: Conversion) -> bool {
 
 /// Order `items` according to `mode`.
 ///
-/// `native_first` stable-partitions native candidates ahead of converted ones;
-/// `always` keeps the supplied order.
-pub fn order<T>(mode: ConversionMode, items: &mut [T], conversion: impl Fn(&T) -> Conversion) {
-    if mode == ConversionMode::NativeFirst {
+/// `native_first` stable-partitions native candidates ahead of converted ones
+/// unless every native candidate is saturated; in that case the supplied order
+/// is kept, so a converted candidate the caller ranked first is not pushed
+/// behind saturated natives. `always` keeps the supplied order.
+pub fn order<T>(
+    mode: ConversionMode,
+    items: &mut [T],
+    conversion: impl Fn(&T) -> Conversion,
+    saturated: impl Fn(&T) -> bool,
+) {
+    if mode != ConversionMode::NativeFirst {
+        return;
+    }
+    let all_native_saturated = items
+        .iter()
+        .filter(|item| conversion(*item).is_native())
+        .all(saturated);
+    if !all_native_saturated {
         items.sort_by_key(|item| !conversion(item).is_native());
     }
 }
@@ -296,11 +310,21 @@ mod tests {
         assert!(allows(ConversionMode::Always, converted));
 
         let mut items = vec![converted, native];
-        order(ConversionMode::NativeFirst, &mut items, |item| *item);
+        order(
+            ConversionMode::NativeFirst,
+            &mut items,
+            |item| *item,
+            |_| false,
+        );
         assert_eq!(items, vec![native, converted]);
 
         let mut items = vec![converted, native];
-        order(ConversionMode::Always, &mut items, |item| *item);
+        order(
+            ConversionMode::Always,
+            &mut items,
+            |item| *item,
+            |_| panic!("saturation is only consulted for native_first"),
+        );
         assert_eq!(items, vec![converted, native]);
     }
 
@@ -317,8 +341,50 @@ mod tests {
             upstream: Endpoint::OpenAiChatCompletions,
         };
         let mut items = vec![converted_b, native_a, converted_d, native_c];
-        order(ConversionMode::NativeFirst, &mut items, |item| *item);
+        order(
+            ConversionMode::NativeFirst,
+            &mut items,
+            |item| *item,
+            |_| false,
+        );
         assert_eq!(items, vec![native_a, native_c, converted_b, converted_d]);
+    }
+
+    #[test]
+    fn saturated_natives_keep_the_supplied_order() {
+        let native = Conversion::identity(Endpoint::AnthropicMessages);
+        let converted = Conversion {
+            request: Endpoint::AnthropicMessages,
+            upstream: Endpoint::OpenAiChatCompletions,
+        };
+        let mut items = vec![converted, native];
+        order(
+            ConversionMode::NativeFirst,
+            &mut items,
+            |item| *item,
+            |item| item.is_native(),
+        );
+        assert_eq!(items, vec![converted, native]);
+    }
+
+    #[test]
+    fn one_free_native_restores_native_first_order() {
+        let converted = Conversion {
+            request: Endpoint::AnthropicMessages,
+            upstream: Endpoint::OpenAiChatCompletions,
+        };
+        let free_native = Conversion::identity(Endpoint::AnthropicMessages);
+        let mut items = vec![(converted, false), (free_native, false), (converted, true)];
+        order(
+            ConversionMode::NativeFirst,
+            &mut items,
+            |item| item.0,
+            |item| item.1,
+        );
+        assert_eq!(
+            items,
+            vec![(free_native, false), (converted, false), (converted, true)]
+        );
     }
 
     #[test]
