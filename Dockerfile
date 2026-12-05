@@ -1,3 +1,5 @@
+# syntax=docker/dockerfile:1
+
 FROM node:24-bookworm-slim AS frontend
 
 WORKDIR /build
@@ -18,6 +20,19 @@ FROM rust:1.100.0-bookworm AS builder
 RUN apt-get update \
     && apt-get install -y --no-install-recommends cmake \
     && rm -rf /var/lib/apt/lists/*
+
+RUN cat > /usr/local/cargo/config.toml <<'EOF'
+[source.crates-io]
+replace-with = 'rsproxy-sparse'
+[source.rsproxy]
+registry = "https://rsproxy.cn/crates.io-index"
+[source.rsproxy-sparse]
+registry = "sparse+https://rsproxy.cn/index/"
+[registries.rsproxy]
+index = "https://rsproxy.cn/crates.io-index"
+[net]
+git-fetch-with-cli = true
+EOF
 
 WORKDIR /build
 
